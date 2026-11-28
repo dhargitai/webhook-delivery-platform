@@ -142,7 +142,9 @@ export {
   ATTEMPT_RETENTION_SECONDS,
   MongoAttemptLog,
 } from './delivery/mongo-attempt-log.js';
+export { CircuitDeferralBudget } from './delivery/circuit-deferral-budget.js';
 export {
+  type AttemptFailureKind,
   type AttemptOutcome,
   DeliveryAttempt,
   type DeliveryAttemptDeps,

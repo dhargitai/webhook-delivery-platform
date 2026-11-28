@@ -12,12 +12,19 @@ import type {
   EndpointTargetLookup,
 } from './endpoint-target-lookup.js';
 
+/**
+ * Why an attempt failed: how its HTTP call went wrong, or `circuit_open` for
+ * an attempt that waited out its deferral budget on an open circuit and is
+ * counted as failed without a call (see `CircuitDeferralBudget`).
+ */
+export type AttemptFailureKind = HttpFailureKind | 'circuit_open';
+
 /** What happened to one attempt. A failed HTTP call is an outcome, not a throw. */
 export type AttemptOutcome =
   | { kind: 'delivered'; status: number; latencyMs: number; snippet: string }
   | {
       kind: 'failed';
-      failure: HttpFailureKind;
+      failure: AttemptFailureKind;
       status?: number;
       error?: string;
       latencyMs: number;
