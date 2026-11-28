@@ -337,6 +337,36 @@ describe('RetryHandler', () => {
     expect(retries.retried).toEqual([]);
   });
 
+  it('starts the retry with a fresh circuit deferral budget', async () => {
+    inner.job = { ...baseJob, deferrals: 5 };
+
+    await handler.handle(message);
+
+    expect(retries.retried).toEqual([
+      { job: { ...baseJob, attemptNo: 2 }, delayMs: 5_000 },
+    ]);
+    expect(retries.retried[0]?.job).not.toHaveProperty('deferrals');
+  });
+
+  it('dead-letters a last attempt that waited out its circuit deferral budget, saying so', async () => {
+    inner.job = { ...baseJob, attemptNo: MAX_ATTEMPTS, deferrals: 8 };
+    inner.outcome = {
+      kind: 'failed',
+      failure: 'circuit_open',
+      error: 'deferred 8 times while the circuit was open',
+      latencyMs: 0,
+    };
+
+    await handler.handle(message);
+
+    expect(retries.deadLettered).toEqual([
+      {
+        job: inner.job,
+        reason: 'circuit_open: deferred 8 times while the circuit was open',
+      },
+    ]);
+  });
+
   it('rejects a job whose attempt number is beyond the budget', async () => {
     inner.job = { ...baseJob, attemptNo: MAX_ATTEMPTS + 1 };
 
@@ -348,23 +378,49 @@ describe('RetryHandler', () => {
       inner.outcome = deferred;
     });
 
-    it('parks the job as it was, without using up an attempt', async () => {
+    it('parks the job without using up an attempt, counting the park on the open circuit', async () => {
       inner.job = { ...baseJob, attemptNo: 3 };
 
       await handler.handle(message);
 
       expect(retries.parked).toEqual([
-        { job: { ...baseJob, attemptNo: 3 }, delayMs: 5_000 },
+        { job: { ...baseJob, attemptNo: 3, deferrals: 1 }, delayMs: 5_000 },
       ]);
       expect(retries.retried).toEqual([]);
       expect(retries.deadLettered).toEqual([]);
     });
 
-    it('parks a first attempt with no attempt number as it was', async () => {
+    it('parks a first attempt with no attempt number without giving it one', async () => {
       await handler.handle(message);
 
-      expect(retries.parked).toEqual([{ job: baseJob, delayMs: 5_000 }]);
+      expect(retries.parked).toEqual([
+        { job: { ...baseJob, deferrals: 1 }, delayMs: 5_000 },
+      ]);
     });
+
+    it('adds each park on an open circuit to the count the job carries', async () => {
+      inner.job = { ...baseJob, deferrals: 3 };
+
+      await handler.handle(message);
+
+      expect(retries.parked.map((park) => park.job.deferrals)).toEqual([4]);
+    });
+
+    it.each(['concurrency_cap', 'rate_limited'] as const)(
+      'parks a %s deferral with the count it had: a busy endpoint never uses up an attempt',
+      async (reason) => {
+        inner.outcome = { kind: 'deferred', reason };
+        inner.job = { ...baseJob, deferrals: 3 };
+        await handler.handle(message);
+        inner.job = baseJob;
+        await handler.handle(message);
+
+        expect(retries.parked.map((park) => park.job)).toEqual([
+          { ...baseJob, deferrals: 3 },
+          baseJob,
+        ]);
+      },
+    );
 
     it('parks the last attempt instead of dead-lettering it', async () => {
       inner.job = { ...baseJob, attemptNo: MAX_ATTEMPTS };
@@ -372,7 +428,10 @@ describe('RetryHandler', () => {
       await handler.handle(message);
 
       expect(retries.parked).toEqual([
-        { job: { ...baseJob, attemptNo: MAX_ATTEMPTS }, delayMs: 5_000 },
+        {
+          job: { ...baseJob, attemptNo: MAX_ATTEMPTS, deferrals: 1 },
+          delayMs: 5_000,
+        },
       ]);
       expect(retries.deadLettered).toEqual([]);
     });
