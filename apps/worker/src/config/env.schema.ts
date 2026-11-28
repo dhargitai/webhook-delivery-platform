@@ -48,6 +48,14 @@ export const envSchema = z.object({
   // No retry delay is shorter than this many ms, however large the scale
   // (PRD: 500 for a demo, 20 in tests).
   RETRY_MIN_DELAY_MS: z.coerce.number().int().min(0).default(0),
+  // How long, in real time, one attempt may wait on an open circuit before
+  // the wait counts as a failed attempt (40 s: 8 parks of 5 s). Not scaled by
+  // TIME_SCALE, because the breaker's cooldown is not.
+  CIRCUIT_DEFERRAL_BUDGET_MS: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(40_000),
   // Comma-separated hosts the SSRF guard lets through, over plain http and
   // any port. Development only (the Compose mock receiver); empty in
   // production. Same format as the API's.

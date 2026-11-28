@@ -17,6 +17,7 @@ export const workerConfig = registerAs('worker', () => {
     retryPrefetch: env.WORKER_RETRY_PREFETCH,
     timeScale: env.TIME_SCALE,
     retryMinDelayMs: env.RETRY_MIN_DELAY_MS,
+    circuitDeferralBudgetMs: env.CIRCUIT_DEFERRAL_BUDGET_MS,
     ssrfAllowHosts: env.SSRF_ALLOW_HOSTS,
   };
 });
