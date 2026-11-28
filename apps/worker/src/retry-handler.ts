@@ -79,7 +79,7 @@ export class RetryHandler {
           ? { ...job, deferrals: (job.deferrals ?? 0) + 1 }
           : job;
       await this.park(
-        () => this.retries.park(parked, delayMs),
+        () => this.retries.park(parked, delayMs, outcome.reason),
         'could not park the deferred job',
       );
       return { ...handled, next: { kind: 'parked', delayMs } };

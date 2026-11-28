@@ -1,5 +1,6 @@
 import {
   type AttemptOutcome,
+  type DeferralReason,
   type DeliveryJob,
   MAX_ATTEMPTS,
   RetryPolicy,
@@ -69,11 +70,17 @@ class FakeRetryPublisher extends RetryPublisher {
   }
 
   readonly parked: { job: DeliveryJob; delayMs: number }[] = [];
+  readonly parkReasons: DeferralReason[] = [];
 
-  async park(job: DeliveryJob, delayMs: number): Promise<void> {
+  async park(
+    job: DeliveryJob,
+    delayMs: number,
+    reason: DeferralReason,
+  ): Promise<void> {
     await this.gate;
     if (this.failWith) throw this.failWith;
     this.parked.push({ job, delayMs });
+    this.parkReasons.push(reason);
   }
 }
 
@@ -389,6 +396,17 @@ describe('RetryHandler', () => {
       expect(retries.retried).toEqual([]);
       expect(retries.deadLettered).toEqual([]);
     });
+
+    it.each(['circuit_open', 'concurrency_cap', 'rate_limited'] as const)(
+      'tells the publisher the job was deferred for %s, which decides where it waits',
+      async (reason) => {
+        inner.outcome = { kind: 'deferred', reason };
+
+        await handler.handle(message);
+
+        expect(retries.parkReasons).toEqual([reason]);
+      },
+    );
 
     it('parks a first attempt with no attempt number without giving it one', async () => {
       await handler.handle(message);

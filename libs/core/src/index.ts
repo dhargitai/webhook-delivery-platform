@@ -146,6 +146,7 @@ export { CircuitDeferralBudget } from './delivery/circuit-deferral-budget.js';
 export {
   type AttemptFailureKind,
   type AttemptOutcome,
+  type DeferralReason,
   DeliveryAttempt,
   type DeliveryAttemptDeps,
 } from './delivery/delivery-attempt.js';

@@ -229,6 +229,39 @@ describe('circuit deferrals in the worker (real Postgres, RabbitMQ, MongoDB and 
     expect(hits).not.toContain(job.deliveryId);
   });
 
+  it('never brings a first attempt on an open circuit back to its fresh lane, where it would hold up other endpoints', async () => {
+    const endpointId = await addEndpointBehindOpenCircuit();
+    const job = await publishJob(endpointId);
+    // Bound only after the job's own publish, so the spy sees nothing but a
+    // return to the lane: a park on the lane dead-letters through the
+    // deliveries exchange with the lane's routing key.
+    const channel = await conn.createChannel();
+    const { queue: spy } = await channel.assertQueue('', { exclusive: true });
+    await channel.bindQueue(
+      spy,
+      names.deliveriesExchange,
+      lanes.routingKey(endpointId),
+    );
+
+    // Its budget waited out, so it was parked all 5 times.
+    await eventually(async () => {
+      expect(await recordsOf(job.deliveryId)).toContainEqual(
+        expect.objectContaining({ attempt_no: 1, error: REASON }),
+      );
+    });
+
+    const returned = [];
+    for (;;) {
+      const message = await channel.get(spy, { noAck: true });
+      if (message === false) break;
+      if (message.properties.messageId === job.deliveryId) {
+        returned.push(message);
+      }
+    }
+    await channel.close();
+    expect(returned).toEqual([]);
+  });
+
   it('counts a first attempt that waited out its budget, then gives its retry a fresh budget', async () => {
     const endpointId = await addEndpointBehindOpenCircuit();
     const job = await publishJob(endpointId);

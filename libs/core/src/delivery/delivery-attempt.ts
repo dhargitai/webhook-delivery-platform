@@ -37,6 +37,12 @@ export type AttemptOutcome =
       reason: 'circuit_open' | 'concurrency_cap' | 'rate_limited';
     };
 
+/** Why an attempt was put off without calling the endpoint. */
+export type DeferralReason = Extract<
+  AttemptOutcome,
+  { kind: 'deferred' }
+>['reason'];
+
 export interface DeliveryAttemptDeps {
   lookup: EndpointTargetLookup;
   client: {
