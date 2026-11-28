@@ -87,6 +87,7 @@ export {
   type LimiterErrorReporter,
 } from './fail-open-endpoint-limiter.js';
 export {
+  CIRCUIT_DEFERRAL_BUDGET_MS,
   MAX_ATTEMPTS,
   RetryPolicy,
   type RetryDecision,

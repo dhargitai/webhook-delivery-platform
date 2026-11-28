@@ -16,6 +16,14 @@ const PARK_DELAY_MS = 5_000;
 export const MAX_ATTEMPTS = RETRY_SCHEDULE_MS.length + 1;
 
 /**
+ * How long, in real time, an attempt may wait on an open circuit before the
+ * wait counts as a failed attempt: 8 parks of 5 s. It covers a first cooldown
+ * (30 s, +20% jitter) and its probe, so a short outage costs no attempt, while
+ * a circuit that never closes cannot keep a job circulating forever.
+ */
+export const CIRCUIT_DEFERRAL_BUDGET_MS = 40_000;
+
+/**
  * PRD: fixed-TTL tier queues give every message in a queue the same delay, so
  * jitter cannot be per message. Each tier has three queues instead, at 0.8x,
  * 1.0x and 1.2x its base delay, and the policy picks one at random. Integer
@@ -38,6 +46,11 @@ export interface RetryPolicyOptions {
    * uses 500 ms for the demo and 20 ms for the tests. Applied after scaling.
    */
   minDelayMs?: number;
+  /**
+   * How long an attempt may wait on an open circuit, in real time (default
+   * `CIRCUIT_DEFERRAL_BUDGET_MS`). Not scaled: the breaker's cooldown is not.
+   */
+  circuitDeferralBudgetMs?: number;
 }
 
 /**
@@ -47,8 +60,13 @@ export interface RetryPolicyOptions {
 export class RetryPolicy {
   private readonly timeScale: number;
   private readonly minDelayMs: number;
+  private readonly circuitDeferralBudgetMs: number;
 
-  constructor({ timeScale = 1, minDelayMs = 0 }: RetryPolicyOptions = {}) {
+  constructor({
+    timeScale = 1,
+    minDelayMs = 0,
+    circuitDeferralBudgetMs = CIRCUIT_DEFERRAL_BUDGET_MS,
+  }: RetryPolicyOptions = {}) {
     if (!Number.isFinite(timeScale) || timeScale <= 0) {
       throw new RangeError(
         `timeScale must be a positive finite number, got ${timeScale}`,
@@ -59,8 +77,17 @@ export class RetryPolicy {
         `minDelayMs must be a non-negative integer, got ${minDelayMs}`,
       );
     }
+    if (
+      !Number.isInteger(circuitDeferralBudgetMs) ||
+      circuitDeferralBudgetMs < 1
+    ) {
+      throw new RangeError(
+        `circuitDeferralBudgetMs must be a positive integer, got ${circuitDeferralBudgetMs}`,
+      );
+    }
     this.timeScale = timeScale;
     this.minDelayMs = minDelayMs;
+    this.circuitDeferralBudgetMs = circuitDeferralBudgetMs;
   }
 
   /**
@@ -84,6 +111,16 @@ export class RetryPolicy {
    */
   get parkDelayMs(): number {
     return this.scaledDelay(PARK_DELAY_MS, 100);
+  }
+
+  /**
+   * How many times an attempt may be parked on an open circuit: the budget in
+   * parks of `parkDelayMs`, rounded up, so the parks never add up to less than
+   * the budget. The park delay is scaled and the budget is not, so a demo or a
+   * test parks more often within the same real time.
+   */
+  get maxCircuitDeferrals(): number {
+    return Math.ceil(this.circuitDeferralBudgetMs / this.parkDelayMs);
   }
 
   /**

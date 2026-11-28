@@ -12,6 +12,12 @@ export interface DeliveryJob {
    * retry sets it, so the attempt log can tell the tries apart.
    */
   attemptNo?: number;
+  /**
+   * How many times this attempt has been parked on an open circuit. Absent
+   * means never. Bounded, so a circuit that never closes cannot keep the job
+   * circulating forever without using up an attempt.
+   */
+  deferrals?: number;
 }
 
 /** Hands one delivery job to the broker. Resolves only once the broker has it. */

@@ -97,6 +97,17 @@ describe('BrokerRetryPublisher', () => {
     expect(body && decodeMessage(body, deliveryRequestedSchema)).toEqual(job);
   });
 
+  it('carries the circuit deferral count it is given, and none when the job has none', async () => {
+    await publisher.park({ ...job, deferrals: 3 }, 5_000);
+    await publisher.retry({ ...job, deferrals: 5 }, 5_000);
+    await publisher.park(job, 5_000);
+
+    const decoded = channel.sent.map(
+      (sent) => decodeMessage(sent.content, deliveryRequestedSchema).deferrals,
+    );
+    expect(decoded).toEqual([3, 5, undefined]);
+  });
+
   it('keeps the delivery id as the message id and the event id as the correlation id', async () => {
     await publisher.retry(job, 5_000);
 

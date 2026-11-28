@@ -85,6 +85,7 @@ function encodeJob(job: DeliveryJob): Buffer {
     eventType: job.eventType,
     payload: job.payload,
     attemptNo: job.attemptNo,
+    deferrals: job.deferrals,
   });
 }
 
