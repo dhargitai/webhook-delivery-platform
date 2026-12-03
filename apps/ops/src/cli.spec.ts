@@ -83,6 +83,7 @@ describe('parseLoadTestArgs', () => {
       fanout: 1,
       noisyRate: 400,
       drainSeconds: 60,
+      victimFailRatio: 0,
     });
   });
 
@@ -99,6 +100,8 @@ describe('parseLoadTestArgs', () => {
         '--noisy-rate',
         '0',
         '--drain=90',
+        '--victim-fail',
+        '0.2',
       ]),
     ).toEqual({
       label: 'two-workers',
@@ -108,7 +111,14 @@ describe('parseLoadTestArgs', () => {
       fanout: 3,
       noisyRate: 0,
       drainSeconds: 90,
+      victimFailRatio: 0.2,
     });
+  });
+
+  it('reads a decimal failure share in the inline form too', () => {
+    expect(
+      parseLoadTestArgs(['--label', 'a', '--victim-fail=0.25']),
+    ).toMatchObject({ victimFailRatio: 0.25 });
   });
 
   it.each([
@@ -122,6 +132,14 @@ describe('parseLoadTestArgs', () => {
     { name: 'a fractional value', argv: ['--label', 'a', '--rate', '1.5'] },
     { name: 'a negative value', argv: ['--label', 'a', '--drain', '-1'] },
     { name: 'a stray positional argument', argv: ['--label', 'a', 'extra'] },
+    {
+      name: 'a failure share that is not a number',
+      argv: ['--label', 'a', '--victim-fail', 'abc'],
+    },
+    {
+      name: 'a failure share without a value',
+      argv: ['--label', 'a', '--victim-fail='],
+    },
   ])('rejects $name with a usage hint', ({ argv }) => {
     expect(() => parseLoadTestArgs(argv)).toThrow(/usage/i);
   });

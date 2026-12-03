@@ -1,4 +1,4 @@
-import { DEFAULT_ENDPOINT_LIMITER } from '@wdp/core';
+import { DEFAULT_CIRCUIT_BREAKER, DEFAULT_ENDPOINT_LIMITER } from '@wdp/core';
 
 /**
  * The most a victim endpoint is offered, per second: three quarters of the
@@ -22,6 +22,12 @@ export interface ScenarioOptions {
   fanout: number;
   /** Events per second the noisy tenant tries to send; most get `429`. */
   noisyRate: number;
+  /**
+   * The share of requests each victim endpoint fails (0 by default), so some
+   * first attempts become retries that go round `retry.ready`. Kept under the
+   * breaker's trip rate, or the victims' own circuits would open.
+   */
+  victimFailRatio?: number;
   /** The mock receiver, as the worker reaches it. */
   receiverBaseUrl: string;
 }
@@ -58,6 +64,9 @@ export function planScenario(options: ScenarioOptions): Scenario {
   const base = options.receiverBaseUrl.replace(/\/+$/, '');
   const typeCount = Math.ceil(options.ratePerTenant / SPREAD_RATE);
   const offeredRate = options.ratePerTenant / typeCount;
+  const failRatio = options.victimFailRatio ?? 0;
+  const victimQuery =
+    failRatio === 0 ? HEALTHY_QUERY : `${HEALTHY_QUERY}&fail=${failRatio}`;
 
   const victims = Array.from({ length: options.tenants }, (_, n) => {
     const eventTypes = Array.from(
@@ -70,7 +79,7 @@ export function planScenario(options: ScenarioOptions): Scenario {
       eventTypes,
       endpoints: eventTypes.flatMap((type) =>
         Array.from({ length: options.fanout }, () => ({
-          url: `${base}/hook?${HEALTHY_QUERY}`,
+          url: `${base}/hook?${victimQuery}`,
           eventTypes: [type],
           offeredRate,
         })),
@@ -115,6 +124,14 @@ function validate(options: ScenarioOptions): void {
   if (!Number.isInteger(options.noisyRate) || options.noisyRate < 0) {
     throw new Error(
       `noisyRate must be zero or a positive integer, got ${options.noisyRate}`,
+    );
+  }
+  const failRatio = options.victimFailRatio ?? 0;
+  const tripRate = DEFAULT_CIRCUIT_BREAKER.failureRate;
+  // The negated comparison also refuses NaN.
+  if (!(failRatio >= 0 && failRatio < tripRate)) {
+    throw new Error(
+      `victimFailRatio must be at least 0 and below the breaker's trip rate ${tripRate}, got ${failRatio}`,
     );
   }
   if (!LABEL.test(options.label)) {

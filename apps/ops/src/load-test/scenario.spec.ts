@@ -110,6 +110,38 @@ describe('planScenario', () => {
     ).toBe(0);
   });
 
+  it('makes every victim endpoint fail the given share of its requests', () => {
+    const { victims, noisy } = planScenario({
+      ...defaults,
+      victimFailRatio: 0.2,
+    });
+
+    const urls = victims.flatMap((v) => v.endpoints.map((e) => e.url));
+    expect(urls).toHaveLength(36);
+    for (const url of urls) {
+      expect(url).toBe('http://mock-receiver:4000/hook?latency=20&fail=0.2');
+    }
+    expect(noisy.endpoints[0]?.url).toBe(
+      'http://mock-receiver:4000/hook?hang=1',
+    );
+  });
+
+  it('keeps the victim URL of the isolation runs when nothing should fail', () => {
+    const { victims } = planScenario({ ...defaults, victimFailRatio: 0 });
+
+    expect(victims[0]?.endpoints[0]?.url).toBe(
+      'http://mock-receiver:4000/hook?latency=20',
+    );
+  });
+
+  it('accepts a failure share just under the breaker trip rate', () => {
+    const { victims } = planScenario({ ...defaults, victimFailRatio: 0.49 });
+
+    expect(victims[0]?.endpoints[0]?.url).toBe(
+      'http://mock-receiver:4000/hook?latency=20&fail=0.49',
+    );
+  });
+
   it.each([
     { name: 'no tenants', options: { tenants: 0 } },
     { name: 'a fractional rate', options: { ratePerTenant: 9.5 } },
@@ -117,6 +149,18 @@ describe('planScenario', () => {
     { name: 'a negative noisy rate', options: { noisyRate: -1 } },
     { name: 'an empty label', options: { label: '' } },
     { name: 'a label with spaces', options: { label: 'my run' } },
+    // At 50% failures the victims' own circuits trip, and the run would
+    // measure the breaker instead of the other tenants.
+    { name: 'a failure share of one half', options: { victimFailRatio: 0.5 } },
+    {
+      name: 'a failure share above one half',
+      options: { victimFailRatio: 0.7 },
+    },
+    { name: 'a negative failure share', options: { victimFailRatio: -0.1 } },
+    {
+      name: 'a failure share that is not a number',
+      options: { victimFailRatio: Number.NaN },
+    },
   ])('rejects $name', ({ options }) => {
     expect(() => planScenario({ ...defaults, ...options })).toThrow();
   });

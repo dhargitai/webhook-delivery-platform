@@ -59,7 +59,7 @@ export function parseSeedArgs(argv: readonly string[]): SeedArgs {
 }
 
 const LOAD_TEST_USAGE =
-  'usage: load-test --label <name> [--duration <s>] [--tenants <n>] [--rate <events/s>] [--fanout <n>] [--noisy-rate <events/s>] [--drain <s>]';
+  'usage: load-test --label <name> [--duration <s>] [--tenants <n>] [--rate <events/s>] [--fanout <n>] [--noisy-rate <events/s>] [--drain <s>] [--victim-fail <ratio>]';
 
 export interface LoadTestArgs {
   label: string;
@@ -69,6 +69,8 @@ export interface LoadTestArgs {
   fanout: number;
   noisyRate: number;
   drainSeconds: number;
+  /** The share of requests each victim endpoint fails, e.g. 0.2. */
+  victimFailRatio: number;
 }
 
 // The flag of each numeric option. Zero and above pass here; whether zero is
@@ -102,6 +104,7 @@ export function parseLoadTestArgs(argv: readonly string[]): LoadTestArgs {
     fanout: 1,
     noisyRate: 400,
     drainSeconds: 60,
+    victimFailRatio: 0,
   };
 
   for (let i = 0; i < argv.length; i++) {
@@ -112,7 +115,11 @@ export function parseLoadTestArgs(argv: readonly string[]): LoadTestArgs {
     if (!flag.startsWith('--')) {
       throw usage(`unexpected argument "${arg}"`);
     }
-    if (flag !== '--label' && !isNumericFlag(flag)) {
+    if (
+      flag !== '--label' &&
+      flag !== '--victim-fail' &&
+      !isNumericFlag(flag)
+    ) {
       throw usage(`unknown flag "${flag}"`);
     }
     if (value === undefined || value === '') {
@@ -120,6 +127,12 @@ export function parseLoadTestArgs(argv: readonly string[]): LoadTestArgs {
     }
     if (flag === '--label') {
       label = value;
+    } else if (flag === '--victim-fail') {
+      // A share, so a decimal; its range is the scenario's to check.
+      if (!/^\d+(\.\d+)?$/.test(value)) {
+        throw usage(`${flag} must be a decimal such as 0.2, got "${value}"`);
+      }
+      args.victimFailRatio = Number(value);
     } else {
       if (!/^\d+$/.test(value)) {
         throw usage(`${flag} must be a whole number, got "${value}"`);
