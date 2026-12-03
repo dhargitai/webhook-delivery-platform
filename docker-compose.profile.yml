@@ -12,6 +12,11 @@
 
 services:
   postgres:
+    # Docker's init becomes PID 1 and reaps orphans. Without it the postmaster
+    # is PID 1, and a sampling psql left orphaned by `docker exec` is reaped by
+    # it: a child it did not start dying of a signal looks like a crashed
+    # backend, and Postgres resets every connection and its statistics.
+    init: true
     command:
       - postgres
       - -c
