@@ -1,8 +1,8 @@
 **Status:** Approved
-**Date:** 2026-11-28
+**Date:** 2026-12-03
 **Author:** David Hargitai
-**Version:** 1.26
-**Source PRD:** PRD-v1.11
+**Version:** 1.27
+**Source PRD:** PRD-v1.12
 
 # Implementation Tasks: Multi-tenant Webhook Delivery Platform
 
@@ -512,13 +512,13 @@ Run a flooding tenant and a hanging endpoint while measuring other tenants, and 
 **Blocked by:** None (on a `fix/` branch)
 
 **What to build:**
-While an endpoint's circuit is open, every delivery to it is re-parked in its lane's delay queue every 5 s without using an attempt (Task 24), and the circuit of an endpoint that never answers never closes. Its jobs therefore circulate forever, and each return lands on the same fresh lane, so the victims sharing it queue behind an ever-growing pile of deferrals: in Task 30's one-worker run their p99 was 29.2 s against 6.3 s on the other lanes. Bound how long, or how many times, a job may be deferred before the deferral counts as a failed attempt, so a permanently dead endpoint's deliveries move through the retry tiers and end in the DLQ like any other failure. The bound and where it is counted are decided with the user (it touches the PRD's "without consuming an attempt").
+While an endpoint's circuit is open, every delivery to it is re-parked in its lane's delay queue every 5 s without using an attempt (Task 24), and the circuit of an endpoint that never answers never closes. Its jobs therefore circulate forever, and each return lands on the same fresh lane, so the victims sharing it queue behind an ever-growing pile of deferrals: in Task 30's one-worker run their p99 was 29.2 s against 6.3 s on the other lanes. Bound how long, or how many times, a job may be deferred before the deferral counts as a failed attempt, so a permanently dead endpoint's deliveries move through the retry tiers and end in the DLQ like any other failure. The bound and where it is counted are decided with the user (it touches the PRD's "without consuming an attempt"). Built as a 40 s real-time budget per attempt, `CIRCUIT_DEFERRAL_BUDGET_MS` in `@wdp/core` (and the worker's env var of that name), which `RetryPolicy.maxCircuitDeferrals` turns into a park count: `ceil(budget / parkDelayMs)`, 8 at `TIME_SCALE` 1. The breaker's cooldown is not scaled, so neither is the budget: a demo or a test parks more often within the same 40 s. The count rides on the job as `deferrals` (`deliveryRequestedSchema`, `DeliveryJob`): `RetryHandler` adds one for each park on an open circuit, leaves it alone for a busy endpoint (cap or rate), and drops it on a retry, so each attempt gets the whole budget. `CircuitDeferralBudget` (`@wdp/core`) wraps `DeliveryAttempt`: a `circuit_open` deferral of a job already parked that many times becomes a failed outcome of the new kind `circuit_open` (`AttemptFailureKind`), with no call, status or snippet and `latencyMs: 0`. The existing path then logs it as an attempt (`error: circuit_open: deferred 8 times while the circuit was open`) and retries it, or dead-letters it with that reason. The first rerun showed the bound alone could not unclog the lane: a lap through a backed-up lane takes far longer than its 5 s park, so jobs stayed for minutes. So `RetryPublisher.park` now takes the deferral reason (`DeferralReason`), and `BrokerRetryPublisher` sends a job deferred by an open circuit through the retry delay queue to `retry.ready`, first attempts included; only a first attempt to a busy endpoint goes back to its lane. `worker-circuit-deferral.int-spec.ts` proves both against real brokers: a last attempt behind a circuit that stays open is dead-lettered once with its reason and logged, a first attempt is logged as failed and comes round again as attempt 2, and none of its parks returns to its fresh lane. The rerun of 2026-12-03 (README, "Measured results", Run C; `docs/load-tests/2026-12-03-one-worker-t48.json`): the lane no longer clogs once the circuit is open (from 70 s on no victim first attempt took over 0.6 s, and the lane's p50 fell from 21.9 s to 0.17 s), but its whole-run p99 is still 39.6 s, all of it from the first 60 s, when the hanging endpoint's calls fill the lane before the circuit opens (Task 49). Not measured: how much circuit-open jobs going round through `retry.ready` (prefetch 5) slow other tenants' retries; the victims had none.
 
 **Acceptance Criteria:**
 
-- [ ] A delivery to an endpoint whose circuit stays open ends in the DLQ with its reason instead of circulating
-- [ ] A short outage still costs no attempt
-- [ ] Rerunning Task 30's one-worker scenario, the hanging endpoint's lane no longer trails the others
+- [x] A delivery to an endpoint whose circuit stays open ends in the DLQ with its reason instead of circulating
+- [x] A short outage still costs no attempt
+- [ ] Rerunning Task 30's one-worker scenario, the hanging endpoint's lane no longer trails the others (met once the circuit is open; the start-up stall is Task 49's)
 
 ### Task 49: Lane headroom beside a hanging endpoint ⬜
 
@@ -527,7 +527,7 @@ While an endpoint's circuit is open, every delivery to it is re-parked in its la
 **Blocked by:** None
 
 **What to build:**
-The per-endpoint concurrency cap (20) equals the per-lane prefetch (20), so on a single worker one hanging endpoint's permitted calls fill its lane for the whole 10 s timeout and nothing else on that lane moves. `worker-limiter.int-spec.ts` passes only because it sets `WORKER_PREFETCH=25`. Choose with the user between a prefetch above the cap, a lower cap, or a documented minimum worker count; each changes a locked parameter or the deployment.
+The per-endpoint concurrency cap (20) equals the per-lane prefetch (20), so on a single worker one hanging endpoint's permitted calls fill its lane for the whole 10 s timeout and nothing else on that lane moves. `worker-limiter.int-spec.ts` passes only because it sets `WORKER_PREFETCH=25`. Task 48's rerun shows the cost: the whole tail on the hanging endpoint's lane (p99 39.6 s) comes from the first 60 s, before its circuit opens. Choose with the user between a prefetch above the cap, a lower cap, or a documented minimum worker count; each changes a locked parameter or the deployment.
 
 **Acceptance Criteria:**
 
