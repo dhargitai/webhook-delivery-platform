@@ -1,7 +1,7 @@
 **Status:** Approved
 **Date:** 2026-12-03
 **Author:** David Hargitai
-**Version:** 1.12
+**Version:** 1.13
 
 # PRD: Multi-tenant Webhook Delivery Platform (Portfolio Project 05, MVP slice)
 
@@ -264,7 +264,7 @@ stateDiagram-v2
 | Parameter                    | Value                                                                                                                                                                |
 | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Fresh lanes                  | `LANE_COUNT` = 4 locally, 16 in the design; shard = `hash(endpoint_id) mod N` (changing N needs a drain; documented)                                                 |
-| Consumer split               | Each worker runs fresh-lane consumers with prefetch 20 and the `retry.ready` consumer with prefetch 5, so retries can't take more than 20% of a worker's concurrency |
+| Consumer split               | Each worker runs fresh-lane consumers with prefetch 40 and the `retry.ready` consumer with prefetch 5, so retries hold at most 5 of a worker's slots. The lane prefetch stays above the per-endpoint cap (the worker refuses to start otherwise), so on one worker a hanging endpoint's calls take half its lane, not all of it |
 | Per-endpoint concurrency cap | 20 slots (the PRD example), leased with a 30 s expiry so leaked permits recover; over the cap goes to the delay tier                                                 |
 | Per-endpoint token bucket    | 20 requests/s sustained, burst 40, overridable per endpoint                                                                                                          |
 | Quorum queues                | `delivery-limit` 5 for poison messages, dead-lettering to the DLQ                                                                                                    |
@@ -368,7 +368,7 @@ Checkmarks show what is built (✅) and what is not yet (⬜). The per-task stat
 - ✅ Sharded fresh lanes, separation of fresh and retry consumption priority
 - ✅ SSRF guard test suite
 - ✅ Secret encryption and rotation
-- ⬜ Load test with a noisy tenant and a hanging endpoint; recorded results
+- ✅ Load test with a noisy tenant and a hanging endpoint; recorded results
 
 **Validation:** isolation criterion met with numbers; breaker open and recover observed; SSRF suite green.
 

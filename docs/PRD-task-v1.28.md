@@ -1,8 +1,8 @@
 **Status:** Approved
 **Date:** 2026-12-03
 **Author:** David Hargitai
-**Version:** 1.27
-**Source PRD:** PRD-v1.12
+**Version:** 1.28
+**Source PRD:** PRD-v1.13
 
 # Implementation Tasks: Multi-tenant Webhook Delivery Platform
 
@@ -491,21 +491,21 @@ Rotate an endpoint's secret with a 24 h overlap in which each request carries tw
 - [x] During the overlap, verification works with either secret
 - [x] After the overlap, only the new secret is sent
 
-### Task 30: Isolation load test ⬜
+### Task 30: Isolation load test ✅
 
 **Original Story:** 17
 **Scope:** tests, docs
-**Blocked by:** Tasks 27, 28 (done); the rerun by Tasks 48, 49, 50
+**Blocked by:** Tasks 27, 28 (done); the rerun by Tasks 48, 49 (done)
 
 **What to build:**
-Run a flooding tenant and a hanging endpoint while measuring other tenants, and record the results. The per-tenant ingest limit (100/s, burst 200) caps a single tenant, so the 500 events/s target needs at least 5 tenants. Built as the ops `load-test` command (`docker compose run --rm load-test --label <name>`, a `tools`-profile service). It seeds fresh tenants named after the label (6 victims at 90 events/s, spread over enough endpoints that none passes 15/s, under its 20/s token bucket; a noisy tenant trying 400/s whose one endpoint hangs), registers their endpoints through the API, sends every tenant's load at once on an open-loop pacer, waits for each accepted victim delivery's first attempt, then deletes the run's endpoints. Latency is from the event's acceptance, the time in its UUIDv7 `event_id`, to its `attempt_no: 1` document in the attempt log, so jobs carry no new field; victims on the hanging endpoint's lane are summarised apart from the rest. The pacer yields before every send and caps each tenant's unanswered requests at 4 s of its rate, dropping and counting the rest, and a run fails its verdict on any victim drop, `429`, failed send or missing delivery, or a generator more than 250 ms behind schedule. The JSON report goes to stdout and a table to stderr. Results of 2026-11-28 (README, "Measured results"; raw reports in `docs/load-tests/`): with one worker, 641.7 accepted events/s, victim p99 6.3 s on other lanes and 29.2 s on the hanging endpoint's lane; with two workers, worse on every lane and 3,029 victim events dropped at ingest, so the limit is shared (Postgres near 100% CPU). Not met: the 5 s p99, for the causes Tasks 48 to 50 hold; rerun once they land.
+Run a flooding tenant and a hanging endpoint while measuring other tenants, and record the results. The per-tenant ingest limit (100/s, burst 200) caps a single tenant, so the 500 events/s target needs at least 5 tenants. Built as the ops `load-test` command (`docker compose run --rm load-test --label <name>`, a `tools`-profile service). It seeds fresh tenants named after the label (6 victims at 90 events/s, spread over enough endpoints that none passes 15/s, under its 20/s token bucket; a noisy tenant trying 400/s whose one endpoint hangs), registers their endpoints through the API, sends every tenant's load at once on an open-loop pacer, waits for each accepted victim delivery's first attempt, then deletes the run's endpoints. Latency is from the event's acceptance, the time in its UUIDv7 `event_id`, to its `attempt_no: 1` document in the attempt log, so jobs carry no new field; victims on the hanging endpoint's lane are summarised apart from the rest. The pacer yields before every send and caps each tenant's unanswered requests at 4 s of its rate, dropping and counting the rest, and a run fails its verdict on any victim drop, `429`, failed send or missing delivery, or a generator more than 250 ms behind schedule. The JSON report goes to stdout and a table to stderr. Results of 2026-11-28 (README, "Measured results"; raw reports in `docs/load-tests/`): with one worker, 641.7 accepted events/s, victim p99 6.3 s on other lanes and 29.2 s on the hanging endpoint's lane; with two workers, worse on every lane and 3,029 victim events dropped at ingest, so the limit is shared (Postgres near 100% CPU). Not met then: the 5 s p99, for the causes Tasks 48 to 50 hold. The rerun of 2026-12-03 after Tasks 48 and 49 (README, Run D; `docs/load-tests/2026-12-03-one-worker-t49.json`) passes with one worker: 641.7 accepted events/s, victim p99 1.9 s on the hanging endpoint's lane and 1.0 s on the others, no victim drop, generator 242 ms behind. Two workers were not rerun; why they were slower is Task 50's.
 
 **Acceptance Criteria:**
 
-- [ ] Other tenants' p99 first-attempt latency stays within 5 s
+- [x] Other tenants' p99 first-attempt latency stays within 5 s
 - [x] Sustained ingest of at least 500 events/s is measured and recorded
 
-### Task 48: Fix: a deferred delivery clogs its endpoint's lane forever ⬜
+### Task 48: Fix: a deferred delivery clogs its endpoint's lane forever ✅
 
 **Original Story:** 17, 20
 **Scope:** `worker`, `core`, `messaging`
@@ -518,21 +518,21 @@ While an endpoint's circuit is open, every delivery to it is re-parked in its la
 
 - [x] A delivery to an endpoint whose circuit stays open ends in the DLQ with its reason instead of circulating
 - [x] A short outage still costs no attempt
-- [ ] Rerunning Task 30's one-worker scenario, the hanging endpoint's lane no longer trails the others (met once the circuit is open; the start-up stall is Task 49's)
+- [x] Rerunning Task 30's one-worker scenario, the hanging endpoint's lane no longer trails the others (met once the circuit is open; the start-up stall was Task 49's, and with it Run D's p99 is 1.9 s on that lane against 1.0 s on the others, both within 5 s)
 
-### Task 49: Lane headroom beside a hanging endpoint ⬜
+### Task 49: Lane headroom beside a hanging endpoint ✅
 
 **Original Story:** 17, 19
 **Scope:** `worker`, docs
 **Blocked by:** None
 
 **What to build:**
-The per-endpoint concurrency cap (20) equals the per-lane prefetch (20), so on a single worker one hanging endpoint's permitted calls fill its lane for the whole 10 s timeout and nothing else on that lane moves. `worker-limiter.int-spec.ts` passes only because it sets `WORKER_PREFETCH=25`. Task 48's rerun shows the cost: the whole tail on the hanging endpoint's lane (p99 39.6 s) comes from the first 60 s, before its circuit opens. Choose with the user between a prefetch above the cap, a lower cap, or a documented minimum worker count; each changes a locked parameter or the deployment.
+The per-endpoint concurrency cap (20) equals the per-lane prefetch (20), so on a single worker one hanging endpoint's permitted calls fill its lane for the whole 10 s timeout and nothing else on that lane moves. `worker-limiter.int-spec.ts` passes only because it sets `WORKER_PREFETCH=25`. Task 48's rerun shows the cost: the whole tail on the hanging endpoint's lane (p99 39.6 s) comes from the first 60 s, before its circuit opens. Choose with the user between a prefetch above the cap, a lower cap, or a documented minimum worker count; each changes a locked parameter or the deployment. Chosen: a prefetch above the cap. `WORKER_PREFETCH` defaults to 40, twice the cap (PRD `v1.13`, the locked "Consumer split" row), so on one worker a hanging endpoint's 20 permitted calls take half its lane; `WORKER_RETRY_PREFETCH` stays 5, so retries hold at most 5 slots per worker rather than 20% of a lane. The worker's env schema refuses a `WORKER_PREFETCH` at or below `DEFAULT_ENDPOINT_LIMITER.maxConcurrent`, the limiter's own default, so the gap cannot come back through config. `worker-limiter.int-spec.ts` now runs on the shipped prefetch and requires a job on the hanging endpoint's lane to get its first attempt within 1 s while the 20 calls hang (8.6 s on the old default, which waited for the timeout); `worker-fresh-retry-split.int-spec.ts` sets 40. The minimum deployment stays one worker. Not handled: two hanging endpoints hashed onto the same lane still fill it on one worker (less likely with the design's 16 lanes than with 4). The rerun of 2026-12-03 (README, Run D) passes Task 30's one-worker scenario, with no victim first attempt over 2.0 s on the hanging endpoint's lane.
 
 **Acceptance Criteria:**
 
-- [ ] With the shipped defaults and the documented minimum deployment, a hanging endpoint leaves room on its lane for other endpoints
-- [ ] An integration test fails if the defaults let one endpoint fill a lane
+- [x] With the shipped defaults and the documented minimum deployment, a hanging endpoint leaves room on its lane for other endpoints
+- [x] An integration test fails if the defaults let one endpoint fill a lane
 
 ### Task 50: Profile the shared capacity under load ⬜
 
@@ -541,11 +541,11 @@ The per-endpoint concurrency cap (20) equals the per-lane prefetch (20), so on a
 **Blocked by:** None
 
 **What to build:**
-In Task 30 a second worker made every lane slower, and Postgres stayed near 100% CPU. A per-query profile of one run put about half of Postgres's statement time in ingest (the `events` insert, its tenant key check, and the API-key lookup made even for requests that are then refused), 14% in the dispatcher's subscription lookup and 17% in the worker's endpoint lookups, yet statement time came to only about a third of a core. Profile where the rest goes (a WAL flush per ingest commit is the first suspect), what a refused request costs the API, the relay's poll, and a single worker pinned near 100%, then pick the first fix with the user.
+In Task 30 a second worker made every lane slower, and Postgres stayed near 100% CPU. A per-query profile of one run put about half of Postgres's statement time in ingest (the `events` insert, its tenant key check, and the API-key lookup made even for requests that are then refused), 14% in the dispatcher's subscription lookup and 17% in the worker's endpoint lookups, yet statement time came to only about a third of a core. Profile where the rest goes (a WAL flush per ingest commit is the first suspect), what a refused request costs the API, the relay's poll, and a single worker pinned near 100%, then pick the first fix with the user. Also measure what Task 48 left open: how much deliveries parked on an open circuit, which go round through `retry.ready` (prefetch 5), slow other tenants' retries.
 
 **Acceptance Criteria:**
 
-- [ ] Each of the four costs above is measured, with how it was measured
+- [ ] Each of the five costs above is measured, with how it was measured
 - [ ] The first fix is chosen and has its own task
 
 ### Phase 4: Dashboard, observability and demo

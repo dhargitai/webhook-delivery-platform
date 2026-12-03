@@ -1,0 +1,34 @@
+{
+  "run": {
+    "label": "one-worker-t49",
+    "startedAt": "2026-12-03T12:20:41.941Z",
+    "durationSeconds": 120
+  },
+  "acceptedPerSecond": 641.7,
+  "noisyRateLimited": 35799,
+  "victimRateLimited": 0,
+  "failed": 0,
+  "victimDropped": 0,
+  "noisyDropped": 0,
+  "generatorMaxLagMs": 242,
+  "hangingLane": {
+    "count": 19800,
+    "p50": 136,
+    "p95": 980,
+    "p99": 1862,
+    "max": 2043
+  },
+  "otherLanes": {
+    "count": 45000,
+    "p50": 127,
+    "p95": 529,
+    "p99": 1002,
+    "max": 1316
+  },
+  "missing": 0,
+  "missingSample": [],
+  "verdict": {
+    "pass": true,
+    "reasons": []
+  }
+}
