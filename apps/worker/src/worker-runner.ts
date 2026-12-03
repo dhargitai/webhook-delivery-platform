@@ -93,6 +93,7 @@ export class WorkerRunner
       laneCount: this.config.laneCount,
       retryDelaysMs: policy.delays(),
       parkDelayMs: policy.parkDelayMs,
+      circuitParkDelaysMs: policy.circuitParkDelays(),
       namespace: this.config.brokerNamespace,
     });
     await setup.close();

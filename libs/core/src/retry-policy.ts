@@ -114,6 +114,41 @@ export class RetryPolicy {
   }
 
   /**
+   * The delays a job parked on an open circuit can wait, shortest first: the
+   * park delay, doubled while it stays within the deferral budget. A job never
+   * needs to wait longer than the budget: a circuit that reopens later than
+   * that costs the attempt at once. Doubling keeps the queues few while a job
+   * returns about log2(cooldown / park delay) times per cooldown. The budget is
+   * real time, like the breaker's cooldown, while the first rung is scaled.
+   */
+  circuitParkDelays(): number[] {
+    const rungs = [this.parkDelayMs];
+    for (
+      let next = this.parkDelayMs * 2;
+      next <= this.circuitDeferralBudgetMs;
+      next *= 2
+    ) {
+      rungs.push(next);
+    }
+    return rungs;
+  }
+
+  /**
+   * How long to park a job whose circuit can half-open in `retryAfterMs`: the
+   * longest rung that does not overshoot it, so the job is back for the probe,
+   * or the shortest when none is that short.
+   */
+  circuitParkDelay(retryAfterMs: number): number {
+    if (!Number.isFinite(retryAfterMs) || retryAfterMs < 0) {
+      throw new RangeError(
+        `retryAfterMs must be a non-negative finite number, got ${retryAfterMs}`,
+      );
+    }
+    const rungs = this.circuitParkDelays();
+    return rungs.findLast((rung) => rung <= retryAfterMs) ?? this.parkDelayMs;
+  }
+
+  /**
    * How many times an attempt may be parked on an open circuit: the budget in
    * parks of `parkDelayMs`, rounded up, so the parks never add up to less than
    * the budget. The park delay is scaled and the budget is not, so a demo or a

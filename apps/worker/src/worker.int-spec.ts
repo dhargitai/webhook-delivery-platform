@@ -467,6 +467,7 @@ describe('worker (real Postgres, RabbitMQ and MongoDB)', () => {
         laneCount: LANES,
         retryDelaysMs: policy.delays(),
         parkDelayMs: policy.parkDelayMs,
+        circuitParkDelaysMs: policy.circuitParkDelays(),
         namespace,
       });
       await channel.close();

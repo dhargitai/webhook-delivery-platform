@@ -301,6 +301,7 @@ describe('declareTopology (real RabbitMQ)', () => {
         laneCount: 2,
         retryDelaysMs: [delayMs],
         parkDelayMs: 200,
+        circuitParkDelaysMs: [],
       });
 
       const sentAt = Date.now();
@@ -338,6 +339,7 @@ describe('declareTopology (real RabbitMQ)', () => {
         laneCount: 3,
         retryDelaysMs: [100],
         parkDelayMs,
+        circuitParkDelaysMs: [],
       });
 
       const sentAt = Date.now();
@@ -372,6 +374,7 @@ describe('declareTopology (real RabbitMQ)', () => {
         laneCount: 2,
         retryDelaysMs: [100],
         parkDelayMs,
+        circuitParkDelaysMs: [],
       });
 
       const sentAt = Date.now();
@@ -398,6 +401,58 @@ describe('declareTopology (real RabbitMQ)', () => {
       expect(await peek(names.laneQueue(1))).toBeNull();
     });
 
+    it('returns a job parked on any circuit park rung to retry.ready after that rung, and to no lane', async () => {
+      const namespace = testingNamespace();
+      const channel = await conn.createChannel();
+      const parkDelayMs = 100;
+      const rungs = [200, 400];
+      const names = await declareRetryTopology(channel, {
+        namespace,
+        laneCount: 2,
+        retryDelaysMs: [100],
+        parkDelayMs,
+        circuitParkDelaysMs: rungs,
+      });
+
+      for (const rung of rungs) {
+        const sentAt = Date.now();
+        await publishToQueue(names.retryParkQueue(rung), `parked ${rung}`, {
+          messageId: `delivery-${rung}`,
+        });
+
+        let message: GetMessage | null = null;
+        await eventually(async () => {
+          message = await peek(names.retryReadyQueue);
+          expect(message).not.toBeNull();
+        });
+        const waited = Date.now() - sentAt;
+
+        expect(waited).toBeGreaterThanOrEqual(rung - 50);
+        expect(message).toMatchObject({
+          properties: { messageId: `delivery-${rung}` },
+        });
+        expect(await peek(names.laneQueue(0))).toBeNull();
+        expect(await peek(names.laneQueue(1))).toBeNull();
+      }
+    });
+
+    it('declares a circuit park rung equal to the park delay once', async () => {
+      const namespace = testingNamespace();
+      const channel = await conn.createChannel();
+      const options = {
+        namespace,
+        laneCount: 1,
+        retryDelaysMs: [100],
+        parkDelayMs: 100,
+        circuitParkDelaysMs: [100, 200, 200],
+      };
+
+      const names = await declareRetryTopology(channel, options);
+
+      expect(await queueExists(names.retryParkQueue(100))).toBe(true);
+      expect(await queueExists(names.retryParkQueue(200))).toBe(true);
+    });
+
     it('declares a delay shared by several buckets once, and can be declared twice', async () => {
       const namespace = testingNamespace();
       const channel = await conn.createChannel();
@@ -406,6 +461,7 @@ describe('declareTopology (real RabbitMQ)', () => {
         laneCount: 1,
         retryDelaysMs: [100, 100, 200],
         parkDelayMs: 100,
+        circuitParkDelaysMs: [100, 200],
       };
 
       const names = await declareRetryTopology(channel, options);
@@ -425,6 +481,7 @@ describe('declareTopology (real RabbitMQ)', () => {
         laneCount: 2,
         retryDelaysMs: [100],
         parkDelayMs: 150,
+        circuitParkDelaysMs: [],
       });
 
       await expect(
@@ -433,6 +490,7 @@ describe('declareTopology (real RabbitMQ)', () => {
           laneCount: 2,
           retryDelaysMs: [100, 250],
           parkDelayMs: 350,
+          circuitParkDelaysMs: [],
         }),
       ).resolves.toBeDefined();
 
@@ -453,6 +511,7 @@ describe('declareTopology (real RabbitMQ)', () => {
         laneCount: 1,
         retryDelaysMs: [100],
         parkDelayMs: 100,
+        circuitParkDelaysMs: [],
       });
 
       // Spelled out, not built by the code under test.
@@ -500,6 +559,7 @@ describe('declareTopology (real RabbitMQ)', () => {
           laneCount: 1,
           retryDelaysMs: [],
           parkDelayMs: 100,
+          circuitParkDelaysMs: [],
         }),
       ).rejects.toThrow(RangeError);
     });
@@ -515,6 +575,7 @@ describe('declareTopology (real RabbitMQ)', () => {
             laneCount: 1,
             retryDelaysMs: [100, delay],
             parkDelayMs: 100,
+            circuitParkDelaysMs: [],
           }),
         ).rejects.toThrow(RangeError);
       },
@@ -531,6 +592,24 @@ describe('declareTopology (real RabbitMQ)', () => {
             laneCount: 1,
             retryDelaysMs: [100],
             parkDelayMs,
+            circuitParkDelaysMs: [],
+          }),
+        ).rejects.toThrow(RangeError);
+      },
+    );
+
+    it.each([0, -1, 1.5, Number.NaN])(
+      'refuses a circuit park rung of %s',
+      async (rung) => {
+        const channel = await conn.createChannel();
+
+        await expect(
+          declareRetryTopology(channel, {
+            namespace: testingNamespace(),
+            laneCount: 1,
+            retryDelaysMs: [100],
+            parkDelayMs: 100,
+            circuitParkDelaysMs: [200, rung],
           }),
         ).rejects.toThrow(RangeError);
       },
