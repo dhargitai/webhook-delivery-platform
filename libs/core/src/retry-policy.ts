@@ -16,10 +16,11 @@ const PARK_DELAY_MS = 5_000;
 export const MAX_ATTEMPTS = RETRY_SCHEDULE_MS.length + 1;
 
 /**
- * How long, in real time, an attempt may wait on an open circuit before the
- * wait counts as a failed attempt: 8 parks of 5 s. It covers a first cooldown
- * (30 s, +20% jitter) and its probe, so a short outage costs no attempt, while
- * a circuit that never closes cannot keep a job circulating forever.
+ * How long, in real time, an attempt may wait parked on an open circuit before
+ * the wait costs it; a circuit that reopens later than that costs it at once.
+ * It covers a first cooldown (30 s, +20% jitter), so a short outage costs no
+ * attempt, while a circuit that never closes cannot keep a job circulating
+ * forever.
  */
 export const CIRCUIT_DEFERRAL_BUDGET_MS = 40_000;
 
@@ -60,7 +61,11 @@ export interface RetryPolicyOptions {
 export class RetryPolicy {
   private readonly timeScale: number;
   private readonly minDelayMs: number;
-  private readonly circuitDeferralBudgetMs: number;
+  /**
+   * How long, in real time, an attempt may wait on an open circuit before the
+   * wait costs it (`CircuitDeferralBudget`).
+   */
+  readonly circuitDeferralBudgetMs: number;
 
   constructor({
     timeScale = 1,
@@ -146,16 +151,6 @@ export class RetryPolicy {
     }
     const rungs = this.circuitParkDelays();
     return rungs.findLast((rung) => rung <= retryAfterMs) ?? this.parkDelayMs;
-  }
-
-  /**
-   * How many times an attempt may be parked on an open circuit: the budget in
-   * parks of `parkDelayMs`, rounded up, so the parks never add up to less than
-   * the budget. The park delay is scaled and the budget is not, so a demo or a
-   * test parks more often within the same real time.
-   */
-  get maxCircuitDeferrals(): number {
-    return Math.ceil(this.circuitDeferralBudgetMs / this.parkDelayMs);
   }
 
   /**

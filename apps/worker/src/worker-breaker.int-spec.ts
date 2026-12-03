@@ -38,18 +38,20 @@ const cipher = testCipher(KEK);
 
 const LANES = 4;
 
-// The PRD's test settings: a parked job is back on its lane within 20 ms, so
-// a job on an open circuit goes round many times in a second.
+// The PRD's test settings: a failed delivery is retried within 20 ms, so a
+// gate that let calls through to a dead endpoint would show many times over.
 const TIME_SCALE = 1000;
 const RETRY_MIN_DELAY_MS = 20;
 
 // The PRD's trip rule needs 20 samples; 4 keep the tests short. The cooldown
-// is long, so a circuit stays open until a test ends it (see `endCooldown`).
+// (unjittered) is short enough to wait out, and within the deferral budget,
+// as the PRD's first 30 s cooldown is within its 40 s: a job parked on the
+// open circuit waits until it can reopen, using up no attempt.
 const MIN_SAMPLES = 4;
-const COOLDOWN_MS = 60_000;
+const COOLDOWN_MS = 3_000;
+const CIRCUIT_DEFERRAL_BUDGET_MS = 4_000;
 
-// How long "nothing more happens" is watched for. A parked job comes back
-// every ~20 ms, so a gate that let calls through would show many times over.
+// How long "nothing more happens" is watched for, well within the cooldown.
 const QUIET_MS = 1_500;
 
 type Behaviour = { status: number } | 'hold';
@@ -128,6 +130,7 @@ describe('the circuit breaker in the worker (real Postgres, RabbitMQ, MongoDB an
     process.env.SECRETS_KEK_V1 = KEK;
     process.env.TIME_SCALE = String(TIME_SCALE);
     process.env.RETRY_MIN_DELAY_MS = String(RETRY_MIN_DELAY_MS);
+    process.env.CIRCUIT_DEFERRAL_BUDGET_MS = String(CIRCUIT_DEFERRAL_BUDGET_MS);
     const { WorkerModule } = await import('./worker.module.js');
     worker = await Test.createTestingModule({ imports: [WorkerModule] })
       .overrideProvider(CIRCUIT_BREAKER)
@@ -137,6 +140,7 @@ describe('the circuit breaker in the worker (real Postgres, RabbitMQ, MongoDB an
           new CircuitBreaker(client, {
             minSamples: MIN_SAMPLES,
             baseCooldownMs: COOLDOWN_MS,
+            jitter: 0,
           }),
       })
       .compile();
@@ -220,14 +224,6 @@ describe('the circuit breaker in the worker (real Postgres, RabbitMQ, MongoDB an
   const circuitOf = (endpointId: string) =>
     redis.hgetall(`cb:{${endpointId}}:state`);
 
-  /**
-   * Ends an open circuit's cooldown at once, instead of waiting it out: the
-   * next delivery finds `openUntil` passed and is elected as the probe.
-   */
-  async function endCooldown(endpointId: string): Promise<void> {
-    await redis.hset(`cb:{${endpointId}}:state`, 'openUntil', 0);
-  }
-
   /** Fails enough deliveries to an endpoint to open its circuit. */
   async function openCircuit(): Promise<{
     id: string;
@@ -283,10 +279,9 @@ describe('the circuit breaker in the worker (real Postgres, RabbitMQ, MongoDB an
       0,
     );
 
-    // The endpoint recovers and the cooldown ends: a probe closes the circuit
-    // and the job is delivered, still as its third attempt.
+    // The endpoint recovers and the cooldown runs out: a probe closes the
+    // circuit and the job is delivered, still as its third attempt.
     release(dead.key, 200);
-    await endCooldown(dead.id);
     await eventually(async () => {
       const records = await attempts
         .find({ delivery_id: job.deliveryId })
@@ -303,9 +298,7 @@ describe('the circuit breaker in the worker (real Postgres, RabbitMQ, MongoDB an
     const callsAtTrip = hitsOf(dead.key).length;
 
     behaviours.set(dead.key, 'hold');
-    await endCooldown(dead.id);
-
-    // The probe is held open at the receiver; every other job is denied.
+    // Once the cooldown runs out, the probe is held open at the receiver; every other job is denied.
     await eventually(() => {
       expect(hitsOf(dead.key)).toHaveLength(callsAtTrip + 1);
     });
@@ -336,7 +329,6 @@ describe('the circuit breaker in the worker (real Postgres, RabbitMQ, MongoDB an
     const callsAtTrip = hitsOf(dead.key).length;
 
     behaviours.set(dead.key, 'hold');
-    await endCooldown(dead.id);
     await eventually(() => {
       expect(hitsOf(dead.key)).toHaveLength(callsAtTrip + 1);
     });

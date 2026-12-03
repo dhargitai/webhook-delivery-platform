@@ -13,11 +13,11 @@ export interface DeliveryJob {
    */
   attemptNo?: number;
   /**
-   * How many times this attempt has been parked on an open circuit. Absent
+   * How long, in ms, this attempt has waited parked on an open circuit. Absent
    * means never. Bounded, so a circuit that never closes cannot keep the job
    * circulating forever without using up an attempt.
    */
-  deferrals?: number;
+  deferredMs?: number;
 }
 
 /** Hands one delivery job to the broker. Resolves only once the broker has it. */

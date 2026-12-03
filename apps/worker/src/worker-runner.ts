@@ -144,7 +144,7 @@ export class WorkerRunner
             signatures: new SignatureService(),
             now: () => new Date(),
           }),
-          policy.maxCircuitDeferrals,
+          policy.circuitDeferralBudgetMs,
         ),
         this.attemptLog,
         () => new Date(),
