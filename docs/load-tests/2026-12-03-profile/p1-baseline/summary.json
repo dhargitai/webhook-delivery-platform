@@ -1,0 +1,480 @@
+{
+  "label": "p1-baseline",
+  "pg_crashes": "",
+  "verdict": {
+    "pass": false,
+    "reasons": [
+      "p99 on the hanging endpoint's lane is 101707 ms, above 5000 ms",
+      "p99 on the other lanes is 44528 ms, above 5000 ms",
+      "the generator fell 952 ms behind its schedule (over 250 ms), so the run measured the generator, not the platform",
+      "8906 victim events could not be sent: the API left too many requests unanswered",
+      "3110 accepted deliveries had no first attempt"
+    ]
+  },
+  "acceptedPerSecond": 570.6,
+  "noisyRateLimited": 28780,
+  "generatorMaxLagMs": 952,
+  "victimDropped": 8906,
+  "failed": 0,
+  "missing": 3110,
+  "hangingLane": {
+    "count": 15520,
+    "p50": 50916,
+    "p95": 100138,
+    "p99": 101707,
+    "max": 104250
+  },
+  "otherLanes": {
+    "count": 37264,
+    "p50": 10723,
+    "p95": 38992,
+    "p99": 44528,
+    "max": 47175
+  },
+  "retries": {
+    "measured": 0,
+    "missing": 0,
+    "gap": {
+      "count": 0,
+      "p50": null,
+      "p95": null,
+      "p99": null,
+      "max": null
+    },
+    "lateness": {
+      "count": 0,
+      "p50": null,
+      "p95": null,
+      "p99": null,
+      "max": null
+    }
+  },
+  "docker_cpu_pct_during_load": {
+    "api": 88.0,
+    "dispatcher": 41.5,
+    "load-test-run-048e3191278f": 45.1,
+    "mock-receiver": 33.7,
+    "mongo": 56.2,
+    "postgres": 112.0,
+    "rabbitmq": 94.3,
+    "redis": 24.3,
+    "relay": 16.5,
+    "sampler-p1-baseline": 0.4,
+    "worker-1": 93.5
+  },
+  "waits": {
+    "samples": 1155,
+    "by_wait": {
+      "LWLock:WALWrite": 2.02,
+      "CPU (no wait)": 1.15,
+      "Activity:AutovacuumMain": 1.03,
+      "Activity:CheckpointerMain": 1.03,
+      "Activity:BgwriterMain": 1.0,
+      "Activity:WalWriterMain": 0.98,
+      "Client:ClientRead": 0.53,
+      "IO:WalSync": 0.46,
+      "idle in transaction": 0.36,
+      "LWLock:BufferContent": 0.06,
+      "IO:WalWrite": 0.05,
+      "Activity:BgwriterHibernate": 0.03,
+      "LWLock:WALInsert": 0.02,
+      "IO:DataFileExtend": 0.01,
+      "IO:WalInitWrite": 0.01
+    },
+    "by_app": {
+      "api": 3.31,
+      "autovacuum launcher": 1.03,
+      "checkpointer": 1.03,
+      "background writer": 1.03,
+      "walwriter": 1.03,
+      "dispatcher": 0.61,
+      "relay": 0.47,
+      "worker": 0.22,
+      "autovacuum worker": 0.01
+    },
+    "by_app_wait": {
+      "api | LWLock:WALWrite": 1.96,
+      "autovacuum launcher | Activity:AutovacuumMain": 1.03,
+      "checkpointer | Activity:CheckpointerMain": 1.03,
+      "background writer | Activity:BgwriterMain": 1.0,
+      "walwriter | Activity:WalWriterMain": 0.98,
+      "dispatcher | CPU (no wait)": 0.5,
+      "api | IO:WalSync": 0.46,
+      "api | CPU (no wait)": 0.42,
+      "relay | idle in transaction": 0.36,
+      "api | Client:ClientRead": 0.33,
+      "worker | CPU (no wait)": 0.15,
+      "dispatcher | Client:ClientRead": 0.11,
+      "worker | Client:ClientRead": 0.07,
+      "relay | CPU (no wait)": 0.06,
+      "api | LWLock:BufferContent": 0.06,
+      "api | IO:WalWrite": 0.05,
+      "walwriter | LWLock:WALWrite": 0.03,
+      "background writer | Activity:BgwriterHibernate": 0.03,
+      "relay | LWLock:WALWrite": 0.02,
+      "api | LWLock:WALInsert": 0.02,
+      "relay | Client:ClientRead": 0.01,
+      "autovacuum worker | CPU (no wait)": 0.01,
+      "walwriter | CPU (no wait)": 0.01,
+      "relay | IO:WalSync": 0.01,
+      "api | IO:DataFileExtend": 0.01
+    }
+  },
+  "wal": {
+    "span_s": 194.8,
+    "commits": 311401,
+    "commits_per_s": 1598.2,
+    "wal_mb": 68.9,
+    "wal_writes": 30511,
+    "wal_syncs": 30498,
+    "syncs_per_commit": 0.098,
+    "wal_write_ms": 6245.0,
+    "wal_sync_ms": 61040.0,
+    "sync_ms_per_s": 313.3,
+    "mean_sync_ms": 2.001,
+    "fpi": 1
+  },
+  "pg_cpu_s_by_process": {
+    "client: worker": 28.6,
+    "client: relay": 4.7,
+    "postgres": 0.4,
+    "walwriter": 0.3,
+    "checkpointer": 0.2,
+    "background writer": 0.2,
+    "/sbin/docker-init": 0.1,
+    "autovacuum launcher": 0.1,
+    "client: api": 0.1,
+    "sh": 0.0
+  },
+  "statements": {
+    "toplevel_total_s": 66.8,
+    "top": [
+      {
+        "calls": 68470,
+        "total_ms": 37233.2,
+        "mean_ms": 0.544,
+        "share": 0.558,
+        "top": "t",
+        "query": "insert into \"events\" (\"event_id\", \"tenant_id\", \"idempotency_key\", \"request_hash\", \"event_type\", \"payload\") values ($1, $2, $3, $4, $5, $6) o"
+      },
+      {
+        "calls": 68514,
+        "total_ms": 8278.9,
+        "mean_ms": 0.121,
+        "share": 0.124,
+        "top": "f",
+        "query": "SELECT $2 FROM ONLY \"public\".\"tenants\" x WHERE \"id\" OPERATOR(pg_catalog.=) $1 FOR KEY SHARE OF x"
+      },
+      {
+        "calls": 68470,
+        "total_ms": 6959.5,
+        "mean_ms": 0.102,
+        "share": 0.104,
+        "top": "t",
+        "query": "select \"endpoints\".\"id\" from \"endpoints\" inner join \"subscriptions\" on \"subscriptions\".\"endpoint_id\" = \"endpoints\".\"id\" where \"endpoints\".\"t"
+      },
+      {
+        "calls": 97361,
+        "total_ms": 6478.2,
+        "mean_ms": 0.067,
+        "share": 0.097,
+        "top": "t",
+        "query": "select \"tenant_id\", \"key_hash\", \"revoked_at\" from \"api_keys\" where \"prefix\" = $1"
+      },
+      {
+        "calls": 1911,
+        "total_ms": 5129.2,
+        "mean_ms": 2.684,
+        "share": 0.077,
+        "top": "t",
+        "query": "SELECT clock_timestamp(), backend_type, application_name, state, coalesce(wait_event_type, $1), coalesce(wait_event, $2) FROM pg_stat_activi"
+      },
+      {
+        "calls": 75948,
+        "total_ms": 3408.8,
+        "mean_ms": 0.045,
+        "share": 0.051,
+        "top": "t",
+        "query": "select \"url\", \"status\", \"rate_per_second\", \"burst\", \"secret_kek_id\", \"secret_wrapped_dek\", \"secret_iv\", \"secret_ciphertext\", \"secret_tag\", \""
+      },
+      {
+        "calls": 1307,
+        "total_ms": 3123.0,
+        "mean_ms": 2.389,
+        "share": 0.047,
+        "top": "t",
+        "query": "select \"event_id\", \"tenant_id\", \"event_type\", \"payload\", \"created_at\" from \"events\" where \"published_at\" is null order by \"created_at\", \"eve"
+      },
+      {
+        "calls": 26,
+        "total_ms": 277.2,
+        "mean_ms": 10.663,
+        "share": 0.004,
+        "top": "t",
+        "query": "update \"events\" set \"published_at\" = now() where \"event_id\" in ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, "
+      },
+      {
+        "calls": 5,
+        "total_ms": 122.8,
+        "mean_ms": 24.563,
+        "share": 0.002,
+        "top": "t",
+        "query": "update \"events\" set \"published_at\" = now() where \"event_id\" in ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, "
+      },
+      {
+        "calls": 6,
+        "total_ms": 111.8,
+        "mean_ms": 18.64,
+        "share": 0.002,
+        "top": "t",
+        "query": "update \"events\" set \"published_at\" = now() where \"event_id\" in ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, "
+      },
+      {
+        "calls": 8,
+        "total_ms": 104.5,
+        "mean_ms": 13.058,
+        "share": 0.002,
+        "top": "t",
+        "query": "update \"events\" set \"published_at\" = now() where \"event_id\" in ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, "
+      },
+      {
+        "calls": 7,
+        "total_ms": 95.6,
+        "mean_ms": 13.661,
+        "share": 0.001,
+        "top": "t",
+        "query": "update \"events\" set \"published_at\" = now() where \"event_id\" in ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, "
+      },
+      {
+        "calls": 4,
+        "total_ms": 87.4,
+        "mean_ms": 21.843,
+        "share": 0.001,
+        "top": "t",
+        "query": "update \"events\" set \"published_at\" = now() where \"event_id\" in ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, "
+      },
+      {
+        "calls": 4,
+        "total_ms": 80.7,
+        "mean_ms": 20.17,
+        "share": 0.001,
+        "top": "t",
+        "query": "update \"events\" set \"published_at\" = now() where \"event_id\" in ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, "
+      },
+      {
+        "calls": 10,
+        "total_ms": 79.7,
+        "mean_ms": 7.968,
+        "share": 0.001,
+        "top": "t",
+        "query": "update \"events\" set \"published_at\" = now() where \"event_id\" in ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, "
+      }
+    ]
+  },
+  "queues_retry": {
+    "wdp.retry.ready": {
+      "max": 6766,
+      "mean": 3638.9
+    }
+  },
+  "queues_lanes": {
+    "wdp.delay.5000.fresh.shard.02": {
+      "max": 295,
+      "mean": 15.9
+    },
+    "wdp.fresh.shard.00": {
+      "max": 227,
+      "mean": 65.9
+    },
+    "wdp.fresh.shard.01": {
+      "max": 213,
+      "mean": 63.7
+    },
+    "wdp.fresh.shard.02": {
+      "max": 12519,
+      "mean": 6938.8
+    },
+    "wdp.fresh.shard.03": {
+      "max": 214,
+      "mean": 64.1
+    }
+  },
+  "cpuprofile_api": {
+    "span_s": 201.9,
+    "busy_s": 105.7,
+    "busy_share": 52.4,
+    "self_by_area_pct_of_busy": {
+      "(native/other)": 21.4,
+      "kysely": 11.3,
+      "(gc)": 7.5,
+      "@nestjs/core": 4.5,
+      "pg": 4.1,
+      "(program)": 3.3,
+      "node:internal/crypto/hash": 3.1,
+      "express": 2.8,
+      "ioredis": 2.8,
+      "pg-protocol": 2.6,
+      "node:_http_outgoing": 2.3,
+      "wdp:core": 2.3,
+      "zod": 2.0,
+      "node:_http_server": 1.8,
+      "router": 1.8,
+      "pg-pool": 1.8,
+      "node:internal/streams/readable": 1.8,
+      "wdp:app": 1.7,
+      "body-parser": 1.6,
+      "node:net": 1.4,
+      "node:internal/streams/writable": 1.4,
+      "node:events": 1.3,
+      "node:internal/process/task_queues": 1.1,
+      "node:internal/timers": 1.1
+    },
+    "self_top_functions_pct_of_busy": {
+      "writev (native/other)": 12.1,
+      "(garbage collector) (gc)": 7.5,
+      "(program) (program)": 3.3,
+      "runMicrotasks (native/other)": 3.0,
+      "writeUtf8String (native/other)": 2.7,
+      "(anon) @nestjs/core": 2.2,
+      "Hash node:internal/crypto/hash": 2.0,
+      "visitNode kysely": 1.6,
+      "executeQuery kysely": 1.4,
+      "addFields pg": 1.4,
+      "(anon) (native/other)": 1.4,
+      "inst._zod.parse zod": 1.1,
+      "handle express": 1.1,
+      "freeze kysely": 1.0,
+      "end node:_http_outgoing": 0.9,
+      "randomFillSync node:internal/crypto/random": 0.8,
+      "Socket._writeGeneric node:net": 0.7,
+      "canonicalize wdp:core": 0.7,
+      "acquireConnection kysely": 0.7,
+      "next router": 0.7,
+      "digest node:internal/crypto/hash": 0.7,
+      "DomainError wdp:domain": 0.7,
+      "tryActivate @nestjs/core": 0.7,
+      "parse pg-protocol": 0.6,
+      "provideConnection kysely": 0.6,
+      "processTicksAndRejections node:internal/process/task_queues": 0.6,
+      "parse body-parser": 0.6,
+      "popAsyncContext node:internal/async_hooks": 0.6,
+      "read body-parser": 0.6
+    },
+    "inclusive_wdp_pct_of_busy": {
+      "wdp:app :: canActivate": 13.5,
+      "wdp:app :: create": 9.7,
+      "wdp:core :: accept": 9.4,
+      "wdp:core :: tryAcquire": 5.4,
+      "wdp:core :: insertIfAbsent": 5.3,
+      "wdp:app :: findByPrefix": 4.7,
+      "wdp:app :: catch": 3.3,
+      "wdp:core :: requestHash": 2.3,
+      "wdp:app :: transform": 2.2,
+      "wdp:core :: verifyApiKey": 1.6,
+      "wdp:core :: next": 1.6,
+      "wdp:core :: hashKey": 1.1,
+      "wdp:core :: canonicalize": 1.0,
+      "wdp:domain :: RateLimitExceededError": 0.7,
+      "wdp:core :: (anon)": 0.7,
+      "wdp:domain :: DomainError": 0.7,
+      "wdp:app :: (anon)": 0.2,
+      "wdp:app :: unauthorized": 0.1,
+      "wdp:core :: parseApiKey": 0.1,
+      "wdp:app :: toProblem": 0.1,
+      "wdp:app :: problem": 0.0,
+      "wdp:app :: bootstrap": 0.0,
+      "wdp:common :: startService": 0.0,
+      "wdp:app :: delete": 0.0,
+      "wdp:common :: onApplicationShutdown": 0.0
+    }
+  },
+  "cpuprofile_worker": {
+    "span_s": 201.9,
+    "busy_s": 179.6,
+    "busy_share": 89.0,
+    "self_by_area_pct_of_busy": {
+      "(native/other)": 24.1,
+      "node:net": 8.3,
+      "mongodb": 7.8,
+      "(gc)": 7.8,
+      "wdp:core": 5.0,
+      "kysely": 4.4,
+      "ioredis": 3.9,
+      "node:_http_client": 3.6,
+      "node:_http_agent": 2.2,
+      "(program)": 2.2,
+      "pg": 2.1,
+      "@nestjs/common": 1.9,
+      "amqplib": 1.8,
+      "node:events": 1.7,
+      "node:buffer": 1.7,
+      "node:internal/util/inspect": 1.7,
+      "node:dns": 1.6,
+      "node:internal/streams/readable": 1.6,
+      "bson": 1.6,
+      "node:internal/buffer": 1.5,
+      "zod": 1.4,
+      "pg-protocol": 1.3,
+      "node:internal/process/task_queues": 1.1,
+      "node:internal/crypto/hash": 1.1
+    },
+    "self_top_functions_pct_of_busy": {
+      "(garbage collector) (gc)": 7.8,
+      "writeBuffer (native/other)": 6.0,
+      "writev (native/other)": 5.8,
+      "writeUtf8String (native/other)": 5.7,
+      "internalConnect node:net": 5.1,
+      "runMicrotasks (native/other)": 2.3,
+      "(program) (program)": 2.2,
+      "ClientRequest node:_http_client": 1.6,
+      "lookup node:dns": 1.6,
+      "(anon) (native/other)": 1.5,
+      "addFields pg": 1.1,
+      "socketOnData node:_http_client": 1.0,
+      "sendCommand ioredis": 1.0,
+      "visitNode kysely": 0.9,
+      "FastBuffer node:internal/buffer": 0.9,
+      "addRequest node:_http_agent": 0.8,
+      "Command ioredis": 0.8,
+      "inst._zod.parse zod": 0.8,
+      "Hmac node:internal/crypto/hash": 0.8,
+      "emit node:events": 0.7,
+      "concat node:buffer": 0.7,
+      "processTicksAndRejections node:internal/process/task_queues": 0.7,
+      "createSocket node:_http_agent": 0.7,
+      "find wdp:core": 0.6,
+      "attempt wdp:core": 0.6,
+      "getTimestamp @nestjs/common": 0.6,
+      "Socket node:net": 0.6,
+      "decodeBasicProperties amqplib": 0.5,
+      "Socket._writeGeneric node:net": 0.5
+    },
+    "inclusive_wdp_pct_of_busy": {
+      "wdp:core :: attempt": 23.8,
+      "wdp:core :: (anon)": 16.9,
+      "wdp:core :: call": 15.5,
+      "wdp:app :: consumers.push.Consumer.start.prefetch.prefetch": 12.4,
+      "wdp:app :: handle": 9.9,
+      "wdp:core :: post": 9.8,
+      "wdp:messaging :: handle": 7.2,
+      "wdp:messaging :: channel.consume.noAck": 6.8,
+      "wdp:app :: logHandled": 5.7,
+      "wdp:core :: record": 5.1,
+      "wdp:core :: find": 4.8,
+      "wdp:core :: allow": 3.3,
+      "wdp:core :: acquire": 2.2,
+      "wdp:core :: sign": 2.1,
+      "wdp:messaging :: decodeMessage": 2.1,
+      "wdp:core :: computeSignatures": 1.9,
+      "wdp:core :: lookup": 1.8,
+      "wdp:core :: resolveChecked": 1.8,
+      "wdp:core :: resolveWithDns": 1.6,
+      "wdp:core :: release": 1.4,
+      "wdp:app :: park": 0.9,
+      "wdp:app :: (anon)": 0.9,
+      "wdp:messaging :: (anon)": 0.7,
+      "wdp:messaging :: publish": 0.6,
+      "wdp:core :: open": 0.4
+    }
+  }
+}

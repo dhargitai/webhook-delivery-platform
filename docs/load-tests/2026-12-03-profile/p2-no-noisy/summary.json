@@ -1,0 +1,307 @@
+{
+  "label": "p2-no-noisy",
+  "pg_crashes": "",
+  "verdict": {
+    "pass": false,
+    "reasons": [
+      "p99 on the hanging endpoint's lane is 68012 ms, above 5000 ms",
+      "p99 on the other lanes is 86201 ms, above 5000 ms",
+      "392.2 accepted events/s, below 500",
+      "the generator fell 1938 ms behind its schedule (over 250 ms), so the run measured the generator, not the platform",
+      "17737 victim events could not be sent: the API left too many requests unanswered",
+      "296 accepted deliveries had no first attempt"
+    ]
+  },
+  "acceptedPerSecond": 392.2,
+  "noisyRateLimited": 0,
+  "generatorMaxLagMs": 1938,
+  "victimDropped": 17737,
+  "failed": 0,
+  "missing": 296,
+  "hangingLane": {
+    "count": 11754,
+    "p50": 50973,
+    "p95": 66442,
+    "p99": 68012,
+    "max": 68466
+  },
+  "otherLanes": {
+    "count": 35013,
+    "p50": 45514,
+    "p95": 84811,
+    "p99": 86201,
+    "max": 94295
+  },
+  "retries": {
+    "measured": 0,
+    "missing": 0,
+    "gap": {
+      "count": 0,
+      "p50": null,
+      "p95": null,
+      "p99": null,
+      "max": null
+    },
+    "lateness": {
+      "count": 0,
+      "p50": null,
+      "p95": null,
+      "p99": null,
+      "max": null
+    }
+  },
+  "docker_cpu_pct_during_load": {
+    "api": 101.9,
+    "dispatcher": 42.8,
+    "load-test-run-118322114daf": 38.2,
+    "mock-receiver": 29.7,
+    "mongo": 74.8,
+    "postgres": 112.6,
+    "rabbitmq": 94.2,
+    "redis": 18.5,
+    "relay": 9.4,
+    "sampler-p2-no-noisy": 0.5,
+    "worker-1": 99.3
+  },
+  "waits": {
+    "samples": 1082,
+    "by_wait": {
+      "LWLock:WALWrite": 2.14,
+      "CPU (no wait)": 1.36,
+      "Activity:AutovacuumMain": 1.11,
+      "Timeout:CheckpointWriteDelay": 1.07,
+      "Activity:WalWriterMain": 1.02,
+      "Activity:BgwriterMain": 0.93,
+      "Client:ClientRead": 0.64,
+      "IO:WalSync": 0.44,
+      "idle in transaction": 0.4,
+      "Activity:BgwriterHibernate": 0.17,
+      "IO:WalWrite": 0.05,
+      "LWLock:WALInsert": 0.04,
+      "LWLock:BufferContent": 0.03,
+      "IO:DataFileWrite": 0.02,
+      "IO:DataFileExtend": 0.01
+    },
+    "by_app": {
+      "api": 3.37,
+      "autovacuum launcher": 1.11,
+      "checkpointer": 1.11,
+      "background writer": 1.11,
+      "walwriter": 1.11,
+      "dispatcher": 0.87,
+      "relay": 0.53,
+      "worker": 0.21,
+      "autovacuum worker": 0.05,
+      "pg_isready": 0.0
+    },
+    "by_app_wait": {
+      "api | LWLock:WALWrite": 2.05,
+      "autovacuum launcher | Activity:AutovacuumMain": 1.11,
+      "checkpointer | Timeout:CheckpointWriteDelay": 1.07,
+      "walwriter | Activity:WalWriterMain": 1.02,
+      "background writer | Activity:BgwriterMain": 0.93,
+      "dispatcher | CPU (no wait)": 0.65,
+      "api | IO:WalSync": 0.42,
+      "api | CPU (no wait)": 0.4,
+      "relay | idle in transaction": 0.4,
+      "api | Client:ClientRead": 0.36,
+      "dispatcher | Client:ClientRead": 0.22,
+      "background writer | Activity:BgwriterHibernate": 0.17,
+      "worker | CPU (no wait)": 0.16,
+      "relay | CPU (no wait)": 0.09,
+      "walwriter | LWLock:WALWrite": 0.08,
+      "api | IO:WalWrite": 0.05,
+      "worker | Client:ClientRead": 0.05,
+      "autovacuum worker | CPU (no wait)": 0.04,
+      "api | LWLock:WALInsert": 0.04,
+      "api | LWLock:BufferContent": 0.03,
+      "checkpointer | IO:DataFileWrite": 0.02,
+      "relay | LWLock:WALWrite": 0.01,
+      "relay | IO:WalSync": 0.01,
+      "checkpointer | CPU (no wait)": 0.01,
+      "relay | Client:ClientRead": 0.01
+    }
+  },
+  "wal": {
+    "span_s": 194.9,
+    "commits": 195421,
+    "commits_per_s": 1002.4,
+    "wal_mb": 54.9,
+    "wal_writes": 21485,
+    "wal_syncs": 21475,
+    "syncs_per_commit": 0.11,
+    "wal_write_ms": 5353.0,
+    "wal_sync_ms": 56207.0,
+    "sync_ms_per_s": 288.3,
+    "mean_sync_ms": 2.617,
+    "fpi": 1134
+  },
+  "pg_cpu_s_by_process": {
+    "client: worker": 26.1,
+    "client: relay": 5.2,
+    "checkpointer": 1.8,
+    "postgres": 0.5,
+    "walwriter": 0.4,
+    "background writer": 0.2,
+    "/sbin/docker-init": 0.1,
+    "client: api": 0.0,
+    "autovacuum launcher": 0.0,
+    "sh": 0.0
+  },
+  "statements": {
+    "toplevel_total_s": 65.9,
+    "top": [
+      {
+        "calls": 47063,
+        "total_ms": 33133.7,
+        "mean_ms": 0.704,
+        "share": 0.503,
+        "top": "t",
+        "query": "insert into \"events\" (\"event_id\", \"tenant_id\", \"idempotency_key\", \"request_hash\", \"event_type\", \"payload\") values ($1, $2, $3, $4, $5, $6) o"
+      },
+      {
+        "calls": 47063,
+        "total_ms": 10926.5,
+        "mean_ms": 0.232,
+        "share": 0.166,
+        "top": "t",
+        "query": "select \"endpoints\".\"id\" from \"endpoints\" inner join \"subscriptions\" on \"subscriptions\".\"endpoint_id\" = \"endpoints\".\"id\" where \"endpoints\".\"t"
+      },
+      {
+        "calls": 47107,
+        "total_ms": 6922.4,
+        "mean_ms": 0.147,
+        "share": 0.105,
+        "top": "f",
+        "query": "SELECT $2 FROM ONLY \"public\".\"tenants\" x WHERE \"id\" OPERATOR(pg_catalog.=) $1 FOR KEY SHARE OF x"
+      },
+      {
+        "calls": 1921,
+        "total_ms": 6245.6,
+        "mean_ms": 3.251,
+        "share": 0.095,
+        "top": "t",
+        "query": "SELECT clock_timestamp(), backend_type, application_name, state, coalesce(wait_event_type, $1), coalesce(wait_event, $2) FROM pg_stat_activi"
+      },
+      {
+        "calls": 47174,
+        "total_ms": 4517.7,
+        "mean_ms": 0.096,
+        "share": 0.069,
+        "top": "t",
+        "query": "select \"tenant_id\", \"key_hash\", \"revoked_at\" from \"api_keys\" where \"prefix\" = $1"
+      },
+      {
+        "calls": 1278,
+        "total_ms": 3580.3,
+        "mean_ms": 2.801,
+        "share": 0.054,
+        "top": "t",
+        "query": "select \"event_id\", \"tenant_id\", \"event_type\", \"payload\", \"created_at\" from \"events\" where \"published_at\" is null order by \"created_at\", \"eve"
+      },
+      {
+        "calls": 49963,
+        "total_ms": 2595.3,
+        "mean_ms": 0.052,
+        "share": 0.039,
+        "top": "t",
+        "query": "select \"url\", \"status\", \"rate_per_second\", \"burst\", \"secret_kek_id\", \"secret_wrapped_dek\", \"secret_iv\", \"secret_ciphertext\", \"secret_tag\", \""
+      },
+      {
+        "calls": 15,
+        "total_ms": 200.8,
+        "mean_ms": 13.387,
+        "share": 0.003,
+        "top": "t",
+        "query": "update \"events\" set \"published_at\" = now() where \"event_id\" in ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, "
+      },
+      {
+        "calls": 3,
+        "total_ms": 165.3,
+        "mean_ms": 55.113,
+        "share": 0.003,
+        "top": "t",
+        "query": "update \"events\" set \"published_at\" = now() where \"event_id\" in ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, "
+      },
+      {
+        "calls": 4,
+        "total_ms": 157.4,
+        "mean_ms": 39.362,
+        "share": 0.002,
+        "top": "t",
+        "query": "update \"events\" set \"published_at\" = now() where \"event_id\" in ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, "
+      },
+      {
+        "calls": 9,
+        "total_ms": 149.0,
+        "mean_ms": 16.55,
+        "share": 0.002,
+        "top": "t",
+        "query": "update \"events\" set \"published_at\" = now() where \"event_id\" in ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, "
+      },
+      {
+        "calls": 3,
+        "total_ms": 103.4,
+        "mean_ms": 34.462,
+        "share": 0.002,
+        "top": "t",
+        "query": "update \"events\" set \"published_at\" = now() where \"event_id\" in ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, "
+      },
+      {
+        "calls": 2,
+        "total_ms": 102.0,
+        "mean_ms": 51.014,
+        "share": 0.002,
+        "top": "t",
+        "query": "update \"events\" set \"published_at\" = now() where \"event_id\" in ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, "
+      },
+      {
+        "calls": 2,
+        "total_ms": 95.5,
+        "mean_ms": 47.728,
+        "share": 0.001,
+        "top": "t",
+        "query": "update \"events\" set \"published_at\" = now() where \"event_id\" in ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, "
+      },
+      {
+        "calls": 6,
+        "total_ms": 93.2,
+        "mean_ms": 15.529,
+        "share": 0.001,
+        "top": "t",
+        "query": "update \"events\" set \"published_at\" = now() where \"event_id\" in ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, "
+      }
+    ]
+  },
+  "queues_retry": {},
+  "queues_lanes": {
+    "wdp.delay.5000.fresh.shard.01": {
+      "max": 307,
+      "mean": 8.8
+    },
+    "wdp.delay.5000.fresh.shard.02": {
+      "max": 148,
+      "mean": 4.2
+    },
+    "wdp.delay.5000.fresh.shard.03": {
+      "max": 1419,
+      "mean": 40.5
+    },
+    "wdp.fresh.shard.00": {
+      "max": 3612,
+      "mean": 1719.3
+    },
+    "wdp.fresh.shard.01": {
+      "max": 5025,
+      "mean": 2400.0
+    },
+    "wdp.fresh.shard.02": {
+      "max": 2477,
+      "mean": 1047.9
+    },
+    "wdp.fresh.shard.03": {
+      "max": 8956,
+      "mean": 4656.8
+    }
+  }
+}

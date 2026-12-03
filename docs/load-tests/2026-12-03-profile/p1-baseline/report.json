@@ -1,0 +1,109 @@
+{
+  "run": {
+    "label": "p1-baseline",
+    "startedAt": "2026-12-03T14:16:29.713Z",
+    "durationSeconds": 120
+  },
+  "acceptedPerSecond": 570.6,
+  "noisyRateLimited": 28780,
+  "victimRateLimited": 0,
+  "failed": 0,
+  "victimDropped": 8906,
+  "noisyDropped": 6644,
+  "generatorMaxLagMs": 952,
+  "hangingLane": {
+    "count": 15520,
+    "p50": 50916,
+    "p95": 100138,
+    "p99": 101707,
+    "max": 104250
+  },
+  "otherLanes": {
+    "count": 37264,
+    "p50": 10723,
+    "p95": 38992,
+    "p99": 44528,
+    "max": 47175
+  },
+  "retries": {
+    "measured": 0,
+    "missing": 0,
+    "gap": {
+      "count": 0,
+      "p50": null,
+      "p95": null,
+      "p99": null,
+      "max": null
+    },
+    "lateness": {
+      "count": 0,
+      "p50": null,
+      "p95": null,
+      "p99": null,
+      "max": null
+    }
+  },
+  "missing": 3110,
+  "missingSample": [
+    {
+      "eventId": "01a23c45-07c5-7443-ba3e-f4b55b047ebd",
+      "endpointId": "b62b464d-80a1-48f9-96c2-778b6259ce01",
+      "onHangingLane": true
+    },
+    {
+      "eventId": "01a23c45-07e7-73b7-a35f-06581004ee69",
+      "endpointId": "0e67aca8-1d66-4e1d-8442-7447f53fbcec",
+      "onHangingLane": true
+    },
+    {
+      "eventId": "01a23c45-07fd-772d-8f85-a4ac6129c6c5",
+      "endpointId": "b95aba91-93a4-4b3a-8938-437b87cb08aa",
+      "onHangingLane": true
+    },
+    {
+      "eventId": "01a23c45-07f9-73a2-9e2d-7a269290171e",
+      "endpointId": "2712243e-6566-4612-840d-b42eb4a4aebd",
+      "onHangingLane": true
+    },
+    {
+      "eventId": "01a23c45-080a-7113-b00b-e1fee1834927",
+      "endpointId": "b62b464d-80a1-48f9-96c2-778b6259ce01",
+      "onHangingLane": true
+    },
+    {
+      "eventId": "01a23c45-083c-77fd-a763-88b9a4a629a6",
+      "endpointId": "d2868c81-43db-4a14-9428-b96735af81d2",
+      "onHangingLane": true
+    },
+    {
+      "eventId": "01a23c45-0903-7146-af92-f04c75125b67",
+      "endpointId": "b95aba91-93a4-4b3a-8938-437b87cb08aa",
+      "onHangingLane": true
+    },
+    {
+      "eventId": "01a23c45-0903-7146-af93-3202be362ec8",
+      "endpointId": "0e67aca8-1d66-4e1d-8442-7447f53fbcec",
+      "onHangingLane": true
+    },
+    {
+      "eventId": "01a23c45-0904-74f3-996e-9e1930acb3a0",
+      "endpointId": "d2868c81-43db-4a14-9428-b96735af81d2",
+      "onHangingLane": true
+    },
+    {
+      "eventId": "01a23c45-0903-7146-af93-35f81f931f44",
+      "endpointId": "b62b464d-80a1-48f9-96c2-778b6259ce01",
+      "onHangingLane": true
+    }
+  ],
+  "verdict": {
+    "pass": false,
+    "reasons": [
+      "p99 on the hanging endpoint's lane is 101707 ms, above 5000 ms",
+      "p99 on the other lanes is 44528 ms, above 5000 ms",
+      "the generator fell 952 ms behind its schedule (over 250 ms), so the run measured the generator, not the platform",
+      "8906 victim events could not be sent: the API left too many requests unanswered",
+      "3110 accepted deliveries had no first attempt"
+    ]
+  }
+}

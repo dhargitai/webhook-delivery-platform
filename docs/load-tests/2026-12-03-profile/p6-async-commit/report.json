@@ -1,0 +1,109 @@
+{
+  "run": {
+    "label": "p6-async-commit",
+    "startedAt": "2026-12-03T14:30:16.629Z",
+    "durationSeconds": 120
+  },
+  "acceptedPerSecond": 583.3,
+  "noisyRateLimited": 29932,
+  "victimRateLimited": 0,
+  "failed": 0,
+  "victimDropped": 7450,
+  "noisyDropped": 5420,
+  "generatorMaxLagMs": 1110,
+  "hangingLane": {
+    "count": 7947,
+    "p50": 46402,
+    "p95": 57435,
+    "p99": 64468,
+    "max": 66742
+  },
+  "otherLanes": {
+    "count": 48348,
+    "p50": 30398,
+    "p95": 73263,
+    "p99": 74124,
+    "max": 74717
+  },
+  "retries": {
+    "measured": 0,
+    "missing": 0,
+    "gap": {
+      "count": 0,
+      "p50": null,
+      "p95": null,
+      "p99": null,
+      "max": null
+    },
+    "lateness": {
+      "count": 0,
+      "p50": null,
+      "p95": null,
+      "p99": null,
+      "max": null
+    }
+  },
+  "missing": 1055,
+  "missingSample": [
+    {
+      "eventId": "01a23c51-eb34-72bc-9c0a-cbe3cdfd7a95",
+      "endpointId": "7fb93410-f06d-423c-a2b0-03ab32be60c6",
+      "onHangingLane": false
+    },
+    {
+      "eventId": "01a23c51-eb35-701c-a643-c2487c395756",
+      "endpointId": "7fb93410-f06d-423c-a2b0-03ab32be60c6",
+      "onHangingLane": false
+    },
+    {
+      "eventId": "01a23c51-eb79-7343-b548-0f61d1e641e7",
+      "endpointId": "d0193a3b-8aad-48e7-af5f-51d30cb6f858",
+      "onHangingLane": false
+    },
+    {
+      "eventId": "01a23c51-ec8d-761b-a202-ca5757ae334b",
+      "endpointId": "d0193a3b-8aad-48e7-af5f-51d30cb6f858",
+      "onHangingLane": false
+    },
+    {
+      "eventId": "01a23c51-ecae-71f0-9a53-57a6db03d924",
+      "endpointId": "7fb93410-f06d-423c-a2b0-03ab32be60c6",
+      "onHangingLane": false
+    },
+    {
+      "eventId": "01a23c51-ece0-75e1-8d88-ef64b306ca33",
+      "endpointId": "d0193a3b-8aad-48e7-af5f-51d30cb6f858",
+      "onHangingLane": false
+    },
+    {
+      "eventId": "01a23c51-ece0-75e1-8d88-f5811b570f71",
+      "endpointId": "7fb93410-f06d-423c-a2b0-03ab32be60c6",
+      "onHangingLane": false
+    },
+    {
+      "eventId": "01a23c51-ece0-75e1-8d88-f39e0944d354",
+      "endpointId": "e02df6f5-794d-4aa3-9e5a-bb3367797152",
+      "onHangingLane": false
+    },
+    {
+      "eventId": "01a23c51-ed08-761a-bf88-6ada8c6db792",
+      "endpointId": "d0193a3b-8aad-48e7-af5f-51d30cb6f858",
+      "onHangingLane": false
+    },
+    {
+      "eventId": "01a23c51-ed08-761a-bf88-6ddcc79796ff",
+      "endpointId": "5a2ee544-9392-4c32-b974-05a0c67acb0e",
+      "onHangingLane": false
+    }
+  ],
+  "verdict": {
+    "pass": false,
+    "reasons": [
+      "p99 on the hanging endpoint's lane is 64468 ms, above 5000 ms",
+      "p99 on the other lanes is 74124 ms, above 5000 ms",
+      "the generator fell 1110 ms behind its schedule (over 250 ms), so the run measured the generator, not the platform",
+      "7450 victim events could not be sent: the API left too many requests unanswered",
+      "1055 accepted deliveries had no first attempt"
+    ]
+  }
+}
