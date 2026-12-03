@@ -21,7 +21,7 @@ describe('worker env schema', () => {
       MONGO_DB: 'wdp',
       BROKER_NAMESPACE: 'wdp',
       LANE_COUNT: 4,
-      WORKER_PREFETCH: 20,
+      WORKER_PREFETCH: 40,
       WORKER_RETRY_PREFETCH: 5,
       TIME_SCALE: 1,
       RETRY_MIN_DELAY_MS: 0,
@@ -114,6 +114,24 @@ describe('worker env schema', () => {
     { name: 'a KEK that is not base64', env: { SECRETS_KEK_V1: 'not-a-key' } },
   ])('rejects $name', ({ env }) => {
     expect(envSchema.safeParse({ ...required, ...env }).success).toBe(false);
+  });
+
+  it('rejects a prefetch at the per-endpoint concurrency cap, which lets one hanging endpoint fill its lane', () => {
+    const result = envSchema.safeParse({ ...required, WORKER_PREFETCH: '20' });
+
+    expect(result.success).toBe(false);
+    expect(result.error?.issues).toEqual([
+      expect.objectContaining({
+        path: ['WORKER_PREFETCH'],
+        message: expect.stringContaining('concurrency cap (20)'),
+      }),
+    ]);
+  });
+
+  it('accepts a prefetch just above the per-endpoint concurrency cap', () => {
+    expect(
+      envSchema.parse({ ...required, WORKER_PREFETCH: '21' }).WORKER_PREFETCH,
+    ).toBe(21);
   });
 
   it('rejects an empty broker namespace, which would prefix every queue with nothing', () => {

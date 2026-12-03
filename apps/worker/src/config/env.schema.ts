@@ -1,4 +1,4 @@
-import { parseKek } from '@wdp/core';
+import { DEFAULT_ENDPOINT_LIMITER, parseKek } from '@wdp/core';
 import { z } from 'zod';
 
 /**
@@ -37,8 +37,20 @@ export const envSchema = z.object({
   // Number of fresh-delivery lanes the worker consumes: 4 locally, 16 in the
   // design. Must match the dispatcher's.
   LANE_COUNT: z.coerce.number().int().positive().default(4),
-  // Jobs handled at once per lane (PRD: fresh-lane prefetch 20).
-  WORKER_PREFETCH: z.coerce.number().int().positive().default(20),
+  // Jobs handled at once per lane (PRD: fresh-lane prefetch 40). Twice the
+  // per-endpoint concurrency cap (20): a hanging endpoint's permitted calls
+  // hold their slots for the whole HTTP timeout, so on one worker a prefetch
+  // equal to the cap would let them fill the lane, and nothing else on it
+  // would move. At 40 they take half. A prefetch at or below the cap is
+  // refused, against the limiter's own default, which the worker uses.
+  WORKER_PREFETCH: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(40)
+    .refine((prefetch) => prefetch > DEFAULT_ENDPOINT_LIMITER.maxConcurrent, {
+      message: `must be above the per-endpoint concurrency cap (${DEFAULT_ENDPOINT_LIMITER.maxConcurrent}), or one hanging endpoint can fill its lane`,
+    }),
   // Retries handled at once, from the one `retry.ready` queue (PRD: 5, so
   // retries take at most 20% of a worker's concurrency).
   WORKER_RETRY_PREFETCH: z.coerce.number().int().positive().default(5),
