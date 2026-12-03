@@ -1,7 +1,7 @@
 **Status:** Approved
-**Date:** 2026-11-28
+**Date:** 2026-12-03
 **Author:** David Hargitai
-**Version:** 1.11
+**Version:** 1.12
 
 # PRD: Multi-tenant Webhook Delivery Platform (Portfolio Project 05, MVP slice)
 
@@ -181,7 +181,7 @@ One monorepo with deployable apps (API, relay, dispatcher, worker, dashboard gat
 - **Worker order of operations:** attempt, log attempt, publish retry (or DLQ) and wait for the confirm, **then** ack. A crash in between can duplicate but never lose.
 - **Dispatch failures:** the dispatcher reads subscribers from Postgres on every event (the Redis subscription cache is not built; it is a scale-up path). A transient failure (publish error, confirm timeout, lookup error) parks the whole event in a retry queue and re-handles it after a pause, up to `DISPATCHER_MAX_ATTEMPTS`; deterministic `delivery_id`s make the re-handling idempotent. A malformed event, or one whose attempts run out, goes to the DLQ with its reason.
 - **Per-endpoint cap exceeded:** park the job in the delay tier without consuming an attempt. Never nack-requeue (it spins). A parked retry returns to `retry.ready`, never to a fresh lane.
-- **Circuit open:** re-park without calling the endpoint and without consuming an attempt. Half-open: exactly one probe.
+- **Circuit open:** re-park through `retry.ready`, never to a fresh lane, without calling the endpoint and without consuming an attempt, for up to 40 s of real time per attempt (8 parks, `CIRCUIT_DEFERRAL_BUDGET_MS`); after that the wait counts as a failed attempt (`circuit_open`), so an endpoint that never recovers ends in the DLQ. Half-open: exactly one probe.
 - **Quorum queues** with `delivery-limit` for poison messages. Graceful shutdown: cancel consumers, finish in-flight work, close the channel, with a grace period larger than the HTTP timeout. The dev and test brokers are pinned to RabbitMQ 4.4, because the dispatcher's retry relies on its `delivery-limit` behaviour for returned messages (`nack` with requeue never counts toward the limit, `reject` with requeue does).
 
 ### Security
@@ -256,7 +256,7 @@ stateDiagram-v2
 | Open to half-open         | Lazy: evaluated inside `allow()` when `now >= openUntil`, no timer                                                                                                                        |
 | Probe election            | `SET cb:{id}:probe <token> NX PX 15000`, one token per probe (above the 10 s HTTP timeout, so a probe worker that dies can't wedge the circuit); the winner probes, the others are denied |
 | Atomicity                 | `record()` (add to window, trim, count, compare, change state) is one Lua script; the probe election is the single `SET NX PX` command                                                    |
-| Denied delivery           | Re-parked in the short delay tier (5 s, scaled) without calling the endpoint and without consuming an attempt                                                                             |
+| Denied delivery           | Re-parked in the short delay tier (5 s, scaled) without calling the endpoint and without consuming an attempt, for up to 40 s of real time per attempt; after that the wait counts as a failed attempt |
 | Redis unavailable         | Fails open: the call proceeds as if the circuit were closed and a result that cannot be recorded is dropped, both logged                                                                  |
 
 #### Fairness and limits

@@ -164,6 +164,7 @@ services:
       #   TIME_SCALE=30 RETRY_MIN_DELAY_MS=500 docker compose up
       TIME_SCALE: ${TIME_SCALE:-1}
       RETRY_MIN_DELAY_MS: ${RETRY_MIN_DELAY_MS:-0}
+      CIRCUIT_DEFERRAL_BUDGET_MS: ${CIRCUIT_DEFERRAL_BUDGET_MS:-40000}
     ports:
       # A range, so `docker compose up --scale worker=2` (the load test's
       # second run) gives each replica a host port instead of clashing.

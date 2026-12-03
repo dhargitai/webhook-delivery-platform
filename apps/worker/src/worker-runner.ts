@@ -11,6 +11,7 @@ import { BROKER, DATABASE } from '@wdp/common';
 import {
   type AttemptOutcome,
   type Database,
+  CircuitDeferralBudget,
   DeliveryAttempt,
   type EndpointCircuit,
   type EndpointSlots,
@@ -85,6 +86,7 @@ export class WorkerRunner
     const policy = new RetryPolicy({
       timeScale: this.config.timeScale,
       minDelayMs: this.config.retryMinDelayMs,
+      circuitDeferralBudgetMs: this.config.circuitDeferralBudgetMs,
     });
     const setup = await this.broker.createChannel();
     const names = await declareRetryTopology(setup, {
@@ -126,17 +128,23 @@ export class WorkerRunner
     this.channels.push(retryChannel);
     const handler = new RetryHandler(
       new JobMessageHandler(
-        new DeliveryAttempt({
-          lookup: new KyselyEndpointTargetLookup(this.db, this.secrets),
-          client: new SafeHttpClient({
-            lookup: guard.lookup,
-            hostCheck: (hostname) => guard.blockedHostReason(hostname),
+        // An attempt parked on an open circuit for longer than its budget is
+        // counted as failed, so an endpoint that never recovers cannot keep
+        // its jobs circulating.
+        new CircuitDeferralBudget(
+          new DeliveryAttempt({
+            lookup: new KyselyEndpointTargetLookup(this.db, this.secrets),
+            client: new SafeHttpClient({
+              lookup: guard.lookup,
+              hostCheck: (hostname) => guard.blockedHostReason(hostname),
+            }),
+            breaker,
+            limiter,
+            signatures: new SignatureService(),
+            now: () => new Date(),
           }),
-          breaker,
-          limiter,
-          signatures: new SignatureService(),
-          now: () => new Date(),
-        }),
+          policy.maxCircuitDeferrals,
+        ),
         this.attemptLog,
         () => new Date(),
       ),
@@ -177,6 +185,7 @@ export class WorkerRunner
       prefetch: this.config.prefetch,
       retryPrefetch: this.config.retryPrefetch,
       timeScale: this.config.timeScale,
+      circuitDeferralBudgetMs: this.config.circuitDeferralBudgetMs,
     });
   }
 

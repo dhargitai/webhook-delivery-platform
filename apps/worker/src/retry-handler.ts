@@ -46,8 +46,11 @@ export interface RetryHandlerOptions {
  * - A failure on the last attempt is dead-lettered with its reason instead of
  *   retried.
  * - A deferred attempt made no call, so it uses up no attempt: the job is
- *   parked as it was, even on its last attempt, and comes back where it came
- *   from.
+ *   parked with the same attempt number, even on its last attempt, and comes
+ *   back where it came from. A park on an open circuit is counted on the job
+ *   (`deferrals`), so `CircuitDeferralBudget` can stop a circuit that never
+ *   closes from keeping it circulating; a park on a busy endpoint is not.
+ * - A retry is a new attempt, so it starts with no deferrals counted.
  * - A retry, park or dead letter that cannot be published throws `RequeueError`,
  *   which keeps the original job queued.
  * - Anything the inner handler throws, a malformed message or a log that
@@ -71,8 +74,12 @@ export class RetryHandler {
     if (outcome.kind === 'deferred') {
       // Before the state machine: it would count this as an attempt.
       const delayMs = this.options.policy.parkDelayMs;
+      const parked =
+        outcome.reason === 'circuit_open'
+          ? { ...job, deferrals: (job.deferrals ?? 0) + 1 }
+          : job;
       await this.park(
-        () => this.retries.park(job, delayMs),
+        () => this.retries.park(parked, delayMs, outcome.reason),
         'could not park the deferred job',
       );
       return { ...handled, next: { kind: 'parked', delayMs } };
@@ -123,10 +130,12 @@ export class RetryHandler {
         `attempt ${failedAttemptNo} has attempts left but the retry schedule has no tier for it`,
       );
     }
+    // A new attempt gets the whole circuit deferral budget again.
+    const { deferrals: _spent, ...retry } = job;
     await this.park(
       () =>
         this.retries.retry(
-          { ...job, attemptNo: nextAttemptNo },
+          { ...retry, attemptNo: nextAttemptNo },
           decision.delay,
         ),
       'could not schedule the retry',

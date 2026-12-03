@@ -25,6 +25,7 @@ describe('worker env schema', () => {
       WORKER_RETRY_PREFETCH: 5,
       TIME_SCALE: 1,
       RETRY_MIN_DELAY_MS: 0,
+      CIRCUIT_DEFERRAL_BUDGET_MS: 40_000,
       SSRF_ALLOW_HOSTS: [],
     });
   });
@@ -38,6 +39,7 @@ describe('worker env schema', () => {
       WORKER_RETRY_PREFETCH: '8',
       TIME_SCALE: '30',
       RETRY_MIN_DELAY_MS: '500',
+      CIRCUIT_DEFERRAL_BUDGET_MS: '100',
     });
 
     expect(env.PORT).toBe(4100);
@@ -46,6 +48,7 @@ describe('worker env schema', () => {
     expect(env.WORKER_RETRY_PREFETCH).toBe(8);
     expect(env.TIME_SCALE).toBe(30);
     expect(env.RETRY_MIN_DELAY_MS).toBe(500);
+    expect(env.CIRCUIT_DEFERRAL_BUDGET_MS).toBe(100);
   });
 
   it('accepts a fractional time scale, which slows retries down', () => {
@@ -88,6 +91,22 @@ describe('worker env schema', () => {
     { name: 'a non-numeric time scale', env: { TIME_SCALE: 'fast' } },
     { name: 'a negative retry floor', env: { RETRY_MIN_DELAY_MS: '-1' } },
     { name: 'a fractional retry floor', env: { RETRY_MIN_DELAY_MS: '0.5' } },
+    {
+      name: 'a circuit deferral budget of 0',
+      env: { CIRCUIT_DEFERRAL_BUDGET_MS: '0' },
+    },
+    {
+      name: 'a negative circuit deferral budget',
+      env: { CIRCUIT_DEFERRAL_BUDGET_MS: '-5' },
+    },
+    {
+      name: 'a fractional circuit deferral budget',
+      env: { CIRCUIT_DEFERRAL_BUDGET_MS: '1.5' },
+    },
+    {
+      name: 'a non-numeric circuit deferral budget',
+      env: { CIRCUIT_DEFERRAL_BUDGET_MS: 'abc' },
+    },
     {
       name: 'a KEK that is not 32 bytes',
       env: { SECRETS_KEK_V1: Buffer.alloc(16).toString('base64') },

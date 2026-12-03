@@ -1,4 +1,4 @@
-import type { DeliveryJob, LaneRouter } from '@wdp/core';
+import type { DeferralReason, DeliveryJob, LaneRouter } from '@wdp/core';
 import {
   type ConfirmPublisher,
   DELIVERY_EXHAUSTED,
@@ -18,9 +18,10 @@ const DELIVERY_REQUESTED_TYPE = 'delivery.requested';
  * - A retry goes to the tier queue of its delay. The queue is reached through
  *   the default exchange, which routes by queue name; when its TTL runs out the
  *   broker dead-letters the job into `retry.ready`.
- * - A parked first attempt goes to the delay queue of its endpoint's lane,
- *   which dead-letters it back onto that lane when its TTL runs out. A parked
- *   retry goes to the retry delay queue, which dead-letters it back into
+ * - A first attempt parked because its endpoint is busy goes to the delay
+ *   queue of its endpoint's lane, which dead-letters it back onto that lane
+ *   when its TTL runs out. A parked retry, or a job parked on an open circuit,
+ *   goes to the retry delay queue, which dead-letters it back into
  *   `retry.ready`.
  * - An exhausted job goes to the dead-letter exchange, marked with
  *   `DELIVERY_EXHAUSTED`, so it can be told apart from a dead-lettered event
@@ -45,16 +46,23 @@ export class BrokerRetryPublisher extends RetryPublisher {
     );
   }
 
-  park(job: DeliveryJob, delayMs: number): Promise<void> {
-    // A deferral never changes the attempt number, so it alone says which
-    // traffic the job is. A retry goes back through `retry.ready`: on a fresh
-    // lane it would take the slots kept for first attempts. A first attempt's
-    // lane comes from the endpoint, as the dispatcher's does, so it goes back
-    // to the lane it was dispatched to.
-    const queue =
-      (job.attemptNo ?? 1) > 1
-        ? this.names.retryParkQueue(delayMs)
-        : this.names.parkQueue(delayMs, this.lanes.lane(job.endpointId));
+  park(
+    job: DeliveryJob,
+    delayMs: number,
+    reason: DeferralReason,
+  ): Promise<void> {
+    // A retry goes back through `retry.ready`: on a fresh lane it would take
+    // the slots kept for first attempts. So does a first attempt on an open
+    // circuit: its endpoint is down, so the first-attempt target means
+    // nothing for it, and on the lane it would come round every few seconds,
+    // ahead of other endpoints' first attempts, for as long as the circuit
+    // stays open. Only a first attempt to a busy endpoint, which frees up
+    // soon, keeps its place: back to the lane it was dispatched to, which
+    // comes from the endpoint as the dispatcher's does.
+    const offTheLane = (job.attemptNo ?? 1) > 1 || reason === 'circuit_open';
+    const queue = offTheLane
+      ? this.names.retryParkQueue(delayMs)
+      : this.names.parkQueue(delayMs, this.lanes.lane(job.endpointId));
     return this.publisher.publish('', queue, encodeJob(job), propertiesOf(job));
   }
 
@@ -85,6 +93,7 @@ function encodeJob(job: DeliveryJob): Buffer {
     eventType: job.eventType,
     payload: job.payload,
     attemptNo: job.attemptNo,
+    deferrals: job.deferrals,
   });
 }
 

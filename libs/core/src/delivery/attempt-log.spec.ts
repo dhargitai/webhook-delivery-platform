@@ -128,4 +128,25 @@ describe('toAttemptRecord', () => {
 
     expect(toAttemptRecord(job, outcome, now)).toBeNull();
   });
+
+  it('describes an attempt that waited out its circuit deferral budget, which got no HTTP answer', () => {
+    const outcome: AttemptOutcome = {
+      kind: 'failed',
+      failure: 'circuit_open',
+      error: 'deferred 8 times while the circuit was open',
+      latencyMs: 0,
+    };
+
+    expect(toAttemptRecord(job, outcome, now)).toEqual<AttemptRecord>({
+      tenantId: 'tenant-1',
+      endpointId: 'endpoint-1',
+      eventId: 'event-1',
+      deliveryId: 'delivery-1',
+      attemptNo: 1,
+      ts: now,
+      status: 'failure',
+      latencyMs: 0,
+      error: 'circuit_open: deferred 8 times while the circuit was open',
+    });
+  });
 });

@@ -1,4 +1,4 @@
-import type { DeliveryJob } from '@wdp/core';
+import type { DeferralReason, DeliveryJob } from '@wdp/core';
 
 /**
  * Where a failed attempt goes next. Each method resolves only once the broker
@@ -15,9 +15,14 @@ export abstract class RetryPublisher {
   abstract deadLetter(job: DeliveryJob, reason: string): Promise<void>;
 
   /**
-   * Puts `job` back where it came from after `delayMs`, unchanged: a first
-   * attempt on its own lane, a retry into `retry.ready`. No call was made, so
-   * it keeps the attempt number it had.
+   * Puts `job` back after `delayMs`, as it is given. No call was made, so it
+   * keeps the attempt number it had. Where it comes back depends on `reason`:
+   * a first attempt to a busy endpoint returns to its own lane; a retry, or
+   * any job whose endpoint's circuit is open, returns through `retry.ready`.
    */
-  abstract park(job: DeliveryJob, delayMs: number): Promise<void>;
+  abstract park(
+    job: DeliveryJob,
+    delayMs: number,
+    reason: DeferralReason,
+  ): Promise<void>;
 }

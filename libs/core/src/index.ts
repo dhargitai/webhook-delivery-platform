@@ -87,6 +87,7 @@ export {
   type LimiterErrorReporter,
 } from './fail-open-endpoint-limiter.js';
 export {
+  CIRCUIT_DEFERRAL_BUDGET_MS,
   MAX_ATTEMPTS,
   RetryPolicy,
   type RetryDecision,
@@ -141,8 +142,11 @@ export {
   ATTEMPT_RETENTION_SECONDS,
   MongoAttemptLog,
 } from './delivery/mongo-attempt-log.js';
+export { CircuitDeferralBudget } from './delivery/circuit-deferral-budget.js';
 export {
+  type AttemptFailureKind,
   type AttemptOutcome,
+  type DeferralReason,
   DeliveryAttempt,
   type DeliveryAttemptDeps,
 } from './delivery/delivery-attempt.js';

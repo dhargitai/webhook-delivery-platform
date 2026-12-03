@@ -97,6 +97,17 @@ describe('BrokerRetryPublisher', () => {
     expect(body && decodeMessage(body, deliveryRequestedSchema)).toEqual(job);
   });
 
+  it('carries the circuit deferral count it is given, and none when the job has none', async () => {
+    await publisher.park({ ...job, deferrals: 3 }, 5_000, 'circuit_open');
+    await publisher.retry({ ...job, deferrals: 5 }, 5_000);
+    await publisher.park(job, 5_000, 'rate_limited');
+
+    const decoded = channel.sent.map(
+      (sent) => decodeMessage(sent.content, deliveryRequestedSchema).deferrals,
+    );
+    expect(decoded).toEqual([3, 5, undefined]);
+  });
+
   it('keeps the delivery id as the message id and the event id as the correlation id', async () => {
     await publisher.retry(job, 5_000);
 
@@ -160,8 +171,8 @@ describe('BrokerRetryPublisher', () => {
     // A first attempt: it goes back to a fresh lane.
     const fresh: DeliveryJob = { ...job, attemptNo: 1 };
 
-    it('puts a first attempt in the delay queue of its own lane, through the default exchange', async () => {
-      await publisher.park(fresh, 5_000);
+    it('puts a busy first attempt in the delay queue of its own lane, through the default exchange', async () => {
+      await publisher.park(fresh, 5_000, 'concurrency_cap');
 
       expect(channel.sent).toHaveLength(1);
       expect(channel.sent[0]).toMatchObject({
@@ -173,7 +184,7 @@ describe('BrokerRetryPublisher', () => {
     it('treats a job with no attempt number as a first attempt', async () => {
       const { attemptNo: _attemptNo, ...first } = job;
 
-      await publisher.park(first, 5_000);
+      await publisher.park(first, 5_000, 'concurrency_cap');
 
       expect(channel.sent[0]?.routingKey).toBe(
         names.parkQueue(5_000, lanes.lane(job.endpointId)),
@@ -181,10 +192,11 @@ describe('BrokerRetryPublisher', () => {
     });
 
     it('puts a retry in the retry delay queue, so it comes back through retry.ready and not on a fresh lane', async () => {
-      await publisher.park({ ...job, attemptNo: 2 }, 5_000);
-      await publisher.park({ ...job, attemptNo: 8 }, 5_000);
+      await publisher.park({ ...job, attemptNo: 2 }, 5_000, 'concurrency_cap');
+      await publisher.park({ ...job, attemptNo: 8 }, 5_000, 'rate_limited');
+      await publisher.park({ ...job, attemptNo: 3 }, 5_000, 'circuit_open');
 
-      expect(channel.sent).toHaveLength(2);
+      expect(channel.sent).toHaveLength(3);
       for (const sent of channel.sent) {
         expect(sent).toMatchObject({
           exchange: '',
@@ -193,11 +205,33 @@ describe('BrokerRetryPublisher', () => {
       }
     });
 
+    it.each([
+      { name: 'a first attempt', attempt: { attemptNo: 1 } },
+      { name: 'a job with no attempt number', attempt: {} },
+    ])(
+      'puts $name deferred by an open circuit in the retry delay queue, off its fresh lane',
+      async ({ attempt }) => {
+        const { attemptNo: _attemptNo, ...unnumbered } = job;
+
+        await publisher.park(
+          { ...unnumbered, ...attempt },
+          5_000,
+          'circuit_open',
+        );
+
+        expect(channel.sent).toHaveLength(1);
+        expect(channel.sent[0]).toMatchObject({
+          exchange: '',
+          routingKey: names.retryParkQueue(5_000),
+        });
+      },
+    );
+
     it('picks the lane by the endpoint, so the job returns to the lane it came from', async () => {
       const endpointIds = Array.from({ length: 50 }, () => randomUUID());
 
       for (const endpointId of endpointIds) {
-        await publisher.park({ ...fresh, endpointId }, 5_000);
+        await publisher.park({ ...fresh, endpointId }, 5_000, 'rate_limited');
       }
 
       const queues = channel.sent.map((sent) => sent.routingKey);
@@ -209,8 +243,8 @@ describe('BrokerRetryPublisher', () => {
     });
 
     it('picks the queue by the delay it is given', async () => {
-      await publisher.park(fresh, 500);
-      await publisher.park(job, 500);
+      await publisher.park(fresh, 500, 'concurrency_cap');
+      await publisher.park(job, 500, 'concurrency_cap');
 
       expect(channel.sent.map((sent) => sent.routingKey)).toEqual([
         names.parkQueue(500, lanes.lane(job.endpointId)),
@@ -219,7 +253,7 @@ describe('BrokerRetryPublisher', () => {
     });
 
     it('sends the job as it was, attempt number included, under its delivery id', async () => {
-      await publisher.park(job, 5_000);
+      await publisher.park(job, 5_000, 'circuit_open');
 
       const body = channel.sent[0]?.content;
       expect(body && decodeMessage(body, deliveryRequestedSchema)).toEqual(job);
@@ -233,9 +267,9 @@ describe('BrokerRetryPublisher', () => {
     it('fails when the broker does not confirm', async () => {
       channel.nack = true;
 
-      await expect(publisher.park(job, 5_000)).rejects.toBeInstanceOf(
-        PublishFailedError,
-      );
+      await expect(
+        publisher.park(job, 5_000, 'circuit_open'),
+      ).rejects.toBeInstanceOf(PublishFailedError);
     });
   });
 });
