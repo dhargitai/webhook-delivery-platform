@@ -124,6 +124,7 @@ describe('toAttemptRecord', () => {
     const outcome: AttemptOutcome = {
       kind: 'deferred',
       reason: 'circuit_open',
+      retryAfterMs: 5_000,
     };
 
     expect(toAttemptRecord(job, outcome, now)).toBeNull();

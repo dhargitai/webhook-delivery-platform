@@ -28,6 +28,7 @@ const MAX = 8;
 const circuitOpen: AttemptOutcome = {
   kind: 'deferred',
   reason: 'circuit_open',
+  retryAfterMs: 5_000,
 };
 
 function budgetOver(outcome: AttemptOutcome): CircuitDeferralBudget {

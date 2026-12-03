@@ -50,7 +50,7 @@ describe('FailOpenCircuitBreaker', () => {
 
   it.each<BreakerDecision>([
     { kind: 'allow' },
-    { kind: 'deny' },
+    { kind: 'deny', retryAfterMs: 12_000 },
     { kind: 'probe', token: 'token-1' },
   ])('passes a $kind decision through', async (decision) => {
     inner.decision = decision;
@@ -95,7 +95,7 @@ describe('FailOpenCircuitBreaker', () => {
   });
 
   it('reports nothing while the breaker works', async () => {
-    inner.decision = { kind: 'deny' };
+    inner.decision = { kind: 'deny', retryAfterMs: 12_000 };
 
     await breaker.allow('endpoint-1');
     await breaker.record('endpoint-1', 'success');

@@ -84,7 +84,11 @@ class FakeRetryPublisher extends RetryPublisher {
   }
 }
 
-const deferred: AttemptOutcome = { kind: 'deferred', reason: 'circuit_open' };
+const deferred: AttemptOutcome = {
+  kind: 'deferred',
+  reason: 'circuit_open',
+  retryAfterMs: 5_000,
+};
 
 const message = {} as ConsumeMessage;
 
@@ -397,14 +401,18 @@ describe('RetryHandler', () => {
       expect(retries.deadLettered).toEqual([]);
     });
 
-    it.each(['circuit_open', 'concurrency_cap', 'rate_limited'] as const)(
-      'tells the publisher the job was deferred for %s, which decides where it waits',
-      async (reason) => {
-        inner.outcome = { kind: 'deferred', reason };
+    it.each<Extract<AttemptOutcome, { kind: 'deferred' }>>([
+      { kind: 'deferred', reason: 'circuit_open', retryAfterMs: 5_000 },
+      { kind: 'deferred', reason: 'concurrency_cap' },
+      { kind: 'deferred', reason: 'rate_limited' },
+    ])(
+      'tells the publisher the job was deferred for $reason, which decides where it waits',
+      async (outcome) => {
+        inner.outcome = outcome;
 
         await handler.handle(message);
 
-        expect(retries.parkReasons).toEqual([reason]);
+        expect(retries.parkReasons).toEqual([outcome.reason]);
       },
     );
 

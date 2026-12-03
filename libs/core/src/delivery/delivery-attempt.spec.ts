@@ -391,12 +391,13 @@ describe('DeliveryAttempt', () => {
   });
 
   describe('the circuit breaker', () => {
-    it('does not call an endpoint whose circuit is open, and defers the job', async () => {
-      breaker.decision = { kind: 'deny' };
+    it('does not call an endpoint whose circuit is open, and defers the job until it can reopen', async () => {
+      breaker.decision = { kind: 'deny', retryAfterMs: 12_000 };
 
       expect(await delivery.attempt(job)).toEqual({
         kind: 'deferred',
         reason: 'circuit_open',
+        retryAfterMs: 12_000,
       });
       expect(client.sent).toHaveLength(0);
       expect(breaker.recorded).toEqual([]);
@@ -530,7 +531,8 @@ describe('DeliveryAttempt', () => {
       async (reason) => {
         limiter.denyWith = reason;
 
-        expect(await delivery.attempt(job)).toEqual({
+        // Strict: a busy endpoint has no reopening time to report.
+        expect(await delivery.attempt(job)).toStrictEqual({
           kind: 'deferred',
           reason,
         });
@@ -595,7 +597,7 @@ describe('DeliveryAttempt', () => {
     });
 
     it('takes no slot when the circuit is open', async () => {
-      breaker.decision = { kind: 'deny' };
+      breaker.decision = { kind: 'deny', retryAfterMs: 12_000 };
 
       await delivery.attempt(job);
 

@@ -58,6 +58,15 @@ describe('CircuitBreaker (real Redis)', () => {
   const remainingCooldownMs = async (id: string) =>
     Number(await redis.hget(stateKey(id), 'openUntil')) - (await redisNowMs());
 
+  /** Asks once and expects a denial: how long it says to wait. */
+  const deniedFor = async (cb: CircuitBreaker, id: string) => {
+    const decision = await cb.allow(id);
+    if (decision.kind !== 'deny') {
+      throw new Error(`expected a deny, got ${decision.kind}`);
+    }
+    return decision.retryAfterMs;
+  };
+
   it('stays closed below the minimum samples, then trips on the 20th failure', async () => {
     const cb = breaker();
     const id = endpoint();
@@ -66,7 +75,7 @@ describe('CircuitBreaker (real Redis)', () => {
     expect(await cb.allow(id)).toEqual({ kind: 'allow' });
 
     await cb.record(id, 'failure');
-    expect(await cb.allow(id)).toEqual({ kind: 'deny' });
+    expect(await cb.allow(id)).toMatchObject({ kind: 'deny' });
   });
 
   it('trips at exactly the failure rate and not below it', async () => {
@@ -80,7 +89,7 @@ describe('CircuitBreaker (real Redis)', () => {
     await recordMany(cb, belowRate, 'success', 11);
     await recordMany(cb, belowRate, 'failure', 9);
 
-    expect(await cb.allow(atRate)).toEqual({ kind: 'deny' });
+    expect(await cb.allow(atRate)).toMatchObject({ kind: 'deny' });
     expect(await cb.allow(belowRate)).toEqual({ kind: 'allow' });
   });
 
@@ -126,7 +135,7 @@ describe('CircuitBreaker (real Redis)', () => {
 
     // The old failures are gone, so the next one pushes out a success: 10 of 20.
     await cb.record(id, 'failure');
-    expect(await cb.allow(id)).toEqual({ kind: 'deny' });
+    expect(await cb.allow(id)).toMatchObject({ kind: 'deny' });
   });
 
   it('opens at level 0 for the base cooldown and clears the window', async () => {
@@ -144,6 +153,21 @@ describe('CircuitBreaker (real Redis)', () => {
     expect(await redis.exists(windowKey(id))).toBe(0);
     // The state outlives the cooldown, so a probe can still find it.
     expect(await redis.pttl(stateKey(id))).toBeGreaterThan(30_000);
+  });
+
+  it('tells a denied caller how long until the circuit can half-open, by Redis time', async () => {
+    const cb = breaker();
+    const id = endpoint();
+    await recordMany(cb, id, 'failure', 20);
+
+    const first = await deniedFor(cb, id);
+    // Read after the denial, so a little less is left than it said.
+    const remaining = await remainingCooldownMs(id);
+    expect(first).toBeGreaterThanOrEqual(remaining);
+    expect(first).toBeLessThanOrEqual(30_000);
+
+    await sleep(50);
+    expect(await deniedFor(cb, id)).toBeLessThanOrEqual(first - 50);
   });
 
   it.each([
@@ -199,7 +223,7 @@ describe('CircuitBreaker (real Redis)', () => {
 
     await recordMany(cb, dead, 'failure', 20);
 
-    expect(await cb.allow(dead)).toEqual({ kind: 'deny' });
+    expect(await cb.allow(dead)).toMatchObject({ kind: 'deny' });
     expect(await cb.allow(healthy)).toEqual({ kind: 'allow' });
   });
 
@@ -229,7 +253,7 @@ describe('CircuitBreaker (real Redis)', () => {
       const id = endpoint();
       await trip(a, id);
 
-      expect(await a.allow(id)).toEqual({ kind: 'deny' });
+      expect(await a.allow(id)).toMatchObject({ kind: 'deny' });
       await sleep(250);
 
       const decisions = await Promise.all(
@@ -239,6 +263,16 @@ describe('CircuitBreaker (real Redis)', () => {
       expect(decisions.filter((d) => d.kind === 'probe')).toHaveLength(1);
       expect(decisions.filter((d) => d.kind === 'deny')).toHaveLength(19);
       expect(await redis.hget(stateKey(id), 'state')).toBe('half_open');
+    });
+
+    it('tells callers denied while the probe runs that there is nothing left to wait for', async () => {
+      const cb = breaker(fast);
+      const id = endpoint();
+      await trip(cb, id);
+      await sleep(250);
+      await probeToken(cb, id);
+
+      expect(await deniedFor(cb, id)).toBe(0);
     });
 
     it('closes on a successful probe and starts again from level 0', async () => {
@@ -266,7 +300,7 @@ describe('CircuitBreaker (real Redis)', () => {
 
       await cb.record(id, 'failure', await probeToken(cb, id));
 
-      expect(await cb.allow(id)).toEqual({ kind: 'deny' });
+      expect(await cb.allow(id)).toMatchObject({ kind: 'deny' });
       expect(await redis.hgetall(stateKey(id))).toMatchObject({
         state: 'open',
         level: '1',
@@ -331,7 +365,7 @@ describe('CircuitBreaker (real Redis)', () => {
       await cb.record(id, 'success', randomUUID());
 
       expect(await redis.hget(stateKey(id), 'state')).toBe('half_open');
-      expect(await cb.allow(id)).toEqual({ kind: 'deny' });
+      expect(await cb.allow(id)).toEqual({ kind: 'deny', retryAfterMs: 0 });
     });
 
     it('elects a new probe once a dead probe lease has run out', async () => {
@@ -342,7 +376,7 @@ describe('CircuitBreaker (real Redis)', () => {
 
       // The winner's worker dies: it never records.
       const dead = await probeToken(cb, id);
-      expect(await cb.allow(id)).toEqual({ kind: 'deny' });
+      expect(await cb.allow(id)).toEqual({ kind: 'deny', retryAfterMs: 0 });
 
       await sleep(350);
       const next = await probeToken(cb, id);
