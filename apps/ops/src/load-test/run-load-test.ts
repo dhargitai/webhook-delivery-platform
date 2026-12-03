@@ -2,7 +2,7 @@ import type { Database, LaneRouter } from '@wdp/core';
 import type { Kysely } from 'kysely';
 import type { Collection, Document } from 'mongodb';
 import type { LoadApiClient } from './api-client.js';
-import { readFirstAttempts } from './first-attempts.js';
+import { readEarlyAttempts } from './early-attempts.js';
 import { type OpenLoopResult, type PacerClock, runOpenLoop } from './pacer.js';
 import {
   buildReport,
@@ -190,7 +190,11 @@ async function drain(
     query.expected.map((d) => `${d.eventId}|${d.endpointId}`),
   );
   for (;;) {
-    const found = await readFirstAttempts(attempts, query);
+    // Only first attempts are judged so far; the second ones are read with
+    // them, in the same indexed query.
+    const found = (await readEarlyAttempts(attempts, query))
+      .filter((a) => a.attemptNo === 1)
+      .map(({ eventId, endpointId, ts }) => ({ eventId, endpointId, ts }));
     const seen = new Set(
       found
         .map((a) => `${a.eventId}|${a.endpointId}`)
