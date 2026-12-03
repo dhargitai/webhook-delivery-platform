@@ -1,0 +1,58 @@
+{
+  "run": {
+    "label": "r0-plain",
+    "startedAt": "2026-12-03T14:08:47.158Z",
+    "durationSeconds": 120
+  },
+  "acceptedPerSecond": 635,
+  "noisyRateLimited": 35541,
+  "victimRateLimited": 495,
+  "failed": 0,
+  "victimDropped": 310,
+  "noisyDropped": 255,
+  "generatorMaxLagMs": 526,
+  "hangingLane": {
+    "count": 19556,
+    "p50": 25921,
+    "p95": 36534,
+    "p99": 39294,
+    "max": 40637
+  },
+  "otherLanes": {
+    "count": 44439,
+    "p50": 8810,
+    "p95": 14076,
+    "p99": 14452,
+    "max": 14597
+  },
+  "retries": {
+    "measured": 0,
+    "missing": 0,
+    "gap": {
+      "count": 0,
+      "p50": null,
+      "p95": null,
+      "p99": null,
+      "max": null
+    },
+    "lateness": {
+      "count": 0,
+      "p50": null,
+      "p95": null,
+      "p99": null,
+      "max": null
+    }
+  },
+  "missing": 0,
+  "missingSample": [],
+  "verdict": {
+    "pass": false,
+    "reasons": [
+      "p99 on the hanging endpoint's lane is 39294 ms, above 5000 ms",
+      "p99 on the other lanes is 14452 ms, above 5000 ms",
+      "the generator fell 526 ms behind its schedule (over 250 ms), so the run measured the generator, not the platform",
+      "310 victim events could not be sent: the API left too many requests unanswered",
+      "victims were rate limited 495 times"
+    ]
+  }
+}

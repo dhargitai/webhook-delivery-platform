@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import type { EarlyAttempt } from './early-attempts.js';
 import {
   buildReport,
   type ExpectedDelivery,
-  type FirstAttempt,
   formatMarkdown,
   type ReportInput,
 } from './report.js';
@@ -24,14 +24,26 @@ const other = (n: number, endpointId = 'ep-other-lane'): ExpectedDelivery => ({
   endpointId,
   onHangingLane: false,
 });
+/** A successful first attempt, `latencyMs` after its event was accepted. */
 const attempt = (
   delivery: ExpectedDelivery,
   latencyMs: number,
-): FirstAttempt => ({
+  overrides: Partial<EarlyAttempt> = {},
+): EarlyAttempt => ({
   eventId: delivery.eventId,
   endpointId: delivery.endpointId,
+  attemptNo: 1,
+  status: 'success',
   ts: at(latencyMs),
+  ...overrides,
 });
+const failedFirst = (delivery: ExpectedDelivery, latencyMs: number) =>
+  attempt(delivery, latencyMs, { status: 'failure' });
+const retry = (delivery: ExpectedDelivery, latencyMs: number) =>
+  attempt(delivery, latencyMs, { attemptNo: 2 });
+
+/** The longest a first retry may wait by its schedule (6 s at scale 1). */
+const RETRY_WINDOW_MS = 6_000;
 
 /** One delivery per lane group, both fast, at 600 accepted events/s. */
 function passingInput(overrides: Partial<ReportInput> = {}): ReportInput {
@@ -55,7 +67,8 @@ function passingInput(overrides: Partial<ReportInput> = {}): ReportInput {
     },
     generatorMaxLagMs: 3,
     expected: [a, b],
-    firstAttempts: [attempt(a, 100), attempt(b, 200)],
+    attempts: [attempt(a, 100), attempt(b, 200)],
+    retryWindowMs: RETRY_WINDOW_MS,
     ...overrides,
   };
 }
@@ -180,7 +193,7 @@ describe('buildReport', () => {
     const report = buildReport(
       passingInput({
         expected: [hanging(1), delivered, lost],
-        firstAttempts: [attempt(hanging(1), 100), attempt(delivered, 200)],
+        attempts: [attempt(hanging(1), 100), attempt(delivered, 200)],
       }),
     );
 
@@ -198,10 +211,7 @@ describe('buildReport', () => {
     const report = buildReport(
       passingInput({
         expected: [slow, ...fast],
-        firstAttempts: [
-          attempt(slow, 9_000),
-          ...fast.map((d) => attempt(d, 50)),
-        ],
+        attempts: [attempt(slow, 9_000), ...fast.map((d) => attempt(d, 50))],
       }),
     );
 
@@ -217,7 +227,7 @@ describe('buildReport', () => {
     const report = buildReport(
       passingInput({
         expected: [hanging(1), slow],
-        firstAttempts: [attempt(hanging(1), 100), attempt(slow, 5_001)],
+        attempts: [attempt(hanging(1), 100), attempt(slow, 5_001)],
       }),
     );
 
@@ -231,7 +241,7 @@ describe('buildReport', () => {
     const report = buildReport(
       passingInput({
         expected: [hanging(1), edge],
-        firstAttempts: [attempt(hanging(1), 5_000), attempt(edge, 5_000)],
+        attempts: [attempt(hanging(1), 5_000), attempt(edge, 5_000)],
       }),
     );
 
@@ -270,7 +280,7 @@ describe('buildReport', () => {
     // Without one, the run proves nothing about isolation on that lane.
     const b = other(2);
     const report = buildReport(
-      passingInput({ expected: [b], firstAttempts: [attempt(b, 100)] }),
+      passingInput({ expected: [b], attempts: [attempt(b, 100)] }),
     );
 
     expect(report.hangingLane.count).toBe(0);
@@ -282,8 +292,8 @@ describe('buildReport', () => {
   it('ignores first attempts of deliveries the run did not expect', () => {
     const report = buildReport(
       passingInput({
-        firstAttempts: [
-          ...passingInput().firstAttempts,
+        attempts: [
+          ...passingInput().attempts,
           // Another endpoint of the same event, and an unrelated event.
           attempt(other(2, 'ep-not-in-run'), 60_000),
           attempt(other(99), 60_000),
@@ -300,7 +310,7 @@ describe('buildReport', () => {
     const b = other(2);
     const report = buildReport(
       passingInput({
-        firstAttempts: [
+        attempts: [
           attempt(hanging(1), 100),
           attempt(b, 7_000),
           attempt(b, 200),
@@ -309,6 +319,118 @@ describe('buildReport', () => {
     );
 
     expect(report.otherLanes).toMatchObject({ count: 1, max: 200 });
+  });
+
+  it('does not take a second attempt for a first one', () => {
+    const b = other(2);
+    const report = buildReport(
+      passingInput({
+        attempts: [attempt(hanging(1), 100), retry(b, 200)],
+      }),
+    );
+
+    expect(report.otherLanes.count).toBe(0);
+    expect(report.missing).toBe(1);
+  });
+
+  describe('retries', () => {
+    it('measures how long after a failed first attempt the retry started, and how late that was', () => {
+      const b = other(2);
+      const report = buildReport(
+        passingInput({
+          attempts: [
+            attempt(hanging(1), 100),
+            failedFirst(b, 200),
+            retry(b, 9_200),
+          ],
+        }),
+      );
+
+      expect(report.retries.measured).toBe(1);
+      expect(report.retries.missing).toBe(0);
+      expect(report.retries.gap).toMatchObject({ count: 1, p99: 9_000 });
+      // 9 s after the first attempt, against a 6 s window: 3 s late.
+      expect(report.retries.lateness).toMatchObject({ count: 1, p99: 3_000 });
+    });
+
+    it('counts a retry inside its window as on time', () => {
+      const b = other(2);
+      const report = buildReport(
+        passingInput({
+          attempts: [
+            attempt(hanging(1), 100),
+            failedFirst(b, 200),
+            retry(b, 4_200),
+          ],
+        }),
+      );
+
+      expect(report.retries.gap.p99).toBe(4_000);
+      expect(report.retries.lateness.p99).toBe(0);
+    });
+
+    it('measures from the earliest first attempt and to the earliest retry', () => {
+      // At-least-once: a worker crash can log either attempt twice.
+      const b = other(2);
+      const report = buildReport(
+        passingInput({
+          attempts: [
+            attempt(hanging(1), 100),
+            failedFirst(b, 900),
+            failedFirst(b, 200),
+            retry(b, 9_900),
+            retry(b, 7_200),
+          ],
+        }),
+      );
+
+      expect(report.retries.measured).toBe(1);
+      expect(report.retries.gap.p99).toBe(7_000);
+    });
+
+    it('counts a failed first attempt that never got its retry', () => {
+      const b = other(2);
+      const report = buildReport(
+        passingInput({
+          attempts: [attempt(hanging(1), 100), failedFirst(b, 200)],
+        }),
+      );
+
+      expect(report.retries.measured).toBe(0);
+      expect(report.retries.missing).toBe(1);
+      expect(report.retries.lateness.count).toBe(0);
+    });
+
+    it('ignores successful first attempts and deliveries the run did not expect', () => {
+      const stranger = other(99);
+      const report = buildReport(
+        passingInput({
+          attempts: [
+            ...passingInput().attempts,
+            failedFirst(stranger, 200),
+            retry(stranger, 60_000),
+          ],
+        }),
+      );
+
+      expect(report.retries).toMatchObject({ measured: 0, missing: 0 });
+    });
+
+    it('leaves the verdict alone, since retries have no SLA', () => {
+      const b = other(2);
+      const report = buildReport(
+        passingInput({
+          attempts: [
+            attempt(hanging(1), 100),
+            failedFirst(b, 200),
+            retry(b, 600_000),
+          ],
+        }),
+      );
+
+      expect(report.retries.lateness.p99).toBeGreaterThan(0);
+      expect(report.verdict).toEqual({ pass: true, reasons: [] });
+    });
   });
 });
 
@@ -329,12 +451,29 @@ describe('formatMarkdown', () => {
     expect(markdown).toMatch(/Verdict: PASS/);
   });
 
-  it('lists the reasons of a failure', () => {
+  it('shows how late the first retries came round', () => {
     const b = other(2);
     const markdown = formatMarkdown(
       buildReport(
-        passingInput({ expected: [b], firstAttempts: [attempt(b, 100)] }),
+        passingInput({
+          attempts: [
+            attempt(hanging(1), 100),
+            failedFirst(b, 200),
+            retry(b, 9_200),
+          ],
+        }),
       ),
+    );
+
+    expect(markdown).toMatch(
+      /Retries: 1 measured, 0 missing; late by p50 3000, p99 3000, max 3000 ms; gap p99 9000 ms/,
+    );
+  });
+
+  it('lists the reasons of a failure', () => {
+    const b = other(2);
+    const markdown = formatMarkdown(
+      buildReport(passingInput({ expected: [b], attempts: [attempt(b, 100)] })),
     );
 
     expect(markdown).toMatch(/Verdict: FAIL/);

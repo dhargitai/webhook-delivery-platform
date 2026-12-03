@@ -235,6 +235,9 @@ services:
       # The mock receiver as the worker reaches it.
       RECEIVER_URL: http://mock-receiver:4000
       MONGO_URL: mongodb://mongo:27017
+      # The worker's retry schedule, to judge how late retries come round.
+      TIME_SCALE: ${TIME_SCALE:-1}
+      RETRY_MIN_DELAY_MS: ${RETRY_MIN_DELAY_MS:-0}
     depends_on:
       api:
         condition: service_healthy

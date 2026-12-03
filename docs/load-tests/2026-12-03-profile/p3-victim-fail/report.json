@@ -1,0 +1,58 @@
+{
+  "run": {
+    "label": "p3-victim-fail",
+    "startedAt": "2026-12-03T14:23:22.054Z",
+    "durationSeconds": 120
+  },
+  "acceptedPerSecond": 347,
+  "noisyRateLimited": 8829,
+  "victimRateLimited": 0,
+  "failed": 0,
+  "victimDropped": 35848,
+  "noisyDropped": 26489,
+  "generatorMaxLagMs": 1749,
+  "hangingLane": {
+    "count": 4780,
+    "p50": 48199,
+    "p95": 68179,
+    "p99": 69143,
+    "max": 69677
+  },
+  "otherLanes": {
+    "count": 24172,
+    "p50": 10504,
+    "p95": 27455,
+    "p99": 28632,
+    "max": 29501
+  },
+  "retries": {
+    "measured": 3643,
+    "missing": 2170,
+    "gap": {
+      "count": 3643,
+      "p50": 96874,
+      "p95": 123357,
+      "p99": 124464,
+      "max": 125159
+    },
+    "lateness": {
+      "count": 3643,
+      "p50": 90874,
+      "p95": 117357,
+      "p99": 118464,
+      "max": 119159
+    }
+  },
+  "missing": 0,
+  "missingSample": [],
+  "verdict": {
+    "pass": false,
+    "reasons": [
+      "p99 on the hanging endpoint's lane is 69143 ms, above 5000 ms",
+      "p99 on the other lanes is 28632 ms, above 5000 ms",
+      "347 accepted events/s, below 500",
+      "the generator fell 1749 ms behind its schedule (over 250 ms), so the run measured the generator, not the platform",
+      "35848 victim events could not be sent: the API left too many requests unanswered"
+    ]
+  }
+}

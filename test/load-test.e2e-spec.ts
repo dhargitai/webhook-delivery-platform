@@ -3,7 +3,12 @@ import type { AddressInfo } from 'node:net';
 import type { INestApplicationContext } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
-import { createDatabase, type Database, LaneRouter } from '@wdp/core';
+import {
+  createDatabase,
+  type Database,
+  LaneRouter,
+  RetryPolicy,
+} from '@wdp/core';
 import {
   createTestDatabase,
   type TestDatabase,
@@ -19,6 +24,7 @@ import {
 } from '../apps/mock-receiver/src/mock-receiver.js';
 import { LoadApiClient } from '../apps/ops/src/load-test/api-client.js';
 import { systemClock } from '../apps/ops/src/load-test/pacer.js';
+import { retryWindowMs } from '../apps/ops/src/load-test/retry-window.js';
 import { runLoadTest } from '../apps/ops/src/load-test/run-load-test.js';
 
 /**
@@ -121,6 +127,9 @@ describe('load test (e2e)', () => {
         receiverBaseUrl: receiverBase,
         durationSeconds: 2,
         drainSeconds: 40,
+        retryWindowMs: retryWindowMs(
+          new RetryPolicy({ timeScale: 1000, minDelayMs: 20 }),
+        ),
       },
     );
     client.close();
@@ -150,5 +159,40 @@ describe('load test (e2e)', () => {
       .where('tenants.name', 'like', 'load-e2e-%')
       .execute();
     expect(left).toEqual([]);
+  }, 90_000);
+
+  it("measures every victim's first retry when a share of first attempts fail", async () => {
+    const client = new LoadApiClient(apiBase);
+    const report = await runLoadTest(
+      {
+        db,
+        attempts: mongo.db(mongoDbName).collection('attempts'),
+        api: client,
+        lanes: new LaneRouter(1),
+        clock: systemClock,
+      },
+      {
+        label: 'retries',
+        tenants: 2,
+        ratePerTenant: 10,
+        fanout: 1,
+        // No flood: this case is about the retries coming round, not isolation.
+        noisyRate: 0,
+        victimFailRatio: 0.3,
+        receiverBaseUrl: receiverBase,
+        durationSeconds: 2,
+        drainSeconds: 40,
+        retryWindowMs: retryWindowMs(
+          new RetryPolicy({ timeScale: 1000, minDelayMs: 20 }),
+        ),
+      },
+    );
+    client.close();
+
+    expect(report.missing).toBe(0);
+    // 40 first attempts failing about 30% of the time: some retries, and the
+    // drain waited for every one of them.
+    expect(report.retries.measured).toBeGreaterThan(0);
+    expect(report.retries.missing).toBe(0);
   }, 90_000);
 });

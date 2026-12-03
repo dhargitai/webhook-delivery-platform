@@ -83,6 +83,7 @@ describe('parseLoadTestArgs', () => {
       fanout: 1,
       noisyRate: 400,
       drainSeconds: 60,
+      victimFailRatio: 0,
     });
   });
 
@@ -99,6 +100,8 @@ describe('parseLoadTestArgs', () => {
         '--noisy-rate',
         '0',
         '--drain=90',
+        '--victim-fail',
+        '0.2',
       ]),
     ).toEqual({
       label: 'two-workers',
@@ -108,7 +111,14 @@ describe('parseLoadTestArgs', () => {
       fanout: 3,
       noisyRate: 0,
       drainSeconds: 90,
+      victimFailRatio: 0.2,
     });
+  });
+
+  it('reads a decimal failure share in the inline form too', () => {
+    expect(
+      parseLoadTestArgs(['--label', 'a', '--victim-fail=0.25']),
+    ).toMatchObject({ victimFailRatio: 0.25 });
   });
 
   it.each([
@@ -122,6 +132,14 @@ describe('parseLoadTestArgs', () => {
     { name: 'a fractional value', argv: ['--label', 'a', '--rate', '1.5'] },
     { name: 'a negative value', argv: ['--label', 'a', '--drain', '-1'] },
     { name: 'a stray positional argument', argv: ['--label', 'a', 'extra'] },
+    {
+      name: 'a failure share that is not a number',
+      argv: ['--label', 'a', '--victim-fail', 'abc'],
+    },
+    {
+      name: 'a failure share without a value',
+      argv: ['--label', 'a', '--victim-fail='],
+    },
   ])('rejects $name with a usage hint', ({ argv }) => {
     expect(() => parseLoadTestArgs(argv)).toThrow(/usage/i);
   });
@@ -141,6 +159,8 @@ describe('readLoadTestEnv', () => {
       mongoUrl: 'mongodb://mongo:27017',
       mongoDb: 'wdp',
       laneCount: 4,
+      timeScale: 1,
+      retryMinDelayMs: 0,
     });
   });
 
@@ -157,6 +177,12 @@ describe('readLoadTestEnv', () => {
     ).toMatchObject({ mongoDb: 'other', laneCount: 16 });
   });
 
+  it("reads the worker's TIME_SCALE and RETRY_MIN_DELAY_MS", () => {
+    expect(
+      readLoadTestEnv({ ...env, TIME_SCALE: '30', RETRY_MIN_DELAY_MS: '500' }),
+    ).toMatchObject({ timeScale: 30, retryMinDelayMs: 500 });
+  });
+
   it.each([
     { variable: 'API_URL', patch: { API_URL: undefined } },
     { variable: 'RECEIVER_URL', patch: { RECEIVER_URL: '' } },
@@ -164,6 +190,9 @@ describe('readLoadTestEnv', () => {
     { variable: 'API_URL', patch: { API_URL: 'not a url' } },
     { variable: 'LANE_COUNT', patch: { LANE_COUNT: '0' } },
     { variable: 'LANE_COUNT', patch: { LANE_COUNT: 'four' } },
+    { variable: 'TIME_SCALE', patch: { TIME_SCALE: '0' } },
+    { variable: 'TIME_SCALE', patch: { TIME_SCALE: 'fast' } },
+    { variable: 'RETRY_MIN_DELAY_MS', patch: { RETRY_MIN_DELAY_MS: '-1' } },
   ])('names $variable when it is missing or invalid', ({ variable, patch }) => {
     expect(() => readLoadTestEnv({ ...env, ...patch })).toThrow(variable);
   });

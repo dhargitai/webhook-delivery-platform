@@ -1,7 +1,7 @@
 **Status:** Approved
 **Date:** 2026-12-03
 **Author:** David Hargitai
-**Version:** 1.28
+**Version:** 1.29
 **Source PRD:** PRD-v1.13
 
 # Implementation Tasks: Multi-tenant Webhook Delivery Platform
@@ -534,19 +534,35 @@ The per-endpoint concurrency cap (20) equals the per-lane prefetch (20), so on a
 - [x] With the shipped defaults and the documented minimum deployment, a hanging endpoint leaves room on its lane for other endpoints
 - [x] An integration test fails if the defaults let one endpoint fill a lane
 
-### Task 50: Profile the shared capacity under load ⬜
+### Task 50: Profile the shared capacity under load ✅
 
 **Original Story:** 17, 27
 **Scope:** `api`, `relay`, `dispatcher`, `worker`, Postgres
 **Blocked by:** None
 
 **What to build:**
-In Task 30 a second worker made every lane slower, and Postgres stayed near 100% CPU. A per-query profile of one run put about half of Postgres's statement time in ingest (the `events` insert, its tenant key check, and the API-key lookup made even for requests that are then refused), 14% in the dispatcher's subscription lookup and 17% in the worker's endpoint lookups, yet statement time came to only about a third of a core. Profile where the rest goes (a WAL flush per ingest commit is the first suspect), what a refused request costs the API, the relay's poll, and a single worker pinned near 100%, then pick the first fix with the user. Also measure what Task 48 left open: how much deliveries parked on an open circuit, which go round through `retry.ready` (prefetch 5), slow other tenants' retries.
+In Task 30 a second worker made every lane slower, and Postgres stayed near 100% CPU. A per-query profile of one run put about half of Postgres's statement time in ingest (the `events` insert, its tenant key check, and the API-key lookup made even for requests that are then refused), 14% in the dispatcher's subscription lookup and 17% in the worker's endpoint lookups, yet statement time came to only about a third of a core. Profile where the rest goes (a WAL flush per ingest commit is the first suspect), what a refused request costs the API, the relay's poll, and a single worker pinned near 100%, then pick the first fix with the user. Also measure what Task 48 left open: how much deliveries parked on an open circuit, which go round through `retry.ready` (prefetch 5), slow other tenants' retries. Built as the analysis `docs/capacity-profile-v0.1.md`, with its run data and tools in `docs/load-tests/2026-12-03-profile/`. The load test gained `--victim-fail <ratio>` (victim endpoints fail that share of requests, kept under the breaker's trip rate) and a `retries` section in its report (how long after a failed first attempt the retry started, and how far past the tier-1 window), read from attempts 1 and 2 of the attempt log, with a drain that waits for those retries; `TIME_SCALE` and `RETRY_MIN_DELAY_MS` now reach the load test so the window matches the worker's. `docker-compose.profile.yml` is an overlay that instruments the stack (`pg_stat_statements`, I/O and WAL timing, `application_name` per service, V8 CPU profiles of the API and the worker) and runs Postgres under an init, after a first collector's orphaned `psql` was reaped by the postmaster and crash-restarted it at the end of every run, resetting the statistics. Every profile run of 2026-12-03 is invalid by the load test's rules, and so is a plain rerun of Run D's scenario that afternoon (the host was swapping), so the analysis reads attribution, not latency comparisons: Postgres's CPU outside statements is not the WAL flush (with `synchronous_commit` off the WAL waits vanish and its CPU does not move; the flush holds about 2.4 API connections instead), and the remaining ~0.75 core is unattributed; a refused request costs about 3% of statement time (its API-key lookup) and an estimated 7% of the API's CPU; the relay's poll is 11% of statement time, averages 52 events per poll, and holds its transaction open across the broker round trip 36% of the time; the single worker is pinned and was the first bottleneck (per job: Redis round trips ~9%, a new connection and DNS lookup per delivery ~7%, the attempt insert 7.8%, `debug` logging 5.3%); the noisy tenant's circuit-open parks keep a standing backlog of about 3,600 messages in `retry.ready`, while how late that makes other tenants' retries could not be isolated on this rig. Chosen first fix: Task 51.
 
 **Acceptance Criteria:**
 
-- [ ] Each of the five costs above is measured, with how it was measured
-- [ ] The first fix is chosen and has its own task
+- [x] Each of the five costs above is measured, with how it was measured (the remaining Postgres CPU and the retry lateness only as far as the rig allowed; both say so)
+- [x] The first fix is chosen and has its own task (Task 51)
+
+### Task 51: Park a circuit-open delivery until its circuit can reopen ⬜
+
+**Original Story:** 17, 20
+**Scope:** `worker`, `core`, `messaging`
+**Blocked by:** None
+
+**What to build:**
+While an endpoint's circuit is open, every delivery to it is parked for 5 s (scaled) and comes back through `retry.ready` to be denied again, for up to 40 s per attempt (Task 48), although the breaker will not let a call through before its `openUntil` (a cooldown of 30 s to 10 min). In Task 50's profile the noisy tenant's parks kept a standing backlog of about 3,600 messages in `retry.ready`, the queue every tenant's retries share at 5 jobs at a time per worker, and each return costs the pinned worker a lookup, a breaker call, a publish and an ack for nothing. Park a job deferred by an open circuit until about when its circuit can half-open instead. The breaker's `deny` must then say when that is (from Redis time, as `openUntil` is stored), and since RabbitMQ expires messages only at the head of a queue, the park needs fixed-TTL queues by delay, like the retry tiers, with a job parked in the longest one that does not overshoot the reopening, so it is back for the probe. How the 40 s deferral budget is counted once a park is longer than 5 s (time spent parked rather than parks), and the park delays, are decided with the user; they change the PRD's locked "Denied delivery" row and §6 "Circuit open".
+
+**Acceptance Criteria:**
+
+- [ ] While a circuit stays open, a deferred delivery returns about once per remaining cooldown instead of every 5 s
+- [ ] A delivery is back no later than its circuit can half-open, so a recovered endpoint is not kept waiting past its cooldown
+- [ ] A delivery to an endpoint that never recovers still ends in the DLQ with its reason
+- [ ] On a rig where Run D's scenario passes again, rerunning Task 50's P1 shows the noisy tenant's standing backlog in `retry.ready` gone or much smaller
 
 ### Phase 4: Dashboard, observability and demo
 

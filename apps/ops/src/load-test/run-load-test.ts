@@ -2,12 +2,12 @@ import type { Database, LaneRouter } from '@wdp/core';
 import type { Kysely } from 'kysely';
 import type { Collection, Document } from 'mongodb';
 import type { LoadApiClient } from './api-client.js';
-import { readFirstAttempts } from './first-attempts.js';
+import { drainAttempts } from './drain.js';
+import { readEarlyAttempts } from './early-attempts.js';
 import { type OpenLoopResult, type PacerClock, runOpenLoop } from './pacer.js';
 import {
   buildReport,
   type ExpectedDelivery,
-  type FirstAttempt,
   type LoadReport,
 } from './report.js';
 import {
@@ -21,7 +21,6 @@ import {
   setUpScenario,
 } from './setup.js';
 
-const DRAIN_POLL_MS = 1_000;
 /**
  * A tenant's unanswered sends are capped at this many seconds of its rate;
  * past it the API is not keeping up, and further sends are dropped and counted
@@ -43,6 +42,8 @@ export interface LoadTestOptions extends ScenarioOptions {
   durationSeconds: number;
   /** How long to wait after the load for the last first attempts. */
   drainSeconds: number;
+  /** The longest a first retry waits by the worker's schedule (`retryWindowMs`). */
+  retryWindowMs: number;
 }
 
 /**
@@ -152,12 +153,18 @@ async function loadAndJudge(
     ...[...victimResults, noisyResult].map((r) => r?.maxLagMs ?? 0),
   );
 
-  const firstAttempts = await drain(deps, {
-    tenantIds: prepared.victims.map((tenant) => tenant.tenantId),
-    since: startedAt,
-    expected,
-    deadline: clock.now() + options.drainSeconds * 1_000,
-  });
+  const victimIds = prepared.victims.map((tenant) => tenant.tenantId);
+  const attempts = await drainAttempts(
+    {
+      read: () =>
+        readEarlyAttempts(deps.attempts, {
+          tenantIds: victimIds,
+          since: startedAt,
+        }),
+      clock,
+    },
+    { expected, deadline: clock.now() + options.drainSeconds * 1_000 },
+  );
 
   return buildReport({
     run: {
@@ -172,35 +179,9 @@ async function loadAndJudge(
     },
     generatorMaxLagMs: Math.round(generatorMaxLagMs),
     expected,
-    firstAttempts,
+    attempts,
+    retryWindowMs: options.retryWindowMs,
   });
-}
-
-/** Polls the attempt log until every expected delivery is there, or the deadline passes. */
-async function drain(
-  { attempts, clock }: LoadTestDeps,
-  query: {
-    tenantIds: string[];
-    since: Date;
-    expected: readonly ExpectedDelivery[];
-    deadline: number;
-  },
-): Promise<FirstAttempt[]> {
-  const wanted = new Set(
-    query.expected.map((d) => `${d.eventId}|${d.endpointId}`),
-  );
-  for (;;) {
-    const found = await readFirstAttempts(attempts, query);
-    const seen = new Set(
-      found
-        .map((a) => `${a.eventId}|${a.endpointId}`)
-        .filter((k) => wanted.has(k)),
-    );
-    if (seen.size === wanted.size || clock.now() >= query.deadline) {
-      return found;
-    }
-    await clock.sleep(DRAIN_POLL_MS);
-  }
 }
 
 function groupByType(

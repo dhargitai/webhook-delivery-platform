@@ -1,0 +1,75 @@
+# Profiling overlay for Task 50. Never for production. Layer it over the stack:
+#   docker compose -f docker-compose.yml -f docker-compose.profile.yml up -d --build
+# It changes no behaviour, only what can be observed:
+# - Postgres keeps per-statement totals (pg_stat_statements; run
+#   `CREATE EXTENSION IF NOT EXISTS pg_stat_statements` once) and times its
+#   reads, writes and WAL syncs, so time outside statements can be accounted for.
+# - Every client names itself (application_name), so pg_stat_activity and its
+#   wait events can be split by service.
+# - The API and the worker write a V8 CPU profile to ./.profiles/<service>
+#   when they exit; `docker compose stop api worker` ends a run and writes both.
+# See docs/capacity-profile-v0.1.md for how the runs use it.
+
+services:
+  postgres:
+    # Docker's init becomes PID 1 and reaps orphans. Without it the postmaster
+    # is PID 1, and a sampling psql left orphaned by `docker exec` is reaped by
+    # it: a child it did not start dying of a signal looks like a crashed
+    # backend, and Postgres resets every connection and its statistics.
+    init: true
+    command:
+      - postgres
+      - -c
+      - shared_preload_libraries=pg_stat_statements
+      - -c
+      - pg_stat_statements.track=all
+      - -c
+      - track_io_timing=on
+      - -c
+      - track_wal_io_timing=on
+
+  migrate:
+    environment:
+      DATABASE_URL: postgres://wdp:wdp@postgres:5432/wdp?application_name=migrate
+
+  api:
+    # The flags go on the service's own node, not in NODE_OPTIONS, which the
+    # healthcheck's node would inherit and profile too.
+    command:
+      - node
+      - --cpu-prof
+      - --cpu-prof-dir=/profiles
+      - apps/api/dist/main.js
+    environment:
+      DATABASE_URL: postgres://wdp:wdp@postgres:5432/wdp?application_name=api
+    volumes:
+      # A directory per service: each runs as PID 1, and the file name holds
+      # only the time and the PID.
+      - ./.profiles/api:/profiles
+
+  relay:
+    environment:
+      DATABASE_URL: postgres://wdp:wdp@postgres:5432/wdp?application_name=relay
+
+  dispatcher:
+    environment:
+      DATABASE_URL: postgres://wdp:wdp@postgres:5432/wdp?application_name=dispatcher
+
+  worker:
+    # The flags go on the service's own node, not in NODE_OPTIONS, which the
+    # healthcheck's node would inherit and profile too.
+    command:
+      - node
+      - --cpu-prof
+      - --cpu-prof-dir=/profiles
+      - apps/worker/dist/main.js
+    environment:
+      DATABASE_URL: postgres://wdp:wdp@postgres:5432/wdp?application_name=worker
+    volumes:
+      # A directory per service: each runs as PID 1, and the file name holds
+      # only the time and the PID.
+      - ./.profiles/worker:/profiles
+
+  load-test:
+    environment:
+      DATABASE_URL: postgres://wdp:wdp@postgres:5432/wdp?application_name=load-test
