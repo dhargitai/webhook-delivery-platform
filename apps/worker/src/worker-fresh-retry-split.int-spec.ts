@@ -35,10 +35,10 @@ const cipher = testCipher(KEK);
 
 const LANES = 4;
 
-// The PRD's split: each fresh lane takes 20 jobs at once, `retry.ready` 5.
+// The PRD's split: each fresh lane takes 40 jobs at once, `retry.ready` 5.
 // Set here, not left to the defaults, so the numbers the tests assert on are
 // the ones the worker runs with.
-const PREFETCH = 20;
+const PREFETCH = 40;
 const RETRY_PREFETCH = 5;
 
 // The PRD's test settings: a parked job is back within 20 ms.
