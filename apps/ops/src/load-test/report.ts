@@ -1,3 +1,4 @@
+import type { EarlyAttempt } from './early-attempts.js';
 import { type LatencySummary, summarize } from './percentiles.js';
 import { uuidV7Millis } from './uuid-v7-time.js';
 
@@ -19,14 +20,6 @@ export interface ExpectedDelivery {
   onHangingLane: boolean;
 }
 
-/** An `attempt_no: 1` document of the attempt log. */
-export interface FirstAttempt {
-  eventId: string;
-  endpointId: string;
-  /** When the attempt started. */
-  ts: Date;
-}
-
 export interface ReportInput {
   run: { label: string; startedAt: Date; durationSeconds: number };
   ingest: {
@@ -44,7 +37,25 @@ export interface ReportInput {
   /** The pacers' worst lag behind schedule. */
   generatorMaxLagMs: number;
   expected: readonly ExpectedDelivery[];
-  firstAttempts: readonly FirstAttempt[];
+  /** The run tenants' first and second attempts. */
+  attempts: readonly EarlyAttempt[];
+  /** The longest a first retry waits by its schedule: tier 1, top jitter bucket. */
+  retryWindowMs: number;
+}
+
+/**
+ * How the first retries of victim deliveries came round. Informational: the
+ * PRD sets no SLA for retries, so this never fails a run.
+ */
+export interface RetrySummary {
+  /** Victim deliveries whose first attempt failed and whose retry started. */
+  measured: number;
+  /** Victim deliveries whose first attempt failed and that had no retry. */
+  missing: number;
+  /** From the first attempt's start to the retry's. */
+  gap: LatencySummary;
+  /** The gap beyond the retry window: time spent queued behind other work. */
+  lateness: LatencySummary;
 }
 
 export interface LoadReport {
@@ -58,6 +69,7 @@ export interface LoadReport {
   generatorMaxLagMs: number;
   hangingLane: LatencySummary;
   otherLanes: LatencySummary;
+  retries: RetrySummary;
   missing: number;
   missingSample: ExpectedDelivery[];
   verdict: { pass: boolean; reasons: string[] };
@@ -74,30 +86,30 @@ const key = (eventId: string, endpointId: string) => `${eventId}|${endpointId}`;
  * rather than vanishing from the percentiles.
  */
 export function buildReport(input: ReportInput): LoadReport {
-  // Earliest first attempt per delivery: at-least-once delivery can log
-  // attempt 1 twice when a worker dies before its ack.
-  const firstAt = new Map<string, number>();
-  for (const { eventId, endpointId, ts } of input.firstAttempts) {
-    const k = key(eventId, endpointId);
-    const earliest = firstAt.get(k);
-    if (earliest === undefined || ts.getTime() < earliest) {
-      firstAt.set(k, ts.getTime());
-    }
-  }
+  // Earliest attempt per delivery and number: at-least-once delivery can log
+  // the same attempt twice when a worker dies before its ack.
+  const firstAt = earliestByDelivery(input.attempts, 1);
+  const retryAt = earliestByDelivery(input.attempts, 2);
 
   const hangingLatencies: number[] = [];
   const otherLatencies: number[] = [];
   const missing: ExpectedDelivery[] = [];
   for (const delivery of input.expected) {
-    const started = firstAt.get(key(delivery.eventId, delivery.endpointId));
-    if (started === undefined) {
+    const first = firstAt.get(key(delivery.eventId, delivery.endpointId));
+    if (first === undefined) {
       missing.push(delivery);
       continue;
     }
-    const latency = started - uuidV7Millis(delivery.eventId);
+    const latency = first.ts.getTime() - uuidV7Millis(delivery.eventId);
     (delivery.onHangingLane ? hangingLatencies : otherLatencies).push(latency);
   }
 
+  const retries = summarizeRetries(
+    input.expected,
+    firstAt,
+    retryAt,
+    input.retryWindowMs,
+  );
   const hangingLane = summarize(hangingLatencies);
   const otherLanes = summarize(otherLatencies);
   const acceptedPerSecond = input.ingest.accepted / input.run.durationSeconds;
@@ -163,6 +175,7 @@ export function buildReport(input: ReportInput): LoadReport {
     generatorMaxLagMs: input.generatorMaxLagMs,
     hangingLane,
     otherLanes,
+    retries,
     missing: missing.length,
     missingSample: missing.slice(0, MISSING_SAMPLE_SIZE),
     verdict: { pass: reasons.length === 0, reasons },
@@ -190,10 +203,58 @@ export function formatMarkdown(report: LoadReport): string {
     row("Hanging endpoint's lane", report.hangingLane),
     row('Other lanes', report.otherLanes),
     '',
+    `Retries: ${report.retries.measured} measured, ${report.retries.missing} missing; late by p50 ${cell(report.retries.lateness.p50)}, p99 ${cell(report.retries.lateness.p99)}, max ${cell(report.retries.lateness.max)} ms; gap p99 ${cell(report.retries.gap.p99)} ms`,
+    '',
     `Verdict: ${report.verdict.pass ? 'PASS' : 'FAIL'}`,
     ...report.verdict.reasons.map((reason) => `- ${reason}`),
     '',
   ].join('\n');
+}
+
+function earliestByDelivery(
+  attempts: readonly EarlyAttempt[],
+  attemptNo: 1 | 2,
+): Map<string, EarlyAttempt> {
+  const earliest = new Map<string, EarlyAttempt>();
+  for (const attempt of attempts) {
+    if (attempt.attemptNo !== attemptNo) continue;
+    const k = key(attempt.eventId, attempt.endpointId);
+    const seen = earliest.get(k);
+    if (seen === undefined || attempt.ts < seen.ts) earliest.set(k, attempt);
+  }
+  return earliest;
+}
+
+/**
+ * Only expected deliveries whose earliest first attempt failed are retries
+ * of the run's own making; anything else in the log is another tenant's.
+ */
+function summarizeRetries(
+  expected: readonly ExpectedDelivery[],
+  firstAt: ReadonlyMap<string, EarlyAttempt>,
+  retryAt: ReadonlyMap<string, EarlyAttempt>,
+  windowMs: number,
+): RetrySummary {
+  const gaps: number[] = [];
+  let missing = 0;
+  for (const delivery of expected) {
+    const k = key(delivery.eventId, delivery.endpointId);
+    const first = firstAt.get(k);
+    if (first?.status !== 'failure') continue;
+    const retry = retryAt.get(k);
+    if (retry === undefined) {
+      missing += 1;
+      continue;
+    }
+    gaps.push(retry.ts.getTime() - first.ts.getTime());
+  }
+  return {
+    measured: gaps.length,
+    missing,
+    gap: summarize(gaps),
+    // A retry within its window waited only for its schedule.
+    lateness: summarize(gaps.map((gap) => Math.max(0, gap - windowMs))),
+  };
 }
 
 function plural(count: number, one: string, many: string): string {

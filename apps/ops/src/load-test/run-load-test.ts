@@ -2,12 +2,11 @@ import type { Database, LaneRouter } from '@wdp/core';
 import type { Kysely } from 'kysely';
 import type { Collection, Document } from 'mongodb';
 import type { LoadApiClient } from './api-client.js';
-import { readEarlyAttempts } from './early-attempts.js';
+import { type EarlyAttempt, readEarlyAttempts } from './early-attempts.js';
 import { type OpenLoopResult, type PacerClock, runOpenLoop } from './pacer.js';
 import {
   buildReport,
   type ExpectedDelivery,
-  type FirstAttempt,
   type LoadReport,
 } from './report.js';
 import {
@@ -43,6 +42,8 @@ export interface LoadTestOptions extends ScenarioOptions {
   durationSeconds: number;
   /** How long to wait after the load for the last first attempts. */
   drainSeconds: number;
+  /** The longest a first retry waits by the worker's schedule (`retryWindowMs`). */
+  retryWindowMs: number;
 }
 
 /**
@@ -152,7 +153,7 @@ async function loadAndJudge(
     ...[...victimResults, noisyResult].map((r) => r?.maxLagMs ?? 0),
   );
 
-  const firstAttempts = await drain(deps, {
+  const attempts = await drain(deps, {
     tenantIds: prepared.victims.map((tenant) => tenant.tenantId),
     since: startedAt,
     expected,
@@ -172,7 +173,8 @@ async function loadAndJudge(
     },
     generatorMaxLagMs: Math.round(generatorMaxLagMs),
     expected,
-    firstAttempts,
+    attempts,
+    retryWindowMs: options.retryWindowMs,
   });
 }
 
@@ -185,18 +187,15 @@ async function drain(
     expected: readonly ExpectedDelivery[];
     deadline: number;
   },
-): Promise<FirstAttempt[]> {
+): Promise<EarlyAttempt[]> {
   const wanted = new Set(
     query.expected.map((d) => `${d.eventId}|${d.endpointId}`),
   );
   for (;;) {
-    // Only first attempts are judged so far; the second ones are read with
-    // them, in the same indexed query.
-    const found = (await readEarlyAttempts(attempts, query))
-      .filter((a) => a.attemptNo === 1)
-      .map(({ eventId, endpointId, ts }) => ({ eventId, endpointId, ts }));
+    const found = await readEarlyAttempts(attempts, query);
     const seen = new Set(
       found
+        .filter((a) => a.attemptNo === 1)
         .map((a) => `${a.eventId}|${a.endpointId}`)
         .filter((k) => wanted.has(k)),
     );

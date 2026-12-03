@@ -1,4 +1,4 @@
-import { createDatabase, LaneRouter } from '@wdp/core';
+import { createDatabase, LaneRouter, RetryPolicy } from '@wdp/core';
 import { MongoClient } from 'mongodb';
 import {
   describeError,
@@ -9,6 +9,7 @@ import {
 import { LoadApiClient } from './load-test/api-client.js';
 import { systemClock } from './load-test/pacer.js';
 import { formatMarkdown } from './load-test/report.js';
+import { retryWindowMs } from './load-test/retry-window.js';
 import { runLoadTest } from './load-test/run-load-test.js';
 
 // Run as `node dist/load-test.js --label <name> [...]`, inside the Compose
@@ -35,7 +36,16 @@ async function main(): Promise<void> {
         lanes: new LaneRouter(env.laneCount),
         clock: systemClock,
       },
-      { ...args, receiverBaseUrl: env.receiverUrl },
+      {
+        ...args,
+        receiverBaseUrl: env.receiverUrl,
+        retryWindowMs: retryWindowMs(
+          new RetryPolicy({
+            timeScale: env.timeScale,
+            minDelayMs: env.retryMinDelayMs,
+          }),
+        ),
+      },
     );
     process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
     process.stderr.write(`\n${formatMarkdown(report)}`);

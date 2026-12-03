@@ -3,7 +3,12 @@ import type { AddressInfo } from 'node:net';
 import type { INestApplicationContext } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
-import { createDatabase, type Database, LaneRouter } from '@wdp/core';
+import {
+  createDatabase,
+  type Database,
+  LaneRouter,
+  RetryPolicy,
+} from '@wdp/core';
 import {
   createTestDatabase,
   type TestDatabase,
@@ -19,6 +24,7 @@ import {
 } from '../apps/mock-receiver/src/mock-receiver.js';
 import { LoadApiClient } from '../apps/ops/src/load-test/api-client.js';
 import { systemClock } from '../apps/ops/src/load-test/pacer.js';
+import { retryWindowMs } from '../apps/ops/src/load-test/retry-window.js';
 import { runLoadTest } from '../apps/ops/src/load-test/run-load-test.js';
 
 /**
@@ -121,6 +127,9 @@ describe('load test (e2e)', () => {
         receiverBaseUrl: receiverBase,
         durationSeconds: 2,
         drainSeconds: 40,
+        retryWindowMs: retryWindowMs(
+          new RetryPolicy({ timeScale: 1000, minDelayMs: 20 }),
+        ),
       },
     );
     client.close();

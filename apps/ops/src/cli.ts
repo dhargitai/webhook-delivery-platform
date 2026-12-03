@@ -154,6 +154,10 @@ const loadTestEnvSchema = z.object({
   MONGO_DB: z.string().min(1).default('wdp'),
   // Must be the dispatcher's, or victims are put on the wrong lanes.
   LANE_COUNT: z.coerce.number().int().positive().default(4),
+  // Must be the worker's, or retry lateness is judged against the wrong
+  // schedule.
+  TIME_SCALE: z.coerce.number().positive().default(1),
+  RETRY_MIN_DELAY_MS: z.coerce.number().int().nonnegative().default(0),
 });
 
 export interface LoadTestEnv {
@@ -163,6 +167,8 @@ export interface LoadTestEnv {
   mongoUrl: string;
   mongoDb: string;
   laneCount: number;
+  timeScale: number;
+  retryMinDelayMs: number;
 }
 
 /** The load test's settings, or an error naming each variable to fix. */
@@ -184,14 +190,23 @@ export function readLoadTestEnv(
       `Invalid load-test environment (see .env.example):\n${problems.join('\n')}`,
     );
   }
-  const { API_URL, RECEIVER_URL, MONGO_URL, MONGO_DB, LANE_COUNT } =
-    result.data;
+  const {
+    API_URL,
+    RECEIVER_URL,
+    MONGO_URL,
+    MONGO_DB,
+    LANE_COUNT,
+    TIME_SCALE,
+    RETRY_MIN_DELAY_MS,
+  } = result.data;
   return {
     apiUrl: API_URL,
     receiverUrl: RECEIVER_URL,
     mongoUrl: MONGO_URL,
     mongoDb: MONGO_DB,
     laneCount: LANE_COUNT,
+    timeScale: TIME_SCALE,
+    retryMinDelayMs: RETRY_MIN_DELAY_MS,
   };
 }
 
