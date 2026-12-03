@@ -160,4 +160,39 @@ describe('load test (e2e)', () => {
       .execute();
     expect(left).toEqual([]);
   }, 90_000);
+
+  it("measures every victim's first retry when a share of first attempts fail", async () => {
+    const client = new LoadApiClient(apiBase);
+    const report = await runLoadTest(
+      {
+        db,
+        attempts: mongo.db(mongoDbName).collection('attempts'),
+        api: client,
+        lanes: new LaneRouter(1),
+        clock: systemClock,
+      },
+      {
+        label: 'retries',
+        tenants: 2,
+        ratePerTenant: 10,
+        fanout: 1,
+        // No flood: this case is about the retries coming round, not isolation.
+        noisyRate: 0,
+        victimFailRatio: 0.3,
+        receiverBaseUrl: receiverBase,
+        durationSeconds: 2,
+        drainSeconds: 40,
+        retryWindowMs: retryWindowMs(
+          new RetryPolicy({ timeScale: 1000, minDelayMs: 20 }),
+        ),
+      },
+    );
+    client.close();
+
+    expect(report.missing).toBe(0);
+    // 40 first attempts failing about 30% of the time: some retries, and the
+    // drain waited for every one of them.
+    expect(report.retries.measured).toBeGreaterThan(0);
+    expect(report.retries.missing).toBe(0);
+  }, 90_000);
 });

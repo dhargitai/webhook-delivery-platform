@@ -2,7 +2,8 @@ import type { Database, LaneRouter } from '@wdp/core';
 import type { Kysely } from 'kysely';
 import type { Collection, Document } from 'mongodb';
 import type { LoadApiClient } from './api-client.js';
-import { type EarlyAttempt, readEarlyAttempts } from './early-attempts.js';
+import { drainAttempts } from './drain.js';
+import { readEarlyAttempts } from './early-attempts.js';
 import { type OpenLoopResult, type PacerClock, runOpenLoop } from './pacer.js';
 import {
   buildReport,
@@ -20,7 +21,6 @@ import {
   setUpScenario,
 } from './setup.js';
 
-const DRAIN_POLL_MS = 1_000;
 /**
  * A tenant's unanswered sends are capped at this many seconds of its rate;
  * past it the API is not keeping up, and further sends are dropped and counted
@@ -153,12 +153,18 @@ async function loadAndJudge(
     ...[...victimResults, noisyResult].map((r) => r?.maxLagMs ?? 0),
   );
 
-  const attempts = await drain(deps, {
-    tenantIds: prepared.victims.map((tenant) => tenant.tenantId),
-    since: startedAt,
-    expected,
-    deadline: clock.now() + options.drainSeconds * 1_000,
-  });
+  const victimIds = prepared.victims.map((tenant) => tenant.tenantId);
+  const attempts = await drainAttempts(
+    {
+      read: () =>
+        readEarlyAttempts(deps.attempts, {
+          tenantIds: victimIds,
+          since: startedAt,
+        }),
+      clock,
+    },
+    { expected, deadline: clock.now() + options.drainSeconds * 1_000 },
+  );
 
   return buildReport({
     run: {
@@ -176,34 +182,6 @@ async function loadAndJudge(
     attempts,
     retryWindowMs: options.retryWindowMs,
   });
-}
-
-/** Polls the attempt log until every expected delivery is there, or the deadline passes. */
-async function drain(
-  { attempts, clock }: LoadTestDeps,
-  query: {
-    tenantIds: string[];
-    since: Date;
-    expected: readonly ExpectedDelivery[];
-    deadline: number;
-  },
-): Promise<EarlyAttempt[]> {
-  const wanted = new Set(
-    query.expected.map((d) => `${d.eventId}|${d.endpointId}`),
-  );
-  for (;;) {
-    const found = await readEarlyAttempts(attempts, query);
-    const seen = new Set(
-      found
-        .filter((a) => a.attemptNo === 1)
-        .map((a) => `${a.eventId}|${a.endpointId}`)
-        .filter((k) => wanted.has(k)),
-    );
-    if (seen.size === wanted.size || clock.now() >= query.deadline) {
-      return found;
-    }
-    await clock.sleep(DRAIN_POLL_MS);
-  }
 }
 
 function groupByType(

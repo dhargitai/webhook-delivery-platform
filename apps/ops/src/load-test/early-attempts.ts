@@ -86,3 +86,27 @@ function toEarlyAttempt(document: Document): EarlyAttempt {
     ts,
   };
 }
+
+/** One delivery's key: an event to one endpoint. */
+export function deliveryKey(eventId: string, endpointId: string): string {
+  return `${eventId}|${endpointId}`;
+}
+
+/**
+ * The earliest attempt of each delivery with this number, by `deliveryKey`.
+ * At-least-once delivery can log the same attempt twice when a worker dies
+ * before its ack, and only the earliest copy counts.
+ */
+export function earliestByDelivery(
+  attempts: readonly EarlyAttempt[],
+  attemptNo: 1 | 2,
+): Map<string, EarlyAttempt> {
+  const earliest = new Map<string, EarlyAttempt>();
+  for (const attempt of attempts) {
+    if (attempt.attemptNo !== attemptNo) continue;
+    const k = deliveryKey(attempt.eventId, attempt.endpointId);
+    const seen = earliest.get(k);
+    if (seen === undefined || attempt.ts < seen.ts) earliest.set(k, attempt);
+  }
+  return earliest;
+}

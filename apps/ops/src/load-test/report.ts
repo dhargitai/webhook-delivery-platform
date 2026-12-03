@@ -1,4 +1,8 @@
-import type { EarlyAttempt } from './early-attempts.js';
+import {
+  deliveryKey as key,
+  type EarlyAttempt,
+  earliestByDelivery,
+} from './early-attempts.js';
 import { type LatencySummary, summarize } from './percentiles.js';
 import { uuidV7Millis } from './uuid-v7-time.js';
 
@@ -74,8 +78,6 @@ export interface LoadReport {
   missingSample: ExpectedDelivery[];
   verdict: { pass: boolean; reasons: string[] };
 }
-
-const key = (eventId: string, endpointId: string) => `${eventId}|${endpointId}`;
 
 /**
  * Judges a run. A delivery's latency is from its event's acceptance (the time
@@ -209,20 +211,6 @@ export function formatMarkdown(report: LoadReport): string {
     ...report.verdict.reasons.map((reason) => `- ${reason}`),
     '',
   ].join('\n');
-}
-
-function earliestByDelivery(
-  attempts: readonly EarlyAttempt[],
-  attemptNo: 1 | 2,
-): Map<string, EarlyAttempt> {
-  const earliest = new Map<string, EarlyAttempt>();
-  for (const attempt of attempts) {
-    if (attempt.attemptNo !== attemptNo) continue;
-    const k = key(attempt.eventId, attempt.endpointId);
-    const seen = earliest.get(k);
-    if (seen === undefined || attempt.ts < seen.ts) earliest.set(k, attempt);
-  }
-  return earliest;
 }
 
 /**
