@@ -39,10 +39,15 @@ const LANES = 4;
 const TIME_SCALE = 1000;
 const RETRY_MIN_DELAY_MS = 20;
 
-// Above the PRD's cap of 20 slots: without the limiter, one hanging endpoint
-// would hold every job its lane can take at once.
-const PREFETCH = 25;
+// The PRD's cap of 20 slots. The worker runs on its shipped prefetch, which
+// must leave room above the cap: otherwise one hanging endpoint's permitted
+// calls would take every job its lane can hold at once.
 const CAP = 20;
+
+// A job on the hanging endpoint's lane must get its first attempt this soon,
+// well under the 10 s HTTP timeout, so a lane freed only by the hung calls
+// timing out does not pass.
+const FIRST_ATTEMPT_BOUND_MS = 1_000;
 
 // How long "nothing more happens" is watched for. Well under the 10 s HTTP
 // timeout, so no held request times out while a test runs.
@@ -70,6 +75,8 @@ describe('the endpoint limiter in the worker (real Postgres, RabbitMQ, MongoDB a
   // and the receiver keeps the webhook ids of what each one got.
   const behaviours = new Map<string, Behaviour>();
   const hits = new Map<string, string[]>();
+  // When each webhook id first reached the receiver.
+  const arrivals = new Map<string, number>();
   const held = new Map<string, ServerResponse[]>();
 
   beforeAll(async () => {
@@ -90,10 +97,9 @@ describe('the endpoint limiter in the worker (real Postgres, RabbitMQ, MongoDB a
           .split('/')
           .at(-1);
         if (key === undefined) return;
-        hits.set(key, [
-          ...(hits.get(key) ?? []),
-          String(req.headers['webhook-id']),
-        ]);
+        const webhookId = String(req.headers['webhook-id']);
+        hits.set(key, [...(hits.get(key) ?? []), webhookId]);
+        if (!arrivals.has(webhookId)) arrivals.set(webhookId, Date.now());
         const behaviour = behaviours.get(key) ?? { status: 200 };
         if (behaviour === 'hold') {
           held.set(key, [...(held.get(key) ?? []), res]);
@@ -119,7 +125,9 @@ describe('the endpoint limiter in the worker (real Postgres, RabbitMQ, MongoDB a
     process.env.MONGO_DB = mongoDbName;
     process.env.BROKER_NAMESPACE = namespace;
     process.env.LANE_COUNT = String(LANES);
-    process.env.WORKER_PREFETCH = String(PREFETCH);
+    // The shipped default, not an override: the lane headroom is what is
+    // under test.
+    delete process.env.WORKER_PREFETCH;
     process.env.SSRF_ALLOW_HOSTS = 'localhost';
     process.env.SECRETS_KEK_V1 = KEK;
     process.env.TIME_SCALE = String(TIME_SCALE);
@@ -222,7 +230,6 @@ describe('the endpoint limiter in the worker (real Postgres, RabbitMQ, MongoDB a
     const hanging = await addEndpoint('hold');
     const healthy = await addEndpointOnLaneOf(hanging.id, { status: 200 });
     for (let i = 0; i < CAP * 2; i++) await publishJob(hanging.id);
-    const job = await publishJob(healthy.id);
 
     await eventually(() => {
       expect(heldOf(hanging.key)).toBe(CAP);
@@ -233,10 +240,18 @@ describe('the endpoint limiter in the worker (real Postgres, RabbitMQ, MongoDB a
     // the receiver while the 20 calls hang.
     expect(heldOf(hanging.key)).toBe(CAP);
     expect(hitsOf(hanging.key)).toHaveLength(CAP);
-    // The lane still has room, so a job for another endpoint gets through.
+
+    // The lane still has room, so a job for another endpoint gets through at
+    // once, while the 20 calls still hang.
+    const publishedAt = Date.now();
+    const job = await publishJob(healthy.id);
     await eventually(() => {
       expect(hitsOf(healthy.key)).toEqual([job.deliveryId]);
     });
+    expect(
+      (arrivals.get(job.deliveryId) ?? Infinity) - publishedAt,
+    ).toBeLessThan(FIRST_ATTEMPT_BOUND_MS);
+    expect(heldOf(hanging.key)).toBe(CAP);
   });
 
   it('honours the endpoint’s stored rate override, without using up attempts', async () => {

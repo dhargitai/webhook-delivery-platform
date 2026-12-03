@@ -21,7 +21,7 @@ describe('worker env schema', () => {
       MONGO_DB: 'wdp',
       BROKER_NAMESPACE: 'wdp',
       LANE_COUNT: 4,
-      WORKER_PREFETCH: 20,
+      WORKER_PREFETCH: 40,
       WORKER_RETRY_PREFETCH: 5,
       TIME_SCALE: 1,
       RETRY_MIN_DELAY_MS: 0,
