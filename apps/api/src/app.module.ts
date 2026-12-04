@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_FILTER } from '@nestjs/core';
+import { AttemptsModule } from './attempts/attempts.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { ProblemDetailsFilter } from './common/problem-details.filter.js';
 import { appConfig } from './config/app.config.js';
@@ -35,6 +36,7 @@ import { InfrastructureModule } from './infrastructure/infrastructure.module.js'
     AuthModule,
     EndpointsModule,
     EventsModule,
+    AttemptsModule,
   ],
   providers: [{ provide: APP_FILTER, useClass: ProblemDetailsFilter }],
 })
