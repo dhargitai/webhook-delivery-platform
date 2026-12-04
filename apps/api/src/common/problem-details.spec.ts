@@ -2,6 +2,7 @@ import { NotFoundException, UnauthorizedException } from '@nestjs/common';
 import {
   EndpointNotFoundError,
   IdempotencyConflictError,
+  InvalidCursorError,
   RateLimitExceededError,
   SecretRotationInProgressError,
   UrlNotAllowedError,
@@ -58,6 +59,18 @@ describe('toProblem', () => {
       code: 'URL_NOT_ALLOWED',
       detail: '169.254.169.254 is link-local',
       errors: [{ path: 'url', message: '169.254.169.254 is link-local' }],
+    });
+  });
+
+  it('maps a malformed cursor to 400 with its code', () => {
+    const problem = toProblem(new InvalidCursorError());
+
+    expect(problem.status).toBe(400);
+    expect(problem.body).toMatchObject({
+      status: 400,
+      title: 'Bad Request',
+      code: 'INVALID_CURSOR',
+      detail: 'cursor is malformed',
     });
   });
 

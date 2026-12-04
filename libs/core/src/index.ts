@@ -139,6 +139,11 @@ export {
   toAttemptRecord,
 } from './delivery/attempt-log.js';
 export {
+  type AttemptCursor,
+  decodeAttemptCursor,
+  encodeAttemptCursor,
+} from './delivery/cursor-codec.js';
+export {
   ATTEMPT_RETENTION_SECONDS,
   MongoAttemptLog,
 } from './delivery/mongo-attempt-log.js';
