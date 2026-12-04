@@ -66,6 +66,12 @@ describe('load test (e2e)', () => {
     process.env.SSRF_ALLOW_HOSTS = 'localhost';
     process.env.TIME_SCALE = '1000';
     process.env.RETRY_MIN_DELAY_MS = '20';
+    // Half the PRD's ingest limit, so the noisy tenant's 600 tries are refused
+    // even when a busy machine answers them slowly: with 100/s and a burst of
+    // 200, answers spread over 4 s or more let the bucket refill in time and
+    // no request was ever refused. Now that takes 10 s; victims send 10/s.
+    process.env.INGEST_RATE_PER_SECOND = '50';
+    process.env.INGEST_BURST = '100';
 
     const { AppModule } = await import('../apps/api/src/app.module.js');
     const { configureApp } = await import('../apps/api/src/configure-app.js');
@@ -142,7 +148,7 @@ describe('load test (e2e)', () => {
     expect(report.failed).toBe(0);
     expect(report.victimRateLimited).toBe(0);
     expect(report.victimDropped).toBe(0);
-    // 600 tries against a 100/s limit with a burst of 200.
+    // 600 tries against a 50/s limit with a burst of 100.
     expect(report.noisyRateLimited).toBeGreaterThan(0);
     // The noisy tenant's accepted events count toward the ingest rate.
     expect(report.acceptedPerSecond).toBeGreaterThan(40 / 2);

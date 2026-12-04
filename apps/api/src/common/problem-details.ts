@@ -2,6 +2,7 @@ import { STATUS_CODES } from 'node:http';
 import { HttpException } from '@nestjs/common';
 import {
   IdempotencyConflictError,
+  InvalidCursorError,
   NotFoundError,
   RateLimitExceededError,
   SecretRotationInProgressError,
@@ -87,6 +88,9 @@ export function toProblem(exception: unknown): Problem {
       code: exception.code,
       errors: [{ path: 'url', message: exception.reason }],
     });
+  }
+  if (exception instanceof InvalidCursorError) {
+    return problem(400, { detail: exception.message, code: exception.code });
   }
   if (exception instanceof NotFoundError) {
     return problem(404, { detail: exception.message, code: exception.code });

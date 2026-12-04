@@ -62,6 +62,8 @@ describe('Phase 1 pipeline (e2e)', () => {
     // is evaluated, so every variable must exist before the imports below.
     process.env.DATABASE_URL = testDb.url;
     process.env.REDIS_URL = inject('redisUrl');
+    // Required by the API; this spec reads no attempts, so nothing connects.
+    process.env.MONGO_URL = inject('mongoUrl');
     process.env.SECRETS_KEK_V1 = testKek();
     process.env.RABBITMQ_URL = inject('rabbitUrl');
     process.env.BROKER_NAMESPACE = namespace;
