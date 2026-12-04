@@ -1,7 +1,7 @@
 **Status:** Approved
-**Date:** 2026-12-03
+**Date:** 2026-12-04
 **Author:** David Hargitai
-**Version:** 1.30
+**Version:** 1.31
 **Source PRD:** PRD-v1.14
 
 # Implementation Tasks: Multi-tenant Webhook Delivery Platform
@@ -566,21 +566,21 @@ While an endpoint's circuit is open, every delivery to it is parked for 5 s (sca
 
 ### Phase 4: Dashboard, observability and demo
 
-### Task 31: Delivery and attempt read API ⬜
+### Task 31: Delivery and attempt read API ✅
 
 **Original Story:** 9, 10
 **Scope:** `api`, `core`, Mongo
 **Blocked by:** Task 15
 
 **What to build:**
-Cursor-paginated lists (default 50, max 200) with filters by endpoint, status and event id, and a CursorCodec.
+Cursor-paginated lists (default 50, max 200) with filters by endpoint, status and event id, and a CursorCodec. Built as `GET /v1/attempts` only (decided with the user): the attempt log holds attempts, and each row carries its `delivery_id`, so a deliveries view (the latest state per delivery, an aggregation the PRD's indexes do not cover) waits until something needs it. The query string is a strict Zod schema: `endpoint_id` and `event_id` (UUIDs), `status` (`success` or `failure`), `cursor`, and `limit` (1 to 200, default 50); anything else, a repeated parameter or a limit over 200 is a `422`. The response is `{data, next_cursor, has_more}`, newest first; each attempt is the PRD's snake_case fields with an `id` (the ObjectId as hex), `ts` as ISO, `null` for a field it does not have, and no `tenant_id`; `next_cursor` is null on the last page. The cursor (`encodeAttemptCursor`/`decodeAttemptCursor` in `@wdp/core`) is base64url JSON `{ts, _id}`, `ts` in epoch ms so the BSON date comes back exactly; it carries no tenant, which always comes from the API key, so a cursor copied from another tenant only pages through the caller's own log. Decoding refuses anything but exactly that shape (Node's base64url decoder skips unknown characters, so the alphabet is checked first) with `InvalidCursorError` (`@wdp/domain`, code `INVALID_CURSOR`), which the problem-details filter maps to `400`; the controller decodes, so a bad cursor is not the pipe's `422`. The read side is the `AttemptHistory` port and `MongoAttemptHistory` in `@wdp/core`, with the stored shape (`AttemptDocument`, `LOG_INDEXES`, `toDocument`, `fromDocument`) now shared with the writer. `attemptLogQuery` builds filter, sort and limit together: the tenant first, each filter given, and after a cursor `ts <= cursor.ts` minus the rows at `cursor.ts` whose `_id` is not lower (a `$nor`, not the textbook `$or`, so the scan stays one index range bounded at the cursor); it fetches `limit + 1` rows to know `has_more`, with no total count. `explain()` shows an index scan with no SORT stage and no collection scan for all eight filter combinations, with and without a cursor. The API now reads `MONGO_URL` and `MONGO_DB` (default `wdp`, the worker's) and gets `MongoModule` from `@wdp/common`; the client connects lazily, and the indexes stay the worker's to create at boot (decided with the user), so the API boots and takes events while MongoDB is down, and only `/v1/attempts` then fails (`500`). Compose gives the `api` service `MONGO_URL` and orders it after `mongo`. The load-test e2e now runs its API at an ingest limit of 50/s with a burst of 100: with one more e2e spec in the parallel run, its noisy tenant's 600 requests were answered slowly enough for the 100/s bucket to refill, and the "noisy tenant gets a `429`" check failed. Not handled: a combined filter (such as endpoint and status) scans one single-field index with the other as a residual filter, still with no sort, and a compound index per combination is the scale-up path; while MongoDB is unreachable `/v1/attempts` takes the driver's 30 s server-selection timeout before its `500`.
 
 **Acceptance Criteria:**
 
-- [ ] Keyset pagination returns `hasMore` without a total count
-- [ ] A malformed cursor returns `400`
-- [ ] A tampered cursor cannot cross tenants
-- [ ] Each log query uses an index scan with no sort stage (`explain()`)
+- [x] Keyset pagination returns `hasMore` without a total count
+- [x] A malformed cursor returns `400`
+- [x] A tampered cursor cannot cross tenants
+- [x] Each log query uses an index scan with no sort stage (`explain()`)
 
 ### Task 32: Replay API ⬜
 
