@@ -58,24 +58,25 @@ describe('encodeMessage / decodeMessage', () => {
     ).toThrow(MalformedMessageError);
   });
 
-  it('keeps the circuit deferral count of a parked delivery, and leaves a job never deferred without one', () => {
+  it('keeps the time a delivery spent parked on an open circuit, and leaves a job never deferred without one', () => {
     expect(
       decodeMessage(
-        encodeMessage({ ...delivery, deferrals: 3 }),
+        encodeMessage({ ...delivery, deferredMs: 25_000 }),
         deliveryRequestedSchema,
-      ).deferrals,
-    ).toBe(3);
+      ).deferredMs,
+    ).toBe(25_000);
     expect(
-      decodeMessage(encodeMessage(delivery), deliveryRequestedSchema).deferrals,
+      decodeMessage(encodeMessage(delivery), deliveryRequestedSchema)
+        .deferredMs,
     ).toBeUndefined();
   });
 
   it.each([0, -1, 1.5, '2'])(
-    'rejects a circuit deferral count of %j',
-    (deferrals) => {
+    'rejects a circuit deferral time of %j',
+    (deferredMs) => {
       expect(() =>
         decodeMessage(
-          encodeMessage({ ...delivery, deferrals }),
+          encodeMessage({ ...delivery, deferredMs }),
           deliveryRequestedSchema,
         ),
       ).toThrow(MalformedMessageError);

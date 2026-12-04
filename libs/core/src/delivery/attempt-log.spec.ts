@@ -124,16 +124,17 @@ describe('toAttemptRecord', () => {
     const outcome: AttemptOutcome = {
       kind: 'deferred',
       reason: 'circuit_open',
+      retryAfterMs: 5_000,
     };
 
     expect(toAttemptRecord(job, outcome, now)).toBeNull();
   });
 
-  it('describes an attempt that waited out its circuit deferral budget, which got no HTTP answer', () => {
+  it('describes an attempt its open circuit outlasted, which got no HTTP answer', () => {
     const outcome: AttemptOutcome = {
       kind: 'failed',
       failure: 'circuit_open',
-      error: 'deferred 8 times while the circuit was open',
+      error: 'circuit reopens in 60000 ms, past the 40000 ms left',
       latencyMs: 0,
     };
 
@@ -146,7 +147,8 @@ describe('toAttemptRecord', () => {
       ts: now,
       status: 'failure',
       latencyMs: 0,
-      error: 'circuit_open: deferred 8 times while the circuit was open',
+      error:
+        'circuit_open: circuit reopens in 60000 ms, past the 40000 ms left',
     });
   });
 });

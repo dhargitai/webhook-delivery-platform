@@ -8,7 +8,11 @@ export type BreakerOutcome = 'success' | 'failure';
 /** Whether a worker may call the endpoint now. */
 export type BreakerDecision =
   | { kind: 'allow' }
-  | { kind: 'deny' }
+  /**
+   * Not now. `retryAfterMs` is how long until the circuit may half-open, by
+   * Redis time; 0 once it may, while another caller holds the probe.
+   */
+  | { kind: 'deny'; retryAfterMs: number }
   /** Call it as the circuit's single probe, and pass the token to `record`. */
   | { kind: 'probe'; token: string };
 
@@ -189,26 +193,33 @@ return 1
  * The lease (`PX`) frees the election if the probe's worker dies, so a dead
  * probe cannot keep the circuit half-open.
  *
+ * A denial says how long until the circuit may half-open, measured on the
+ * same clock that stored `openUntil`, so a caller can wait that long instead
+ * of asking again and again; 0 when it already may, and only the probe's
+ * election stands in the way.
+ *
  * KEYS: state (hash), probe (string).
- * ARGV: probe token, probeLeaseMs. Returns 'allow', 'deny' or 'probe'.
+ * ARGV: probe token, probeLeaseMs.
+ * Returns {'allow'}, {'probe'} or {'deny', retryAfterMs}.
  */
 const ALLOW_LUA = `
 local state = redis.call('HMGET', KEYS[1], 'state', 'openUntil')
 if not state[1] then
-  return 'allow'
+  return {'allow'}
 end
 if state[1] == 'open' then
   local time = redis.call('TIME')
   local nowMs = tonumber(time[1]) * 1000 + math.floor(tonumber(time[2]) / 1000)
-  if nowMs < tonumber(state[2]) then
-    return 'deny'
+  local openUntil = tonumber(state[2])
+  if nowMs < openUntil then
+    return {'deny', openUntil - nowMs}
   end
   redis.call('HSET', KEYS[1], 'state', 'half_open')
 end
 if redis.call('SET', KEYS[2], ARGV[1], 'NX', 'PX', ARGV[2]) then
-  return 'probe'
+  return {'probe'}
 end
-return 'deny'
+return {'deny', 0}
 `;
 
 declare module 'ioredis' {
@@ -236,8 +247,8 @@ declare module 'ioredis' {
       probeKey: string,
       probeToken: string,
       probeLeaseMs: number,
-      callback?: Callback<string>,
-    ): Result<string, Context>;
+      callback?: Callback<[string, number?]>,
+    ): Result<[string, number?], Context>;
   }
 }
 
@@ -277,14 +288,16 @@ export class CircuitBreaker {
   async allow(endpointId: string): Promise<BreakerDecision> {
     const { state, probe } = keys(endpointId);
     const token = randomUUID();
-    const decision = await this.redis.circuitAllow(
+    const [decision, retryAfterMs = 0] = await this.redis.circuitAllow(
       state,
       probe,
       token,
       this.options.probeLeaseMs,
     );
     if (decision === 'probe') return { kind: 'probe', token };
-    return decision === 'allow' ? { kind: 'allow' } : { kind: 'deny' };
+    return decision === 'allow'
+      ? { kind: 'allow' }
+      : { kind: 'deny', retryAfterMs };
   }
 
   async record(

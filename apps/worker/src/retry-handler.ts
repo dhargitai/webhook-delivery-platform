@@ -25,7 +25,7 @@ export interface RetryHandlerOptions {
    * Picks the retry tier, and how long a deferred job waits. The delivery
    * decides whether there is a retry at all.
    */
-  policy: Pick<RetryPolicy, 'next' | 'parkDelayMs'>;
+  policy: Pick<RetryPolicy, 'next' | 'parkDelayMs' | 'circuitParkDelay'>;
   /** In [0, 1): picks the jitter bucket. */
   rng: () => number;
   /** Attempts per delivery, the first included (PRD: 8). */
@@ -47,10 +47,12 @@ export interface RetryHandlerOptions {
  *   retried.
  * - A deferred attempt made no call, so it uses up no attempt: the job is
  *   parked with the same attempt number, even on its last attempt, and comes
- *   back where it came from. A park on an open circuit is counted on the job
- *   (`deferrals`), so `CircuitDeferralBudget` can stop a circuit that never
- *   closes from keeping it circulating; a park on a busy endpoint is not.
- * - A retry is a new attempt, so it starts with no deferrals counted.
+ *   back where it came from. A job denied by an open circuit is parked until
+ *   about when the circuit can half-open, never past it, and the wait is added
+ *   to what the job carries (`deferredMs`), so `CircuitDeferralBudget` can stop
+ *   a circuit that never closes from keeping it circulating. A busy endpoint
+ *   frees up at no time it can name: its job waits the short park, uncounted.
+ * - A retry is a new attempt, so it starts with no time deferred.
  * - A retry, park or dead letter that cannot be published throws `RequeueError`,
  *   which keeps the original job queued.
  * - Anything the inner handler throws, a malformed message or a log that
@@ -73,10 +75,14 @@ export class RetryHandler {
       return { ...handled, next: { kind: 'none' } };
     if (outcome.kind === 'deferred') {
       // Before the state machine: it would count this as an attempt.
-      const delayMs = this.options.policy.parkDelayMs;
+      const { policy } = this.options;
+      const delayMs =
+        outcome.reason === 'circuit_open'
+          ? policy.circuitParkDelay(outcome.retryAfterMs)
+          : policy.parkDelayMs;
       const parked =
         outcome.reason === 'circuit_open'
-          ? { ...job, deferrals: (job.deferrals ?? 0) + 1 }
+          ? { ...job, deferredMs: (job.deferredMs ?? 0) + delayMs }
           : job;
       await this.park(
         () => this.retries.park(parked, delayMs, outcome.reason),
@@ -131,7 +137,7 @@ export class RetryHandler {
       );
     }
     // A new attempt gets the whole circuit deferral budget again.
-    const { deferrals: _spent, ...retry } = job;
+    const { deferredMs: _spent, ...retry } = job;
     await this.park(
       () =>
         this.retries.retry(

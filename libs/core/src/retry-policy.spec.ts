@@ -269,35 +269,25 @@ describe('RetryPolicy.parkDelayMs', () => {
   });
 });
 
-describe('RetryPolicy.maxCircuitDeferrals', () => {
-  it('allows 8 parks of 5 s, the 40 s budget, by default', () => {
+describe('RetryPolicy.circuitDeferralBudgetMs', () => {
+  it('is the 40 s budget by default', () => {
     expect(CIRCUIT_DEFERRAL_BUDGET_MS).toBe(40_000);
-    expect(new RetryPolicy().maxCircuitDeferrals).toBe(8);
+    expect(new RetryPolicy().circuitDeferralBudgetMs).toBe(40_000);
   });
 
-  it('keeps the budget in real time when the park delay is scaled: scale 30, floor 500 ms', () => {
+  it('stays real time whatever the scale', () => {
     // The breaker's cooldown is not scaled, so neither is the budget.
     expect(
-      new RetryPolicy({ timeScale: 30, minDelayMs: 500 }).maxCircuitDeferrals,
-    ).toBe(80);
+      new RetryPolicy({ timeScale: 1000, minDelayMs: 20 })
+        .circuitDeferralBudgetMs,
+    ).toBe(40_000);
   });
 
-  it('keeps the budget in real time at the test scale: scale 1000, floor 20 ms', () => {
+  it('takes the budget it is given', () => {
     expect(
-      new RetryPolicy({ timeScale: 1000, minDelayMs: 20 }).maxCircuitDeferrals,
-    ).toBe(2_000);
-  });
-
-  it('rounds up, so the parks never add up to less than the budget', () => {
-    expect(
-      new RetryPolicy({ circuitDeferralBudgetMs: 41_000 }).maxCircuitDeferrals,
-    ).toBe(9);
-  });
-
-  it('allows a single park for a budget shorter than one park delay', () => {
-    expect(
-      new RetryPolicy({ circuitDeferralBudgetMs: 1 }).maxCircuitDeferrals,
-    ).toBe(1);
+      new RetryPolicy({ circuitDeferralBudgetMs: 41_000 })
+        .circuitDeferralBudgetMs,
+    ).toBe(41_000);
   });
 
   it.each([0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY])(
@@ -306,6 +296,67 @@ describe('RetryPolicy.maxCircuitDeferrals', () => {
       expect(() => new RetryPolicy({ circuitDeferralBudgetMs })).toThrow(
         RangeError,
       );
+    },
+  );
+});
+
+describe('RetryPolicy.circuitParkDelays', () => {
+  it('doubles from the 5 s park up to the 40 s budget by default', () => {
+    expect(new RetryPolicy().circuitParkDelays()).toEqual([
+      5_000, 10_000, 20_000, 40_000,
+    ]);
+  });
+
+  it('starts from the scaled park, while the budget stays real time: scale 30, floor 500 ms', () => {
+    expect(
+      new RetryPolicy({ timeScale: 30, minDelayMs: 500 }).circuitParkDelays(),
+    ).toEqual([500, 1_000, 2_000, 4_000, 8_000, 16_000, 32_000]);
+  });
+
+  it('starts from the floored park at the test scale: scale 1000, floor 20 ms', () => {
+    expect(
+      new RetryPolicy({ timeScale: 1000, minDelayMs: 20 }).circuitParkDelays(),
+    ).toEqual([20, 40, 80, 160, 320, 640, 1_280, 2_560, 5_120, 10_240, 20_480]);
+  });
+
+  it('stops at the longest rung within a smaller budget', () => {
+    expect(
+      new RetryPolicy({ circuitDeferralBudgetMs: 39_999 }).circuitParkDelays(),
+    ).toEqual([5_000, 10_000, 20_000]);
+  });
+
+  it('keeps the one park for a budget shorter than it', () => {
+    expect(
+      new RetryPolicy({ circuitDeferralBudgetMs: 1 }).circuitParkDelays(),
+    ).toEqual([5_000]);
+  });
+});
+
+describe('RetryPolicy.circuitParkDelay', () => {
+  const policy = new RetryPolicy();
+
+  it.each([
+    [0, 5_000],
+    [4_999, 5_000],
+    [5_000, 5_000],
+    [9_999, 5_000],
+    [10_000, 10_000],
+    [19_999, 10_000],
+    [20_000, 20_000],
+    [39_999, 20_000],
+    [40_000, 40_000],
+    [600_000, 40_000],
+  ])(
+    'parks a job whose circuit can reopen in %s ms for %s ms: never past the reopening, unless no rung is that short',
+    (retryAfterMs, expected) => {
+      expect(policy.circuitParkDelay(retryAfterMs)).toBe(expected);
+    },
+  );
+
+  it.each([-1, Number.NaN, Number.POSITIVE_INFINITY])(
+    'rejects a wait of %s',
+    (retryAfterMs) => {
+      expect(() => policy.circuitParkDelay(retryAfterMs)).toThrow(RangeError);
     },
   );
 });

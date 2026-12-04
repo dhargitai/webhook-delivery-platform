@@ -60,9 +60,10 @@ export const envSchema = z.object({
   // No retry delay is shorter than this many ms, however large the scale
   // (PRD: 500 for a demo, 20 in tests).
   RETRY_MIN_DELAY_MS: z.coerce.number().int().min(0).default(0),
-  // How long, in real time, one attempt may wait on an open circuit before
-  // the wait counts as a failed attempt (40 s: 8 parks of 5 s). Not scaled by
-  // TIME_SCALE, because the breaker's cooldown is not.
+  // How long, in real time, one attempt may wait parked on an open circuit
+  // (40 s); a circuit that reopens later than the budget left counts as a
+  // failed attempt at once. Not scaled by TIME_SCALE, because the breaker's
+  // cooldown is not.
   CIRCUIT_DEFERRAL_BUDGET_MS: z.coerce
     .number()
     .int()

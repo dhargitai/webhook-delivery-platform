@@ -31,11 +31,14 @@ export type AttemptOutcome =
       snippet?: string;
     }
   | { kind: 'skipped'; reason: 'endpoint_missing' | 'endpoint_disabled' }
-  /** The endpoint was not called now, but will be later: put the job back. */
-  | {
-      kind: 'deferred';
-      reason: 'circuit_open' | 'concurrency_cap' | 'rate_limited';
-    };
+  /**
+   * The endpoint was not called now, but will be later: put the job back. An
+   * open circuit also says how long until it may half-open (`retryAfterMs`,
+   * 0 when it already may); a busy endpoint frees up by itself, at no time it
+   * can name.
+   */
+  | { kind: 'deferred'; reason: 'circuit_open'; retryAfterMs: number }
+  | { kind: 'deferred'; reason: 'concurrency_cap' | 'rate_limited' };
 
 /** Why an attempt was put off without calling the endpoint. */
 export type DeferralReason = Extract<
@@ -83,7 +86,11 @@ export class DeliveryAttempt {
     // that is then skipped would hold the election without testing anything.
     const decision = await this.deps.breaker.allow(job.endpointId);
     if (decision.kind === 'deny') {
-      return { kind: 'deferred', reason: 'circuit_open' };
+      return {
+        kind: 'deferred',
+        reason: 'circuit_open',
+        retryAfterMs: decision.retryAfterMs,
+      };
     }
 
     // After the circuit: a job deferred by an open circuit takes no slot and

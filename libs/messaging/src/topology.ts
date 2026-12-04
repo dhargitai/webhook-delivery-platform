@@ -123,6 +123,12 @@ export interface RetryTopologyOptions {
    * `retry.ready` (`RetryPolicy.parkDelayMs`).
    */
   parkDelayMs: number;
+  /**
+   * The delays a job parked on an open circuit can wait before `retry.ready`
+   * (`RetryPolicy.circuitParkDelays()`). A rung equal to `parkDelayMs` is the
+   * retry delay queue itself, declared once.
+   */
+  circuitParkDelaysMs: readonly number[];
   namespace?: string;
 }
 
@@ -144,9 +150,11 @@ function assertDelay(name: string, delayMs: number): void {
  *   consume retries from.
  * - **Delay queues:** one per lane, so each can dead-letter by a fixed routing
  *   key straight back to its own lane.
- * - **Retry delay queue:** one, where a parked retry waits. It dead-letters to
- *   `retry.ready`, so a retry never comes back on a fresh lane, where it would
- *   take the slots kept for first attempts.
+ * - **Retry delay queues:** one per park delay, where a parked retry, or a job
+ *   parked on an open circuit, waits: the short park, and the longer rungs a
+ *   job waiting for its circuit to reopen is parked in. Each dead-letters to
+ *   `retry.ready`, so such a job never comes back on a fresh lane, where it
+ *   would take the slots kept for first attempts.
  *
  * The delay is part of every queue name, because RabbitMQ refuses to change the
  * TTL of an existing queue: a new time scale makes new queues, and messages
@@ -155,7 +163,13 @@ function assertDelay(name: string, delayMs: number): void {
  */
 export async function declareRetryTopology(
   channel: Channel,
-  { laneCount, retryDelaysMs, parkDelayMs, namespace }: RetryTopologyOptions,
+  {
+    laneCount,
+    retryDelaysMs,
+    parkDelayMs,
+    circuitParkDelaysMs,
+    namespace,
+  }: RetryTopologyOptions,
 ): Promise<TopologyNames> {
   if (retryDelaysMs.length === 0) {
     throw new RangeError('retryDelaysMs must not be empty');
@@ -164,6 +178,9 @@ export async function declareRetryTopology(
     assertDelay('every retry delay', delayMs);
   }
   assertDelay('parkDelayMs', parkDelayMs);
+  for (const delayMs of circuitParkDelaysMs) {
+    assertDelay('every circuit park delay', delayMs);
+  }
 
   const names = await declareTopology(channel, { laneCount, namespace });
 
@@ -201,15 +218,17 @@ export async function declareRetryTopology(
     });
   }
 
-  await channel.assertQueue(names.retryParkQueue(parkDelayMs), {
-    durable: true,
-    arguments: {
-      'x-queue-type': 'quorum',
-      'x-message-ttl': parkDelayMs,
-      'x-dead-letter-exchange': names.deliveriesExchange,
-      'x-dead-letter-routing-key': RETRY_READY_ROUTING_KEY,
-    },
-  });
+  for (const delayMs of new Set([parkDelayMs, ...circuitParkDelaysMs])) {
+    await channel.assertQueue(names.retryParkQueue(delayMs), {
+      durable: true,
+      arguments: {
+        'x-queue-type': 'quorum',
+        'x-message-ttl': delayMs,
+        'x-dead-letter-exchange': names.deliveriesExchange,
+        'x-dead-letter-routing-key': RETRY_READY_ROUTING_KEY,
+      },
+    });
+  }
   return names;
 }
 

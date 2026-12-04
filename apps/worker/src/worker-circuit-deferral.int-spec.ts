@@ -42,11 +42,14 @@ const LANES = 4;
 const TIME_SCALE = 1000;
 const RETRY_MIN_DELAY_MS = 20;
 
-// 5 parks of 20 ms per attempt, so a job waits out its budget in a fraction of
-// a second instead of the production 40 s.
+// A fraction of a second instead of the production 40 s. A circuit that stays
+// open for an hour reopens far past it, so the attempt fails without a park.
 const CIRCUIT_DEFERRAL_BUDGET_MS = 100;
-const MAX_DEFERRALS = 5;
-const REASON = `circuit_open: deferred ${MAX_DEFERRALS} times while the circuit was open`;
+const REASON = expect.stringMatching(
+  new RegExp(
+    `^circuit_open: circuit reopens in \\d+ ms, past the ${CIRCUIT_DEFERRAL_BUDGET_MS} ms left of the ${CIRCUIT_DEFERRAL_BUDGET_MS} ms deferral budget$`,
+  ),
+);
 
 describe('circuit deferrals in the worker (real Postgres, RabbitMQ, MongoDB and Redis)', () => {
   const namespace = testingNamespace();
@@ -213,7 +216,7 @@ describe('circuit deferrals in the worker (real Postgres, RabbitMQ, MongoDB and 
       [FAILURE_REASON_HEADER]: REASON,
     });
 
-    // The attempt that waited out its budget is in the log, with no HTTP
+    // The attempt the circuit outlasted is in the log, with no HTTP
     // answer, and the endpoint was never called.
     expect(await recordsOf(job.deliveryId)).toEqual([
       expect.objectContaining({
@@ -243,7 +246,7 @@ describe('circuit deferrals in the worker (real Postgres, RabbitMQ, MongoDB and 
       lanes.routingKey(endpointId),
     );
 
-    // Its budget waited out, so it was parked all 5 times.
+    // Counted as failed once the circuit outlasts its budget.
     await eventually(async () => {
       expect(await recordsOf(job.deliveryId)).toContainEqual(
         expect.objectContaining({ attempt_no: 1, error: REASON }),
@@ -262,7 +265,7 @@ describe('circuit deferrals in the worker (real Postgres, RabbitMQ, MongoDB and 
     expect(returned).toEqual([]);
   });
 
-  it('counts a first attempt that waited out its budget, then gives its retry a fresh budget', async () => {
+  it('counts a first attempt whose circuit outlasts its budget, then gives its retry a fresh budget', async () => {
     const endpointId = await addEndpointBehindOpenCircuit();
     const job = await publishJob(endpointId);
 

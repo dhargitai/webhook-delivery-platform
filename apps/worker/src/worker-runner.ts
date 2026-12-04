@@ -93,6 +93,7 @@ export class WorkerRunner
       laneCount: this.config.laneCount,
       retryDelaysMs: policy.delays(),
       parkDelayMs: policy.parkDelayMs,
+      circuitParkDelaysMs: policy.circuitParkDelays(),
       namespace: this.config.brokerNamespace,
     });
     await setup.close();
@@ -143,7 +144,7 @@ export class WorkerRunner
             signatures: new SignatureService(),
             now: () => new Date(),
           }),
-          policy.maxCircuitDeferrals,
+          policy.circuitDeferralBudgetMs,
         ),
         this.attemptLog,
         () => new Date(),
