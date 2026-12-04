@@ -23,6 +23,8 @@ describe('seeded API key (e2e)', () => {
     // evaluated, so the variables must exist before that import.
     process.env.DATABASE_URL = testDb.url;
     process.env.REDIS_URL = inject('redisUrl');
+    // Required by the API; this spec reads no attempts, so nothing connects.
+    process.env.MONGO_URL = inject('mongoUrl');
     process.env.SECRETS_KEK_V1 = testKek();
     const { AppModule } = await import('../apps/api/src/app.module.js');
     const { configureApp } = await import('../apps/api/src/configure-app.js');

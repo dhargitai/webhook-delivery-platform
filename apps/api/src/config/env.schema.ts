@@ -9,6 +9,11 @@ export const envSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
   DATABASE_URL: z.string().min(1),
   REDIS_URL: z.string().min(1),
+  // The attempt log the worker writes, which the API reads. The same server
+  // and database as the worker's. Connected lazily: the API boots, and takes
+  // events, while MongoDB is down; only the attempt routes then fail.
+  MONGO_URL: z.string().min(1),
+  MONGO_DB: z.string().min(1).default('wdp'),
   // Base64 of the 32-byte key-encryption key that wraps every endpoint
   // secret's data key (AES-256-GCM). No default: a missing or malformed key
   // stops the app at boot. Generate one with `openssl rand -base64 32`.

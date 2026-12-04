@@ -7,6 +7,7 @@ const KEK = Buffer.from(Array.from({ length: 32 }, (_, i) => i));
 const required = {
   DATABASE_URL: 'postgres://u:p@localhost/db',
   REDIS_URL: 'redis://localhost',
+  MONGO_URL: 'mongodb://localhost:27017',
   SECRETS_KEK_V1: KEK.toString('base64'),
 };
 
@@ -19,17 +20,20 @@ describe('api env schema', () => {
       INGEST_RATE_PER_SECOND: 100,
       INGEST_BURST: 200,
       SSRF_ALLOW_HOSTS: [],
+      MONGO_DB: 'wdp',
     });
   });
 
-  it.each(['DATABASE_URL', 'REDIS_URL', 'SECRETS_KEK_V1'] as const)(
-    'requires %s',
-    (name) => {
-      const { [name]: _removed, ...rest } = required;
+  it.each([
+    'DATABASE_URL',
+    'REDIS_URL',
+    'MONGO_URL',
+    'SECRETS_KEK_V1',
+  ] as const)('requires %s', (name) => {
+    const { [name]: _removed, ...rest } = required;
 
-      expect(envSchema.safeParse(rest).success).toBe(false);
-    },
-  );
+    expect(envSchema.safeParse(rest).success).toBe(false);
+  });
 
   it.each([
     { name: 'a port of 0', env: { PORT: '0' } },
@@ -41,6 +45,8 @@ describe('api env schema', () => {
       env: { SECRETS_KEK_V1: Buffer.alloc(16).toString('base64') },
     },
     { name: 'a KEK that is not base64', env: { SECRETS_KEK_V1: 'not-a-key' } },
+    { name: 'an empty MongoDB URL', env: { MONGO_URL: '' } },
+    { name: 'an empty MongoDB database name', env: { MONGO_DB: '' } },
   ])('rejects $name', ({ env }) => {
     expect(envSchema.safeParse({ ...required, ...env }).success).toBe(false);
   });

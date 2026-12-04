@@ -7,6 +7,7 @@ import { appConfig } from './config/app.config.js';
 import { databaseConfig } from './config/database.config.js';
 import { envSchema } from './config/env.schema.js';
 import { ingestConfig } from './config/ingest.config.js';
+import { mongoConfig } from './config/mongo.config.js';
 import { redisConfig } from './config/redis.config.js';
 import { secretsConfig } from './config/secrets.config.js';
 import { ssrfConfig } from './config/ssrf.config.js';
@@ -23,6 +24,7 @@ import { InfrastructureModule } from './infrastructure/infrastructure.module.js'
         appConfig,
         databaseConfig,
         redisConfig,
+        mongoConfig,
         ingestConfig,
         ssrfConfig,
         secretsConfig,

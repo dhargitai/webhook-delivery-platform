@@ -105,12 +105,16 @@ services:
       PORT: '3000'
       # Development only: lets the plain-http mock receiver be registered.
       SSRF_ALLOW_HOSTS: mock-receiver
+      # The attempt log the worker writes, read by the attempt routes.
+      MONGO_URL: mongodb://mongo:27017
     ports:
       - '3000:3000'
     depends_on:
       postgres:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      mongo:
         condition: service_healthy
       migrate:
         condition: service_completed_successfully
