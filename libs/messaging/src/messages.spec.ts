@@ -83,6 +83,53 @@ describe('encodeMessage / decodeMessage', () => {
     },
   );
 
+  it('keeps the replay an event message belongs to, and the one endpoint it is narrowed to', () => {
+    const replay = {
+      ...event,
+      replayId: '018f0000-0000-7000-8000-0000000000aa',
+      endpointId: 'endpoint-1',
+    };
+
+    expect(decodeMessage(encodeMessage(replay), eventPublishedSchema)).toEqual(
+      replay,
+    );
+    expect(
+      decodeMessage(encodeMessage(event), eventPublishedSchema),
+    ).not.toHaveProperty('replayId');
+  });
+
+  it('rejects an event message narrowed to one endpoint without being a replay, and names the field', () => {
+    expect(() =>
+      decodeMessage(
+        encodeMessage({ ...event, endpointId: 'endpoint-1' }),
+        eventPublishedSchema,
+      ),
+    ).toThrow(/endpointId/);
+  });
+
+  it('rejects a replay id that is not a UUID', () => {
+    expect(() =>
+      decodeMessage(
+        encodeMessage({ ...event, replayId: 'replay-1' }),
+        eventPublishedSchema,
+      ),
+    ).toThrow(MalformedMessageError);
+  });
+
+  it('keeps the replay a delivery belongs to, and leaves an original delivery without one', () => {
+    const replayId = '018f0000-0000-7000-8000-0000000000aa';
+
+    expect(
+      decodeMessage(
+        encodeMessage({ ...delivery, replayId }),
+        deliveryRequestedSchema,
+      ).replayId,
+    ).toBe(replayId);
+    expect(
+      decodeMessage(encodeMessage(delivery), deliveryRequestedSchema),
+    ).not.toHaveProperty('replayId');
+  });
+
   it.each([
     { name: 'an array', payload: [1, 2] },
     { name: 'a string', payload: 'text' },

@@ -18,6 +18,12 @@ export interface DeliveryJob {
    * circulating forever without using up an attempt.
    */
   deferredMs?: number;
+  /**
+   * The replay this job belongs to. Absent on an original delivery. A replay
+   * keeps the delivery id, so the receiver sees the same `webhook-id`, and
+   * starts its attempts from 1 again.
+   */
+  replayId?: string;
 }
 
 /** Hands one delivery job to the broker. Resolves only once the broker has it. */

@@ -127,6 +127,55 @@ describe('Dispatcher', () => {
     expect(first).not.toBe(second);
   });
 
+  describe('a replay', () => {
+    const replayId = '018f0000-0000-7000-8000-0000000000aa';
+
+    it('narrowed to one endpoint publishes only its job, with the original delivery id, on its lane, without a lookup', async () => {
+      lookup.subscribe('tenant-a', 'invoice.paid', 'ep-1', 'ep-2');
+
+      expect(
+        await dispatcher.handle({ ...event, replayId, endpointId: 'ep-9' }),
+      ).toBe(1);
+
+      expect(publisher.published).toEqual([
+        {
+          job: {
+            deliveryId: deliveryId('evt-1', 'ep-9'),
+            eventId: 'evt-1',
+            tenantId: 'tenant-a',
+            endpointId: 'ep-9',
+            eventType: 'invoice.paid',
+            payload: { invoice: 'INV-42' },
+            replayId,
+          },
+          routingKey: router.routingKey('ep-9'),
+        },
+      ]);
+      expect(lookup.queries).toEqual([]);
+    });
+
+    it('of a whole event fans out to the current subscribers, each job marked with the replay', async () => {
+      lookup.subscribe('tenant-a', 'invoice.paid', 'ep-1', 'ep-2');
+
+      expect(await dispatcher.handle({ ...event, replayId })).toBe(2);
+
+      expect(
+        publisher.published.map(({ job }) => [job.endpointId, job.replayId]),
+      ).toEqual([
+        ['ep-1', replayId],
+        ['ep-2', replayId],
+      ]);
+    });
+
+    it('leaves the jobs of an original event without a replay id', async () => {
+      lookup.subscribe('tenant-a', 'invoice.paid', 'ep-1');
+
+      await dispatcher.handle(event);
+
+      expect(publisher.published[0]?.job).not.toHaveProperty('replayId');
+    });
+  });
+
   describe('when the broker refuses some jobs', () => {
     beforeEach(() => {
       lookup.subscribe('tenant-a', 'invoice.paid', 'ep-1', 'ep-2', 'ep-3');

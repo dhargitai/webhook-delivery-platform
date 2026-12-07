@@ -25,6 +25,7 @@ export class BrokerDeliveryPublisher extends DeliveryPublisher {
       endpointId: job.endpointId,
       eventType: job.eventType,
       payload: job.payload,
+      replayId: job.replayId,
     });
     return this.publisher.publish(
       this.names.deliveriesExchange,

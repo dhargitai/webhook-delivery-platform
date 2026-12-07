@@ -1,13 +1,27 @@
 import { z } from 'zod';
 
 /** An accepted event, published by the outbox relay for the dispatcher. */
-export const eventPublishedSchema = z.object({
-  eventId: z.string().min(1),
-  tenantId: z.string().min(1),
-  eventType: z.string().min(1),
-  payload: z.json(),
-  createdAt: z.iso.datetime(),
-});
+export const eventPublishedSchema = z
+  .object({
+    eventId: z.string().min(1),
+    tenantId: z.string().min(1),
+    eventType: z.string().min(1),
+    payload: z.json(),
+    createdAt: z.iso.datetime(),
+    // Set when the message is a replay of the event rather than the event
+    // itself: every delivery it leads to carries it, so the attempt log can
+    // tell a replay's attempts from the original's.
+    replayId: z.uuid().optional(),
+    // Narrows a replay to the delivery to this one endpoint. Absent, the
+    // replay goes to the event's current subscribers.
+    endpointId: z.string().min(1).optional(),
+  })
+  // Only a replay is ever narrowed: an original event always goes to every
+  // subscriber.
+  .refine((event) => event.endpointId === undefined || event.replayId, {
+    message: 'only a replay can be narrowed to one endpoint',
+    path: ['endpointId'],
+  });
 export type EventPublished = z.output<typeof eventPublishedSchema>;
 
 /** One event bound for one endpoint, published by the dispatcher for a worker. */
@@ -24,6 +38,9 @@ export const deliveryRequestedSchema = z.object({
   // How long, in ms, this attempt has waited parked because the endpoint's
   // circuit was open. Absent means never; a new attempt starts again from none.
   deferredMs: z.number().int().positive().optional(),
+  // The replay this delivery belongs to; absent on an original delivery. Its
+  // attempts count from 1 again, under the original's delivery id.
+  replayId: z.uuid().optional(),
 });
 export type DeliveryRequested = z.output<typeof deliveryRequestedSchema>;
 

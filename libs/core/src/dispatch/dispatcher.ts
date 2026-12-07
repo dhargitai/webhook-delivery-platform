@@ -9,6 +9,10 @@ export interface DispatchableEvent {
   tenantId: string;
   eventType: string;
   payload: unknown;
+  /** Set when this is a replay of the event; every job carries it. */
+  replayId?: string;
+  /** Narrows a replay to the delivery to this one endpoint. */
+  endpointId?: string;
 }
 
 export interface DispatchFailure {
@@ -56,10 +60,16 @@ export class Dispatcher {
 
   /** Publishes every job of the event and returns how many there were. */
   async handle(event: DispatchableEvent): Promise<number> {
-    const endpointIds = await this.subscriptions.findActiveEndpointIds(
-      event.tenantId,
-      event.eventType,
-    );
+    // A replay of one delivery goes to that endpoint whether or not it is
+    // still subscribed: the tenant asked for it. A worker skips an endpoint
+    // that has since been deleted or disabled, as for any job.
+    const endpointIds =
+      event.endpointId === undefined
+        ? await this.subscriptions.findActiveEndpointIds(
+            event.tenantId,
+            event.eventType,
+          )
+        : [event.endpointId];
 
     // Publishing starts in registration order. Every job is attempted even if
     // one fails, so a single bad publish does not hold the others back.
@@ -74,6 +84,9 @@ export class Dispatcher {
               endpointId,
               eventType: event.eventType,
               payload: event.payload,
+              ...(event.replayId !== undefined && {
+                replayId: event.replayId,
+              }),
             },
             this.router.routingKey(endpointId),
           );
