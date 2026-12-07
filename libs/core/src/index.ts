@@ -9,6 +9,7 @@ export { UuidV7EventIdGenerator } from './uuid-event-id-generator.js';
 export { createDatabase, type Database } from './db/database.js';
 export { type ApiKeysTable } from './db/schema.js';
 export { KyselyEventStore } from './db/kysely-event-store.js';
+export { KyselyReplayStore } from './db/kysely-replay-store.js';
 export { migrate, MIGRATIONS_DIR } from './db/migrate.js';
 export {
   DEFAULT_INGEST_RATE_LIMIT,
@@ -173,3 +174,8 @@ export {
 export { KyselyEndpointTargetLookup } from './delivery/kysely-endpoint-target-lookup.js';
 export { KyselySubscriptionLookup } from './dispatch/kysely-subscription-lookup.js';
 export { SubscriptionLookup } from './dispatch/subscription-lookup.js';
+export {
+  type NewReplay,
+  type ReplayCreation,
+  ReplayStore,
+} from './replay-store.js';

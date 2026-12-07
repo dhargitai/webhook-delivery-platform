@@ -118,6 +118,20 @@ export interface EventsTable {
   >;
 }
 
+export interface ReplaysTable {
+  replay_id: string;
+  tenant_id: string;
+  event_id: string;
+  /** null: the replay goes to the event's current subscribers. */
+  endpoint_id: string | null;
+  created_at: Timestamp;
+  published_at: ColumnType<
+    Date | null,
+    Date | string | null | undefined,
+    Date | string | null
+  >;
+}
+
 /** Only the tables the code reads or writes so far; more arrive with their features. */
 export interface Database {
   tenants: TenantsTable;
@@ -125,4 +139,5 @@ export interface Database {
   endpoints: EndpointsTable;
   subscriptions: SubscriptionsTable;
   events: EventsTable;
+  replays: ReplaysTable;
 }
