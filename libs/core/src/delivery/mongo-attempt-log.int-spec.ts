@@ -116,6 +116,20 @@ describe('MongoAttemptLog (real MongoDB)', () => {
       );
     });
 
+    it('stores the replay an attempt belongs to, and no such field on an original attempt', async () => {
+      await log.record({
+        ...success,
+        replayId: '018f0000-0000-7000-8000-0000000000aa',
+      });
+      await log.record(failure);
+
+      const docs = await collection.find({}).sort({ attempt_no: 1 }).toArray();
+      expect(docs[0]?.['replay_id']).toBe(
+        '018f0000-0000-7000-8000-0000000000aa',
+      );
+      expect(Object.keys(docs[1] ?? {})).not.toContain('replay_id');
+    });
+
     it('stores ts as a BSON date, which the TTL index needs', async () => {
       await log.record(success);
 

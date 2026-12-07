@@ -19,6 +19,11 @@ export interface AttemptRecord {
   responseSnippet?: string;
   /** The failure kind, plus the message when there is one. Absent on success. */
   error?: string;
+  /**
+   * The replay the attempt belongs to. Absent on an original attempt. It is
+   * what tells a replay's attempt 1 from the original's.
+   */
+  replayId?: string;
 }
 
 /** Durable log of every attempt. Resolves once the record is stored. */
@@ -46,6 +51,7 @@ export function toAttemptRecord(
     attemptNo: job.attemptNo ?? 1,
     ts: now,
     latencyMs: outcome.latencyMs,
+    ...(job.replayId !== undefined && { replayId: job.replayId }),
   };
 
   if (outcome.kind === 'delivered') {

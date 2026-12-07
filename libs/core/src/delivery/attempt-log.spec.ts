@@ -110,6 +110,26 @@ describe('toAttemptRecord', () => {
     ).toBe(4);
   });
 
+  it('marks the attempt of a replay with its replay id, and an original attempt with none', () => {
+    const outcome: AttemptOutcome = {
+      kind: 'delivered',
+      status: 200,
+      latencyMs: 1,
+      snippet: '',
+    };
+
+    const replayed = toAttemptRecord(
+      { ...job, replayId: '018f0000-0000-7000-8000-0000000000aa' },
+      outcome,
+      now,
+    );
+    expect(replayed).toMatchObject({
+      replayId: '018f0000-0000-7000-8000-0000000000aa',
+      attemptNo: 1,
+    });
+    expect(toAttemptRecord(job, outcome, now)).not.toHaveProperty('replayId');
+  });
+
   it.each<AttemptOutcome>([
     { kind: 'skipped', reason: 'endpoint_missing' },
     { kind: 'skipped', reason: 'endpoint_disabled' },
