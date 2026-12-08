@@ -1,7 +1,7 @@
 **Status:** Approved
-**Date:** 2026-12-04
+**Date:** 2026-12-08
 **Author:** David Hargitai
-**Version:** 1.31
+**Version:** 1.32
 **Source PRD:** PRD-v1.14
 
 # Implementation Tasks: Multi-tenant Webhook Delivery Platform
@@ -582,20 +582,20 @@ Cursor-paginated lists (default 50, max 200) with filters by endpoint, status an
 - [x] A tampered cursor cannot cross tenants
 - [x] Each log query uses an index scan with no sort stage (`explain()`)
 
-### Task 32: Replay API ⬜
+### Task 32: Replay API ✅
 
 **Original Story:** 13
 **Scope:** `api`, `worker`
 **Blocked by:** Tasks 18, 31
 
 **What to build:**
-Replay one delivery or a whole event with the same `webhook-id` and a fresh attempt counter.
+Replay one delivery or a whole event with the same `webhook-id` and a fresh attempt counter. Built as `POST /v1/events/:event_id/replays` (decided with the user: a replay is a resource of its event), with an optional body `{endpoint_id}`: without one the event goes to its current subscribers, with one only its delivery to that endpoint is replayed, whether or not the endpoint is still subscribed. It answers `202 {replay_id}`, a UUIDv7. A replay goes through an outbox like an event (decided with the user, so the API stays off the broker and `202` means durably accepted): migration 0009 adds `replays` (`replay_id`, `tenant_id`, `event_id` deleted with its event so the retention purge takes pending replays along, an optional `endpoint_id` tied to an endpoint of the same tenant and deleted with it, `created_at`, `published_at`, and a partial index on the unpublished ones). `KyselyReplayStore` (`ReplayStore` port, `@wdp/core`) inserts with one `INSERT … SELECT` from the tenant's own event, with an `EXISTS` on the tenant's endpoint when one is named, and answers `created`, `event_not_found` or `endpoint_not_found`; `ReplaysService` in the API maps those to `EventNotFoundError` (new in `@wdp/domain`, code `EVENT_NOT_FOUND`) and `EndpointNotFoundError`, both `404`, so another tenant's event or endpoint looks like a missing one. A malformed `event_id` is a `400` (`ParseUUIDPipe`, as on the endpoint routes) and a bad body a `422`. The route sits under the ingest rate limit: a replay makes deliveries like an event, so it spends the tenant's bucket. The relay runs a third loop, an `OutboxRelay` over `KyselyReplayOutboxStore`, which locks unpublished replays (`FOR UPDATE OF replays SKIP LOCKED`, so event rows are never locked) and hands each out as its event, read by join, with `replay` set on `OutboxEvent`; the relay marks rows by `outboxId` (the replay's id, else the event's), so two replays of one event are marked apart. `BrokerEventPublisher` sends `replayId` and `endpointId` on the event message, under the replay's id as message id so it is not taken for a duplicate of its event; `eventPublishedSchema` refuses an `endpointId` without a `replayId`. The dispatcher publishes exactly the named endpoint's job, with no subscription lookup, or else the current subscribers', each job carrying `replayId`; the `delivery_id` is recomputed from the pair, so it is the original `webhook-id`, and the job has no `attemptNo`, so the worker counts from 1 (the PRD's sketched `Delivery.replay()` is not needed: a replay is a new delivery job). The worker keeps `replayId` through retries, parks and the dead letter, and the attempt log stores it as `replay_id`, which `GET /v1/attempts` returns (`null` for an original attempt). `test/delivery.e2e-spec.ts` proves the three criteria with the real apps. Not handled: a replay is not idempotent (each request is a new replay); one naming a disabled endpoint is accepted and the worker then skips it, as it skips any job for a disabled endpoint; one whose event the retention purge removes before the relay publishes it is dropped with it; the attempt log cannot be filtered by `replay_id` yet.
 
 **Acceptance Criteria:**
 
-- [ ] A replayed delivery reaches the receiver with the original `webhook-id`
-- [ ] The attempt counter restarts, and the replay's attempts stay distinguishable from the original's in the attempt log
-- [ ] Replaying an event whose dispatch was dead-lettered fans it out to its current subscribers
+- [x] A replayed delivery reaches the receiver with the original `webhook-id`
+- [x] The attempt counter restarts, and the replay's attempts stay distinguishable from the original's in the attempt log
+- [x] Replaying an event whose dispatch was dead-lettered fans it out to its current subscribers
 
 ### Task 33: Circuit status API ⬜
 
