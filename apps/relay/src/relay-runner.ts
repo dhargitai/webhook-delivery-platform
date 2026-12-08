@@ -12,7 +12,9 @@ import {
   type Database,
   KyselyEventPurger,
   KyselyOutboxStore,
+  KyselyReplayOutboxStore,
   OutboxRelay,
+  type OutboxStore,
   PartialPublishError,
   RelayLoop,
 } from '@wdp/core';
@@ -42,6 +44,7 @@ export class RelayRunner
 {
   private readonly logger = new Logger(RelayRunner.name);
   private loop: RelayLoop | undefined;
+  private replayLoop: RelayLoop | undefined;
   private purgeLoop: RelayLoop | undefined;
   private confirmChannel: { close(): Promise<void> } | undefined;
 
@@ -68,17 +71,13 @@ export class RelayRunner
       }),
       names,
     );
-    const relay = new OutboxRelay(new KyselyOutboxStore(this.db), publisher, {
-      batchSize: this.config.batchSize,
-    });
-
-    this.loop = new RelayLoop(relay, {
-      batchSize: this.config.batchSize,
-      pollIntervalMs: this.config.pollIntervalMs,
-      errorBackoffMs: this.config.errorBackoffMs,
-      onError: (error) => this.report(error),
-    });
-    this.loop.start();
+    this.loop = this.startOutbox(new KyselyOutboxStore(this.db), publisher);
+    // Replays have their own outbox and go out the same way, on the same
+    // channel, so a replay is as durable once accepted as an event.
+    this.replayLoop = this.startOutbox(
+      new KyselyReplayOutboxStore(this.db),
+      publisher,
+    );
     this.logger.log('relay started', {
       batchSize: this.config.batchSize,
       pollIntervalMs: this.config.pollIntervalMs,
@@ -88,12 +87,33 @@ export class RelayRunner
   }
 
   async onModuleDestroy(): Promise<void> {
-    await Promise.all([this.loop?.stop(), this.purgeLoop?.stop()]);
+    await Promise.all([
+      this.loop?.stop(),
+      this.replayLoop?.stop(),
+      this.purgeLoop?.stop(),
+    ]);
     this.logger.log('relay stopped');
   }
 
   async beforeApplicationShutdown(): Promise<void> {
     await this.confirmChannel?.close();
+  }
+
+  private startOutbox(
+    store: OutboxStore,
+    publisher: BrokerEventPublisher,
+  ): RelayLoop {
+    const relay = new OutboxRelay(store, publisher, {
+      batchSize: this.config.batchSize,
+    });
+    const loop = new RelayLoop(relay, {
+      batchSize: this.config.batchSize,
+      pollIntervalMs: this.config.pollIntervalMs,
+      errorBackoffMs: this.config.errorBackoffMs,
+      onError: (error) => this.report(error),
+    });
+    loop.start();
+    return loop;
   }
 
   /**
@@ -137,6 +157,9 @@ export class RelayRunner
       this.logger.warn('some events could not be published, will retry', {
         published: error.published,
         failedEventIds: error.failures.map((f) => f.eventId),
+        failedReplayIds: error.failures.flatMap((f) =>
+          f.replayId === undefined ? [] : [f.replayId],
+        ),
         firstError: String(error.failures[0]?.error),
       });
       return;

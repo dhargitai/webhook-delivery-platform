@@ -112,9 +112,11 @@ export {
   KyselyEventPurger,
 } from './outbox/kysely-event-purger.js';
 export { KyselyOutboxStore } from './outbox/kysely-outbox-store.js';
+export { KyselyReplayOutboxStore } from './outbox/kysely-replay-outbox-store.js';
 export {
   type OutboxBatch,
   type OutboxEvent,
+  outboxId,
   OutboxStore,
 } from './outbox/outbox-store.js';
 export {

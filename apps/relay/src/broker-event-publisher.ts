@@ -1,4 +1,4 @@
-import { EventPublisher, type OutboxEvent } from '@wdp/core';
+import { EventPublisher, type OutboxEvent, outboxId } from '@wdp/core';
 import {
   type ConfirmPublisher,
   encodeMessage,
@@ -23,14 +23,17 @@ export class BrokerEventPublisher extends EventPublisher {
       eventType: event.eventType,
       payload: event.payload,
       createdAt: event.createdAt.toISOString(),
+      replayId: event.replay?.replayId,
+      endpointId: event.replay?.endpointId,
     });
     return this.publisher.publish(
       this.names.eventsExchange,
       EVENT_PUBLISHED_ROUTING_KEY,
       body,
       {
-        // The same id on every attempt, so consumers can drop duplicates.
-        messageId: event.eventId,
+        // The same id on every attempt, so consumers can drop duplicates. A
+        // replay has its own, or it would pass for a duplicate of its event.
+        messageId: outboxId(event),
         // The event id follows the event through every service and log line.
         correlationId: event.eventId,
         type: EVENT_PUBLISHED_ROUTING_KEY,

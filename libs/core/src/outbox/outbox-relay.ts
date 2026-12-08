@@ -1,8 +1,10 @@
 import type { EventPublisher } from './event-publisher.js';
-import type { OutboxStore } from './outbox-store.js';
+import { outboxId, type OutboxStore } from './outbox-store.js';
 
 export interface PublishFailure {
   eventId: string;
+  /** Set when the row that failed is a replay of the event. */
+  replayId?: string;
   error: unknown;
 }
 
@@ -67,13 +69,17 @@ export class OutboxRelay {
 
         const confirmed = outcomes
           .filter((outcome) => outcome.failure === undefined)
-          .map((outcome) => outcome.event.eventId);
+          .map((outcome) => outboxId(outcome.event));
         await batch.markPublished(confirmed);
 
         const failed: PublishFailure[] = [];
         for (const { event, failure } of outcomes) {
           if (failure) {
-            failed.push({ eventId: event.eventId, error: failure.error });
+            failed.push({
+              eventId: event.eventId,
+              ...(event.replay && { replayId: event.replay.replayId }),
+              error: failure.error,
+            });
           }
         }
         return { published: confirmed.length, failures: failed };
