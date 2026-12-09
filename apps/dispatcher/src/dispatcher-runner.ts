@@ -23,6 +23,7 @@ import {
   MalformedMessageError,
   RequeueError,
 } from '@wdp/messaging';
+import { eventLogContext, messageLogContext } from '@wdp/observability';
 import type { ConsumeMessage } from 'amqplib';
 import { Kysely } from 'kysely';
 import { BrokerDeliveryPublisher } from './broker-delivery-publisher.js';
@@ -92,16 +93,16 @@ export class DispatcherRunner
       ),
       {
         maxAttempts: this.config.maxAttempts,
-        onRetryScheduled: (_event, message, nextAttempt, error) =>
+        onRetryScheduled: (event, _message, nextAttempt, error) =>
           this.logger.warn('event dispatch failed, will be retried', {
-            event_id: message.properties.correlationId,
+            ...eventLogContext(event),
             attempt: nextAttempt,
             retry_in_ms: this.config.retryDelayMs,
             error: errorText(error),
           }),
-        onExhausted: (_event, message, attempts, error) =>
+        onExhausted: (event, _message, attempts, error) =>
           this.logger.error('event dispatch failed for good, dead-lettered', {
-            event_id: message.properties.correlationId,
+            ...eventLogContext(event),
             attempt: attempts,
             error: errorText(error),
           }),
@@ -115,7 +116,7 @@ export class DispatcherRunner
         const dispatched = await handler.handle(message);
         if (dispatched !== undefined) {
           this.logger.debug('event dispatched', {
-            event_id: message.properties.correlationId,
+            ...eventLogContext(dispatched.event),
             jobs: dispatched.jobs,
           });
         }
@@ -126,7 +127,7 @@ export class DispatcherRunner
       },
     );
     this.logger.log('dispatcher started', {
-      laneCount: this.config.laneCount,
+      lane_count: this.config.laneCount,
       prefetch: this.config.prefetch,
     });
   }
@@ -147,24 +148,26 @@ export class DispatcherRunner
    * handler's own callbacks.
    */
   private report(error: unknown, message: ConsumeMessage): void {
-    const messageId = message.properties.messageId;
+    // The body may be what failed, so the event is named from the message's
+    // properties, which the relay sets: its id is the correlation id.
+    const context = messageLogContext(message.properties);
     if (error instanceof MalformedMessageError) {
       // Rejected, so it is in the dead-letter queue, but no retry could help.
       this.logger.warn('malformed event message dead-lettered', {
-        message_id: messageId,
+        ...context,
         reason: error.message,
       });
       return;
     }
     if (error instanceof RequeueError) {
       this.logger.error('could not park a failed event, requeued it', {
-        message_id: messageId,
+        ...context,
         error: errorText(error.cause ?? error),
       });
       return;
     }
     this.logger.error('unexpected error while handling an event', {
-      message_id: messageId,
+      ...context,
       error: errorText(error),
     });
   }

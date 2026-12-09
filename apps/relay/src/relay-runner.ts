@@ -13,6 +13,7 @@ import {
   KyselyEventPurger,
   KyselyOutboxStore,
   KyselyReplayOutboxStore,
+  type OutboxEvent,
   OutboxRelay,
   type OutboxStore,
   PartialPublishError,
@@ -23,6 +24,7 @@ import {
   ConfirmPublisher,
   declareEventTopology,
 } from '@wdp/messaging';
+import { eventLogContext } from '@wdp/observability';
 import { Kysely } from 'kysely';
 import { BrokerEventPublisher } from './broker-event-publisher.js';
 import { relayConfig } from './config/relay.config.js';
@@ -79,8 +81,8 @@ export class RelayRunner
       publisher,
     );
     this.logger.log('relay started', {
-      batchSize: this.config.batchSize,
-      pollIntervalMs: this.config.pollIntervalMs,
+      batch_size: this.config.batchSize,
+      poll_interval_ms: this.config.pollIntervalMs,
     });
 
     this.purgeLoop = this.startPurge();
@@ -105,6 +107,11 @@ export class RelayRunner
   ): RelayLoop {
     const relay = new OutboxRelay(store, publisher, {
       batchSize: this.config.batchSize,
+      onPublished: (events) => {
+        for (const event of events) {
+          this.logger.debug('event published', logContextOf(event));
+        }
+      },
     });
     const loop = new RelayLoop(relay, {
       batchSize: this.config.batchSize,
@@ -154,14 +161,13 @@ export class RelayRunner
 
   private report(error: unknown): void {
     if (error instanceof PartialPublishError) {
-      this.logger.warn('some events could not be published, will retry', {
-        published: error.published,
-        failedEventIds: error.failures.map((f) => f.eventId),
-        failedReplayIds: error.failures.flatMap((f) =>
-          f.replayId === undefined ? [] : [f.replayId],
-        ),
-        firstError: String(error.failures[0]?.error),
-      });
+      // One line per event, so each shows up in its own event's trace.
+      for (const failure of error.failures) {
+        this.logger.warn('event could not be published, will retry', {
+          ...eventLogContext(failure),
+          error: String(failure.error),
+        });
+      }
       return;
     }
     this.logger.error(
@@ -169,4 +175,13 @@ export class RelayRunner
       error instanceof Error ? error.stack : String(error),
     );
   }
+}
+
+/** A replay is logged under its event, with its own id beside it. */
+function logContextOf(event: OutboxEvent) {
+  return eventLogContext({
+    eventId: event.eventId,
+    tenantId: event.tenantId,
+    replayId: event.replay?.replayId,
+  });
 }

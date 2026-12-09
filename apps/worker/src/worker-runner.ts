@@ -35,6 +35,7 @@ import {
   MalformedMessageError,
   RequeueError,
 } from '@wdp/messaging';
+import { deliveryLogContext, messageLogContext } from '@wdp/observability';
 import type { ConsumeMessage } from 'amqplib';
 import { Kysely } from 'kysely';
 import { BrokerRetryPublisher } from './broker-retry-publisher.js';
@@ -182,11 +183,11 @@ export class WorkerRunner
     }
     await consume(names.retryReadyQueue, this.config.retryPrefetch);
     this.logger.log('worker started', {
-      laneCount: this.config.laneCount,
+      lane_count: this.config.laneCount,
       prefetch: this.config.prefetch,
-      retryPrefetch: this.config.retryPrefetch,
-      timeScale: this.config.timeScale,
-      circuitDeferralBudgetMs: this.config.circuitDeferralBudgetMs,
+      retry_prefetch: this.config.retryPrefetch,
+      time_scale: this.config.timeScale,
+      circuit_deferral_budget_ms: this.config.circuitDeferralBudgetMs,
     });
   }
 
@@ -200,12 +201,7 @@ export class WorkerRunner
   }
 
   private logHandled({ job, outcome, next }: RetryHandled): void {
-    const context = {
-      event_id: job.eventId,
-      delivery_id: job.deliveryId,
-      tenant_id: job.tenantId,
-      attempt_no: job.attemptNo ?? 1,
-    };
+    const context = deliveryLogContext(job);
     if (outcome.kind === 'delivered') {
       this.logger.debug('delivery attempt succeeded', {
         ...context,
@@ -250,10 +246,19 @@ export class WorkerRunner
    * message for it, except after a `RequeueError`, which keeps it queued.
    */
   private report(error: unknown, message: ConsumeMessage): void {
-    const messageId = message.properties.messageId;
+    // The body may be what failed, so the job is named from the message's
+    // properties, which every publisher of a job sets: the message id is the
+    // delivery id, and the correlation id the event id.
+    const { message_id: deliveryId, ...event } = messageLogContext(
+      message.properties,
+    );
+    const context = {
+      ...event,
+      ...(deliveryId !== undefined && { delivery_id: deliveryId }),
+    };
     if (error instanceof MalformedMessageError) {
       this.logger.warn('malformed delivery message dead-lettered', {
-        message_id: messageId,
+        ...context,
         reason: error.message,
       });
       return;
@@ -263,14 +268,14 @@ export class WorkerRunner
       // so the job goes back to its queue and is tried again: a duplicate,
       // never a loss. The message says which of the two it was.
       this.logger.error('could not park the failed job, job requeued', {
-        message_id: messageId,
+        ...context,
         reason: error.message,
         error: errorText(error.cause ?? error),
       });
       return;
     }
     this.logger.error('unexpected error while delivering, dead-lettered', {
-      message_id: messageId,
+      ...context,
       error: errorText(error),
     });
   }
