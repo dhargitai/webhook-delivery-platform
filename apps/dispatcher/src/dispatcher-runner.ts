@@ -92,14 +92,14 @@ export class DispatcherRunner
       ),
       {
         maxAttempts: this.config.maxAttempts,
-        onRetryScheduled: (message, nextAttempt, error) =>
+        onRetryScheduled: (_event, message, nextAttempt, error) =>
           this.logger.warn('event dispatch failed, will be retried', {
             event_id: message.properties.correlationId,
             attempt: nextAttempt,
             retry_in_ms: this.config.retryDelayMs,
             error: errorText(error),
           }),
-        onExhausted: (message, attempts, error) =>
+        onExhausted: (_event, message, attempts, error) =>
           this.logger.error('event dispatch failed for good, dead-lettered', {
             event_id: message.properties.correlationId,
             attempt: attempts,
@@ -112,11 +112,11 @@ export class DispatcherRunner
       consumeChannel,
       names.dispatchQueue,
       async (message) => {
-        const jobs = await handler.handle(message);
-        if (jobs !== undefined) {
+        const dispatched = await handler.handle(message);
+        if (dispatched !== undefined) {
           this.logger.debug('event dispatched', {
             event_id: message.properties.correlationId,
-            jobs,
+            jobs: dispatched.jobs,
           });
         }
       },

@@ -1,21 +1,30 @@
 import { inspect } from 'node:util';
-import {
-  DISPATCH_ATTEMPT_HEADER,
-  MalformedMessageError,
-  RequeueError,
-} from '@wdp/messaging';
+import type { DispatchableEvent } from '@wdp/core';
+import { DISPATCH_ATTEMPT_HEADER, RequeueError } from '@wdp/messaging';
 import type { ConsumeMessage } from 'amqplib';
 import type { DispatchRetryPublisher } from './dispatch-retry-publisher.js';
 
 export interface DispatchFailureObserver {
   /** The event was parked and will be dispatched again as attempt `nextAttempt`. */
   onRetryScheduled(
+    event: DispatchableEvent,
     message: ConsumeMessage,
     nextAttempt: number,
     error: unknown,
   ): void;
   /** The attempts ran out: the event was dead-lettered. */
-  onExhausted(message: ConsumeMessage, attempts: number, error: unknown): void;
+  onExhausted(
+    event: DispatchableEvent,
+    message: ConsumeMessage,
+    attempts: number,
+    error: unknown,
+  ): void;
+}
+
+/** An event that was dispatched, and how many delivery jobs it produced. */
+export interface Dispatched {
+  event: DispatchableEvent;
+  jobs: number;
 }
 
 export interface DispatchFailureOptions extends DispatchFailureObserver {
@@ -28,7 +37,8 @@ export interface DispatchFailureOptions extends DispatchFailureObserver {
  * dead-letter the whole event on the first error.
  *
  * - A malformed message is rethrown: no retry can fix it, so it is
- *   dead-lettered at once.
+ *   dead-lettered at once. It is decoded before anything is dispatched, so
+ *   every failure past that point knows its event.
  * - Anything else is treated as transient. The event is parked in the retry
  *   queue and dispatched again as a whole. Job ids are deterministic, so jobs
  *   that already went out come out again under the same ids.
@@ -42,26 +52,31 @@ export interface DispatchFailureOptions extends DispatchFailureObserver {
 export class DispatchFailureHandler {
   constructor(
     private readonly inner: {
-      handle(message: ConsumeMessage): Promise<number>;
+      /** Throws `MalformedMessageError` for a body that is not a valid event. */
+      decode(message: ConsumeMessage): DispatchableEvent;
+      dispatch(event: DispatchableEvent): Promise<number>;
     },
     private readonly retries: DispatchRetryPublisher,
     private readonly options: DispatchFailureOptions,
   ) {}
 
-  /** Returns how many jobs the event produced, or `undefined` if it was parked or given up on. */
-  async handle(message: ConsumeMessage): Promise<number | undefined> {
+  /** Returns the event and how many jobs it produced, or `undefined` if it was parked or given up on. */
+  async handle(message: ConsumeMessage): Promise<Dispatched | undefined> {
+    // Outside the try: a malformed message propagates to the consumer.
+    const event = this.inner.decode(message);
     try {
-      return await this.inner.handle(message);
+      return { event, jobs: await this.inner.dispatch(event) };
     } catch (error) {
-      if (error instanceof MalformedMessageError) {
-        throw error;
-      }
-      await this.park(message, error);
+      await this.park(event, message, error);
       return undefined;
     }
   }
 
-  private async park(message: ConsumeMessage, error: unknown): Promise<void> {
+  private async park(
+    event: DispatchableEvent,
+    message: ConsumeMessage,
+    error: unknown,
+  ): Promise<void> {
     const attempt = attemptOf(message);
     const exhausted = attempt >= this.options.maxAttempts;
     try {
@@ -78,9 +93,9 @@ export class DispatchFailureHandler {
     // Outside the try: a failing observer must not requeue an event that is
     // already safely parked.
     if (exhausted) {
-      this.options.onExhausted(message, attempt, error);
+      this.options.onExhausted(event, message, attempt, error);
     } else {
-      this.options.onRetryScheduled(message, attempt + 1, error);
+      this.options.onRetryScheduled(event, message, attempt + 1, error);
     }
   }
 }

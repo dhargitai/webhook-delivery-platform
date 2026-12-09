@@ -1,3 +1,4 @@
+import type { DispatchableEvent } from '@wdp/core';
 import { MalformedMessageError, RequeueError } from '@wdp/messaging';
 import type { ConsumeMessage } from 'amqplib';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -31,21 +32,39 @@ class FakeRetryPublisher extends DispatchRetryPublisher {
 const message = (headers?: Record<string, unknown>) =>
   ({ content: Buffer.from('{}'), properties: { headers } }) as ConsumeMessage;
 
+const decoded: DispatchableEvent = {
+  eventId: '018f0000-0000-7000-8000-000000000001',
+  tenantId: 'tenant-a',
+  eventType: 'invoice.paid',
+  payload: { invoice: 'INV-42' },
+  replayId: '018f0000-0000-7000-8000-0000000000aa',
+};
+
 describe('DispatchFailureHandler', () => {
   let retries: FakeRetryPublisher;
-  let inner: { failWith: Error | undefined; handled: number };
+  let inner: {
+    failWith: Error | undefined;
+    malformed: MalformedMessageError | undefined;
+    dispatched: DispatchableEvent[];
+  };
   let events: string[];
+  let observed: DispatchableEvent[];
   let handler: DispatchFailureHandler;
   const MAX = 3;
 
   beforeEach(() => {
     retries = new FakeRetryPublisher();
-    inner = { failWith: undefined, handled: 0 };
+    inner = { failWith: undefined, malformed: undefined, dispatched: [] };
     events = [];
+    observed = [];
     handler = new DispatchFailureHandler(
       {
-        async handle() {
-          inner.handled += 1;
+        decode() {
+          if (inner.malformed) throw inner.malformed;
+          return decoded;
+        },
+        async dispatch(event) {
+          inner.dispatched.push(event);
           if (inner.failWith) throw inner.failWith;
           return 2;
         },
@@ -53,17 +72,41 @@ describe('DispatchFailureHandler', () => {
       retries,
       {
         maxAttempts: MAX,
-        onRetryScheduled: (_m, attempt) => events.push(`retry:${attempt}`),
-        onExhausted: (_m, attempts) => events.push(`exhausted:${attempts}`),
+        onRetryScheduled: (event, _m, attempt) => {
+          observed.push(event);
+          events.push(`retry:${attempt}`);
+        },
+        onExhausted: (event, _m, attempts) => {
+          observed.push(event);
+          events.push(`exhausted:${attempts}`);
+        },
       },
     );
   });
 
-  it('returns what the dispatch produced and parks nothing when it succeeds', async () => {
-    await expect(handler.handle(message())).resolves.toBe(2);
+  it('returns the decoded event and its job count, and parks nothing, when the dispatch succeeds', async () => {
+    await expect(handler.handle(message())).resolves.toEqual({
+      event: decoded,
+      jobs: 2,
+    });
 
+    expect(inner.dispatched).toEqual([decoded]);
     expect(retries.calls).toEqual([]);
   });
+
+  it.each([
+    { path: 'retry', headers: undefined },
+    { path: 'dead-letter', headers: { 'x-dispatch-attempt': MAX } },
+  ])(
+    'tells the observer which event failed, with its tenant, on the $path path',
+    async ({ headers }) => {
+      inner.failWith = new Error('boom');
+
+      await handler.handle(message(headers));
+
+      expect(observed).toEqual([decoded]);
+    },
+  );
 
   it('parks the event for the next attempt when the first dispatch fails', async () => {
     inner.failWith = new Error('confirm timed out');
@@ -134,8 +177,8 @@ describe('DispatchFailureHandler', () => {
     expect(retries.deadLettered).toEqual([]);
   });
 
-  it('rethrows a malformed message, so it is dead-lettered at once and never retried', async () => {
-    inner.failWith = new MalformedMessageError(
+  it('rethrows a malformed message, so it is dead-lettered at once, never dispatched or retried', async () => {
+    inner.malformed = new MalformedMessageError(
       'message body is not valid JSON',
     );
 
@@ -143,6 +186,7 @@ describe('DispatchFailureHandler', () => {
       MalformedMessageError,
     );
 
+    expect(inner.dispatched).toEqual([]);
     expect(retries.calls).toEqual([]);
     expect(events).toEqual([]);
   });
