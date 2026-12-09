@@ -392,6 +392,70 @@ describe('database schema (real Postgres)', () => {
     });
   });
 
+  describe('replays', () => {
+    async function insertPublishedEvent(tenantId: string): Promise<string> {
+      const eventId = randomUUID();
+      await pool.query(
+        `INSERT INTO events (event_id, tenant_id, request_hash, event_type, payload, published_at)
+         VALUES ($1, $2, 'hash', 'invoice.paid', '{}', now())`,
+        [eventId, tenantId],
+      );
+      return eventId;
+    }
+
+    const insertReplay = (
+      tenantId: string,
+      eventId: string,
+      endpointId: string | null = null,
+    ) =>
+      pool.query(
+        'INSERT INTO replays (replay_id, tenant_id, event_id, endpoint_id) VALUES ($1, $2, $3, $4)',
+        [randomUUID(), tenantId, eventId, endpointId],
+      );
+
+    it('rejects a replay of an event that does not exist', async () => {
+      const tenantId = await insertTenant();
+
+      await expect(insertReplay(tenantId, randomUUID())).rejects.toMatchObject({
+        code: '23503',
+      });
+    });
+
+    it('rejects a replay narrowed to an endpoint of another tenant', async () => {
+      const tenantId = await insertTenant();
+      const eventId = await insertPublishedEvent(tenantId);
+      const foreignEndpoint = await insertEndpoint(await insertTenant());
+
+      await expect(
+        insertReplay(tenantId, eventId, foreignEndpoint),
+      ).rejects.toMatchObject({ code: '23503' });
+    });
+
+    it('is removed together with its endpoint', async () => {
+      const tenantId = await insertTenant();
+      const eventId = await insertPublishedEvent(tenantId);
+      const endpointId = await insertEndpoint(tenantId);
+      await insertReplay(tenantId, eventId, endpointId);
+
+      await pool.query('DELETE FROM endpoints WHERE id = $1', [endpointId]);
+
+      const { rows } = await pool.query(
+        'SELECT 1 FROM replays WHERE event_id = $1',
+        [eventId],
+      );
+      expect(rows).toHaveLength(0);
+    });
+
+    it('has a partial index covering only unpublished replays', async () => {
+      const { rows } = await pool.query<{ indexdef: string }>(
+        `SELECT indexdef FROM pg_indexes WHERE tablename = 'replays' AND indexname = 'replays_unpublished_idx'`,
+      );
+
+      expect(rows[0]?.indexdef).toContain('(created_at, replay_id)');
+      expect(rows[0]?.indexdef).toContain('WHERE (published_at IS NULL)');
+    });
+  });
+
   describe('api_keys', () => {
     it('rejects two keys with the same prefix', async () => {
       const tenantId = await insertTenant();

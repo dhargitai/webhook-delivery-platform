@@ -161,6 +161,20 @@ describe('attempts (e2e)', () => {
       latency_ms: 10_000,
       response_snippet: null,
       error: 'timeout: no answer in 10000 ms',
+      replay_id: null,
+    });
+  });
+
+  it('marks the attempt of a replay with its replay id', async () => {
+    const { tenantId, key } = await t.seedTenant();
+    const replayId = randomUUID();
+    await t.attempts.record(attempt(tenantId, 1, { replayId }));
+
+    const res = await list(key);
+
+    expect((res.body as PageBody).data[0]).toMatchObject({
+      attempt_no: 1,
+      replay_id: replayId,
     });
   });
 

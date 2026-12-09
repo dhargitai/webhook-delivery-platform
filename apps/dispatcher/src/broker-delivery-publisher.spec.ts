@@ -89,6 +89,18 @@ describe('BrokerDeliveryPublisher', () => {
     expect(decodeMessage(body, deliveryRequestedSchema)).toEqual(job);
   });
 
+  it('sends the replay a job belongs to', async () => {
+    const replayed = {
+      ...job,
+      replayId: '018f0000-0000-7000-8000-0000000000aa',
+    };
+
+    await publisher.publish(replayed, 'fresh.shard.00');
+
+    const body = channel.sent[0]?.content ?? Buffer.alloc(0);
+    expect(decodeMessage(body, deliveryRequestedSchema)).toEqual(replayed);
+  });
+
   it('fails when the broker does not confirm', async () => {
     channel.nack = true;
 

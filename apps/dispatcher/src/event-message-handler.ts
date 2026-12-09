@@ -16,10 +16,15 @@ export class EventMessageHandler {
 
   /** Returns how many delivery jobs the event produced. */
   async handle(message: ConsumeMessage): Promise<number> {
-    const { eventId, tenantId, eventType, payload } = decodeMessage(
-      message.content,
-      eventPublishedSchema,
-    );
-    return this.dispatcher.handle({ eventId, tenantId, eventType, payload });
+    const { eventId, tenantId, eventType, payload, replayId, endpointId } =
+      decodeMessage(message.content, eventPublishedSchema);
+    return this.dispatcher.handle({
+      eventId,
+      tenantId,
+      eventType,
+      payload,
+      ...(replayId !== undefined && { replayId }),
+      ...(endpointId !== undefined && { endpointId }),
+    });
   }
 }

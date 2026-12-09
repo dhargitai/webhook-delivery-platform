@@ -47,6 +47,26 @@ describe('EventMessageHandler', () => {
     ]);
   });
 
+  it('hands a replay on with its id and the endpoint it is narrowed to', async () => {
+    const replayId = '018f0000-0000-7000-8000-0000000000aa';
+
+    await handler.handle(
+      message(encodeMessage({ ...valid, replayId, endpointId: 'endpoint-1' })),
+    );
+
+    expect(dispatcher.events[0]).toMatchObject({
+      replayId,
+      endpointId: 'endpoint-1',
+    });
+  });
+
+  it('hands an original event on without replay fields', async () => {
+    await handler.handle(message(encodeMessage(valid)));
+
+    expect(dispatcher.events[0]).not.toHaveProperty('replayId');
+    expect(dispatcher.events[0]).not.toHaveProperty('endpointId');
+  });
+
   it('rejects a body that is not JSON, without calling the dispatcher', async () => {
     await expect(
       handler.handle(message(Buffer.from('{broken'))),

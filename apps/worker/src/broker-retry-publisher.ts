@@ -94,6 +94,9 @@ function encodeJob(job: DeliveryJob): Buffer {
     payload: job.payload,
     attemptNo: job.attemptNo,
     deferredMs: job.deferredMs,
+    // A replay stays a replay through its retries and parks, so its attempts
+    // are logged under it and keep counting from its own first.
+    replayId: job.replayId,
   });
 }
 

@@ -31,10 +31,21 @@ class FakeOutboxStore extends OutboxStore {
     });
   }
 
+  /** A replay of event `eventId`, kept under its own id as the real store does. */
+  addReplay(replayId: string, eventId: string, createdAt: Date): void {
+    this.rows.push({
+      eventId,
+      tenantId: 'tenant-a',
+      eventType: 'invoice.paid',
+      payload: { id: eventId },
+      createdAt,
+      replay: { replayId },
+      publishedAt: null,
+    });
+  }
+
   unpublishedIds(): string[] {
-    return this.rows
-      .filter((r) => r.publishedAt === null)
-      .map((r) => r.eventId);
+    return this.rows.filter((r) => r.publishedAt === null).map(rowId);
   }
 
   async processBatch<T>(
@@ -58,11 +69,14 @@ class FakeOutboxStore extends OutboxStore {
 
     const result = await work(batch); // a throw here is a rollback
     for (const row of this.rows) {
-      if (marked.includes(row.eventId)) row.publishedAt = new Date();
+      if (marked.includes(rowId(row))) row.publishedAt = new Date();
     }
     return result;
   }
 }
+
+/** The id a row is kept under: a replay's own, or its event's. */
+const rowId = (row: OutboxEvent) => row.replay?.replayId ?? row.eventId;
 
 class FakePublisher extends EventPublisher {
   readonly published: string[] = [];
@@ -70,8 +84,8 @@ class FakePublisher extends EventPublisher {
   readonly failing = new Set<string>();
 
   async publish(event: OutboxEvent): Promise<void> {
-    if (this.failing.has(event.eventId)) {
-      throw new Error(`broker refused ${event.eventId}`);
+    if (this.failing.has(rowId(event))) {
+      throw new Error(`broker refused ${rowId(event)}`);
     }
     this.published.push(event.eventId);
     this.events.push(event);
@@ -192,6 +206,39 @@ describe('OutboxRelay', () => {
     await expect(relay.runOnce()).rejects.toBeInstanceOf(PartialPublishError);
 
     expect(store.unpublishedIds()).toEqual(['a', 'b']);
+  });
+
+  describe('replays', () => {
+    it('marks each replay by its own id, so two replays of one event are both marked', async () => {
+      store.addReplay('replay-1', 'evt', at(1));
+      store.addReplay('replay-2', 'evt', at(2));
+
+      expect(await relay.runOnce()).toBe(2);
+
+      expect(store.unpublishedIds()).toEqual([]);
+    });
+
+    it('keeps a refused replay waiting, and names it in the failure', async () => {
+      store.addReplay('replay-ok', 'evt', at(1));
+      store.addReplay('replay-bad', 'evt', at(2));
+      publisher.failing.add('replay-bad');
+
+      let error: unknown;
+      try {
+        await relay.runOnce();
+      } catch (e) {
+        error = e;
+      }
+
+      expect(store.unpublishedIds()).toEqual(['replay-bad']);
+      expect((error as PartialPublishError).failures).toEqual([
+        {
+          eventId: 'evt',
+          replayId: 'replay-bad',
+          error: new Error('broker refused replay-bad'),
+        },
+      ]);
+    });
   });
 
   it('republishes after a crash between publishing and committing, losing nothing', async () => {

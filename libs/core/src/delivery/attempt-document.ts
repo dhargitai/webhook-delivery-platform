@@ -18,6 +18,7 @@ export interface AttemptDocument {
   latency_ms: number;
   response_snippet?: string;
   error?: string;
+  replay_id?: string;
 }
 
 /**
@@ -60,6 +61,7 @@ export function toDocument(record: AttemptRecord): AttemptDocument {
       response_snippet: record.responseSnippet,
     }),
     ...(record.error !== undefined && { error: record.error }),
+    ...(record.replayId !== undefined && { replay_id: record.replayId }),
   };
 }
 
@@ -79,5 +81,6 @@ export function fromDocument(doc: WithId<AttemptDocument>): StoredAttempt {
       responseSnippet: doc.response_snippet,
     }),
     ...(doc.error !== undefined && { error: doc.error }),
+    ...(doc.replay_id !== undefined && { replayId: doc.replay_id }),
   };
 }

@@ -16,6 +16,8 @@ export interface AttemptResponse {
   latency_ms: number;
   response_snippet: string | null;
   error: string | null;
+  /** The replay the attempt belongs to; null for an original attempt. */
+  replay_id: string | null;
 }
 
 export function toAttemptResponse(attempt: StoredAttempt): AttemptResponse {
@@ -31,6 +33,7 @@ export function toAttemptResponse(attempt: StoredAttempt): AttemptResponse {
     latency_ms: attempt.latencyMs,
     response_snippet: attempt.responseSnippet ?? null,
     error: attempt.error ?? null,
+    replay_id: attempt.replayId ?? null,
   };
 }
 

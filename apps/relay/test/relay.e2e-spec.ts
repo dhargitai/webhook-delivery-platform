@@ -6,6 +6,8 @@ import { createTestDatabase, type TestDatabase } from '@wdp/core/testing';
 import {
   BrokerConnection,
   declareEventTopology,
+  decodeMessage,
+  eventPublishedSchema,
   topologyNames,
 } from '@wdp/messaging';
 import { eventually, testingNamespace } from '@wdp/messaging/testing';
@@ -203,6 +205,56 @@ describe('relay app (e2e)', () => {
     await eventually(async () => {
       expect(await unpublished()).toBe(0);
       expect(await queued()).toBe(1);
+    });
+  });
+
+  it('publishes a stored replay with its id, its endpoint and its event, and marks it published', async () => {
+    const [eventId = ''] = await addPublishedEvents(1, 0);
+    const endpointId = (
+      await db
+        .insertInto('endpoints')
+        .values({
+          tenant_id: tenantId,
+          url: 'https://hooks.acme.test/in',
+          signing_secret: 'whsec_test',
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow()
+    ).id;
+    await startRelay();
+
+    const replayId = randomUUID();
+    await db
+      .insertInto('replays')
+      .values({
+        replay_id: replayId,
+        tenant_id: tenantId,
+        event_id: eventId,
+        endpoint_id: endpointId,
+      })
+      .execute();
+
+    await eventually(async () => {
+      expect(await queued()).toBe(1);
+    });
+    const channel = await conn.createChannel();
+    const message = await channel.get(names.dispatchQueue, { noAck: true });
+    await channel.close();
+    expect(message).not.toBe(false);
+    if (message === false) return;
+    expect(decodeMessage(message.content, eventPublishedSchema)).toMatchObject({
+      eventId,
+      replayId,
+      endpointId,
+      payload: {},
+    });
+    await eventually(async () => {
+      const row = await db
+        .selectFrom('replays')
+        .select('published_at')
+        .where('replay_id', '=', replayId)
+        .executeTakeFirstOrThrow();
+      expect(row.published_at).toBeInstanceOf(Date);
     });
   });
 

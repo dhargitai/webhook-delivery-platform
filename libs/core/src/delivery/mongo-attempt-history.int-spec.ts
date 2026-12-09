@@ -106,6 +106,21 @@ describe('MongoAttemptHistory (real MongoDB)', () => {
     return { pages, ids: pages.flat().map((a) => a.id) };
   }
 
+  it('reads back the replay an attempt belongs to, and none on an original attempt', async () => {
+    await seed([
+      attempt({ ts: at(1) }),
+      attempt({ ts: at(2), replayId: '018f0000-0000-7000-8000-0000000000aa' }),
+    ]);
+
+    const { attempts } = await history.list({
+      tenantId: 'tenant-a',
+      limit: 10,
+    });
+
+    expect(attempts[0]?.replayId).toBe('018f0000-0000-7000-8000-0000000000aa');
+    expect(attempts[1]).not.toHaveProperty('replayId');
+  });
+
   describe('paging', () => {
     it('returns every attempt exactly once, newest first, attempts sharing a millisecond included', async () => {
       // Three attempts in one millisecond, one page boundary falls among them.

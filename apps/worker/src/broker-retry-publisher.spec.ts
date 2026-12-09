@@ -108,6 +108,30 @@ describe('BrokerRetryPublisher', () => {
     expect(decoded).toEqual([15_000, 25_000, undefined]);
   });
 
+  it('keeps the replay a job belongs to on its retry, its parks and its dead letter, and none on an original job', async () => {
+    const replayed = {
+      ...job,
+      replayId: '018f0000-0000-7000-8000-0000000000aa',
+    };
+
+    await publisher.retry(replayed, 5_000);
+    await publisher.park(replayed, 5_000, 'circuit_open');
+    await publisher.park(replayed, 5_000, 'concurrency_cap');
+    await publisher.deadLetter(replayed, 'http_error: HTTP 503');
+    await publisher.retry(job, 5_000);
+
+    const decoded = channel.sent.map(
+      (sent) => decodeMessage(sent.content, deliveryRequestedSchema).replayId,
+    );
+    expect(decoded).toEqual([
+      '018f0000-0000-7000-8000-0000000000aa',
+      '018f0000-0000-7000-8000-0000000000aa',
+      '018f0000-0000-7000-8000-0000000000aa',
+      '018f0000-0000-7000-8000-0000000000aa',
+      undefined,
+    ]);
+  });
+
   it('keeps the delivery id as the message id and the event id as the correlation id', async () => {
     await publisher.retry(job, 5_000);
 

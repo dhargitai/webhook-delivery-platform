@@ -81,6 +81,14 @@ describe('first delivery (e2e)', () => {
           hits.set(id, count);
           res.statusCode = count <= 2 ? 503 : 200;
         }
+        if (req.url === '/alternating') {
+          // Fails every odd-numbered request of a delivery: the first try of
+          // the original, then the first try of a replay of it.
+          const id = String(req.headers['webhook-id']);
+          const count = (hits.get(id) ?? 0) + 1;
+          hits.set(id, count);
+          res.statusCode = count % 2 === 1 ? 503 : 200;
+        }
         res.end('ok');
       });
     });
@@ -400,5 +408,141 @@ describe('first delivery (e2e)', () => {
     await eventually(() => expect(to('/once')).toHaveLength(1));
     await new Promise((resolve) => setTimeout(resolve, 500));
     expect(to('/once')).toHaveLength(1);
+  });
+  describe('replay', () => {
+    const replay = async (key: string, eventId: string, body?: object) => {
+      const res = await request(api.getHttpServer())
+        .post(`/v1/events/${eventId}/replays`)
+        .set('Authorization', `Bearer ${key}`)
+        .send(body);
+      expect(res.status).toBe(202);
+      return res.body.replay_id as string;
+    };
+
+    /** The tenant's attempts of an event, through the public API, oldest first. */
+    async function attemptsOf(key: string, eventId: string) {
+      const res = await request(api.getHttpServer())
+        .get('/v1/attempts')
+        .query({ event_id: eventId })
+        .set('Authorization', `Bearer ${key}`);
+      expect(res.status).toBe(200);
+      return (
+        res.body.data as {
+          endpoint_id: string;
+          attempt_no: number;
+          status: string;
+          replay_id: string | null;
+        }[]
+      ).toReversed();
+    }
+
+    it('delivers a replayed delivery again with its original webhook-id, and logs it as attempt 1 of the replay', async () => {
+      const { key } = await seedTenant();
+      const endpoint = await registerEndpoint(key, '/replayed', [
+        'invoice.paid',
+      ]);
+      await registerEndpoint(key, '/bystander', ['invoice.paid']);
+      const eventId = await postEvent(key, 'invoice.paid');
+      await eventually(() => expect(to('/replayed')).toHaveLength(1));
+      await eventually(() => expect(to('/bystander')).toHaveLength(1));
+
+      const replayId = await replay(key, eventId, { endpoint_id: endpoint.id });
+
+      await eventually(() => expect(to('/replayed')).toHaveLength(2));
+      const again = to('/replayed')[1] as Received;
+      expect(again.headers['webhook-id']).toBe(
+        deliveryId(eventId, endpoint.id),
+      );
+      expect(
+        signatures.verify(
+          String(again.headers['webhook-signature']),
+          String(again.headers['webhook-id']),
+          Number(again.headers['webhook-timestamp']),
+          again.body,
+          [endpoint.secret],
+          new Date(),
+        ),
+      ).toBe(true);
+      await eventually(async () => {
+        const logged = (await attemptsOf(key, eventId)).filter(
+          (a) => a.endpoint_id === endpoint.id,
+        );
+        expect(logged.map((a) => [a.attempt_no, a.replay_id])).toEqual([
+          [1, null],
+          [1, replayId],
+        ]);
+      });
+      // Narrowed to one endpoint: the other subscriber is not called again.
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      expect(to('/bystander')).toHaveLength(1);
+    });
+
+    it('retries a failing replay under the replay, counting its attempts from 1', async () => {
+      const { key } = await seedTenant();
+      const endpoint = await registerEndpoint(key, '/alternating', [
+        'invoice.paid',
+      ]);
+      const eventId = await postEvent(key, 'invoice.paid');
+      await eventually(() => expect(to('/alternating')).toHaveLength(2), {
+        timeoutMs: 15_000,
+      });
+
+      const replayId = await replay(key, eventId, { endpoint_id: endpoint.id });
+
+      await eventually(() => expect(to('/alternating')).toHaveLength(4), {
+        timeoutMs: 15_000,
+      });
+      await eventually(async () => {
+        const logged = await attemptsOf(key, eventId);
+        expect(
+          logged.map((a) => [a.replay_id, a.attempt_no, a.status]),
+        ).toEqual([
+          [null, 1, 'failure'],
+          [null, 2, 'success'],
+          [replayId, 1, 'failure'],
+          [replayId, 2, 'success'],
+        ]);
+      });
+    });
+
+    it('fans a replay of an event whose dispatch was dead-lettered out to its current subscribers', async () => {
+      const { tenantId, key } = await seedTenant();
+      // What a dead-lettered dispatch leaves behind: the event published by
+      // the relay, and not one delivery job for it.
+      const eventId = randomUUID();
+      await db
+        .insertInto('events')
+        .values({
+          event_id: eventId,
+          tenant_id: tenantId,
+          idempotency_key: null,
+          request_hash: 'hash',
+          event_type: 'invoice.paid',
+          payload: JSON.stringify({ invoice: 'INV-42' }),
+          published_at: new Date(),
+        })
+        .execute();
+      // Subscribed only now, after the event was accepted.
+      const first = await registerEndpoint(key, '/late-1', ['invoice.paid']);
+      const second = await registerEndpoint(key, '/late-2', ['invoice.paid']);
+
+      const replayId = await replay(key, eventId);
+
+      await eventually(() => {
+        expect(to('/late-1')).toHaveLength(1);
+        expect(to('/late-2')).toHaveLength(1);
+      });
+      expect(to('/late-1')[0]?.headers['webhook-id']).toBe(
+        deliveryId(eventId, first.id),
+      );
+      expect(to('/late-2')[0]?.headers['webhook-id']).toBe(
+        deliveryId(eventId, second.id),
+      );
+      await eventually(async () => {
+        const logged = await attemptsOf(key, eventId);
+        expect(logged).toHaveLength(2);
+        expect(logged.every((a) => a.replay_id === replayId)).toBe(true);
+      });
+    });
   });
 });
