@@ -524,7 +524,7 @@ describe('dispatcher (real Postgres and RabbitMQ)', () => {
       dying,
       setup.names.dispatchQueue,
       async (message) => {
-        await handler.handle(message);
+        await handler.dispatch(handler.decode(message));
         await new Promise<void>(() => undefined); // never acks
       },
       { prefetch: 1, onHandlerError: () => undefined },

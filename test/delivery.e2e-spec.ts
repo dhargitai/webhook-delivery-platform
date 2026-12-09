@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingHttpHeaders, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import type { INestApplicationContext } from '@nestjs/common';
+import { type INestApplicationContext, Logger } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import {
@@ -23,12 +23,15 @@ import { type Collection, type Document, MongoClient } from 'mongodb';
 import request from 'supertest';
 import {
   afterAll,
+  afterEach,
   beforeAll,
   beforeEach,
   describe,
   expect,
   inject,
   it,
+  type MockInstance,
+  vi,
 } from 'vitest';
 
 interface Received {
@@ -543,6 +546,100 @@ describe('first delivery (e2e)', () => {
         expect(logged).toHaveLength(2);
         expect(logged.every((a) => a.replay_id === replayId)).toBe(true);
       });
+    });
+  });
+
+  describe('correlation ids in logs', () => {
+    let debug: MockInstance<Logger['debug']>;
+
+    beforeEach(() => {
+      debug = vi
+        .spyOn(Logger.prototype, 'debug')
+        .mockImplementation(() => undefined);
+    });
+
+    afterEach(() => {
+      debug.mockRestore();
+    });
+
+    /** The data of every `message` line logged about this event. */
+    const linesAbout = (message: string, eventId: string) =>
+      debug.mock.calls
+        .filter(([logged]) => logged === message)
+        .map(([, data]: unknown[]) => data)
+        .filter(
+          (data): data is Record<string, unknown> =>
+            typeof data === 'object' &&
+            data !== null &&
+            'event_id' in data &&
+            data.event_id === eventId,
+        );
+
+    it('traces one event from ingest to its delivery by its event_id, each line naming its tenant', async () => {
+      const { tenantId, key } = await seedTenant();
+      const endpoint = await registerEndpoint(key, '/traced', ['invoice.paid']);
+
+      const eventId = await postEvent(key, 'invoice.paid');
+
+      await eventually(() =>
+        expect(linesAbout('delivery attempt succeeded', eventId)).toHaveLength(
+          1,
+        ),
+      );
+      const event = { event_id: eventId, tenant_id: tenantId };
+      expect(linesAbout('event accepted', eventId)).toEqual([
+        { ...event, created: true },
+      ]);
+      expect(linesAbout('event published', eventId)).toEqual([event]);
+      expect(linesAbout('event dispatched', eventId)).toEqual([
+        { ...event, jobs: 1 },
+      ]);
+      expect(linesAbout('delivery attempt succeeded', eventId)).toEqual([
+        expect.objectContaining({
+          ...event,
+          delivery_id: deliveryId(eventId, endpoint.id),
+          attempt_no: 1,
+        }),
+      ]);
+    });
+
+    it('names the replay on the lines of a replayed event', async () => {
+      const { tenantId, key } = await seedTenant();
+      const endpoint = await registerEndpoint(key, '/traced-replay', [
+        'invoice.paid',
+      ]);
+      const eventId = await postEvent(key, 'invoice.paid');
+      await eventually(() => expect(to('/traced-replay')).toHaveLength(1));
+
+      const res = await request(api.getHttpServer())
+        .post(`/v1/events/${eventId}/replays`)
+        .set('Authorization', `Bearer ${key}`)
+        .send({ endpoint_id: endpoint.id });
+      expect(res.status).toBe(202);
+      const replayId = res.body.replay_id as string;
+
+      const ofReplay = (message: string) =>
+        linesAbout(message, eventId).filter(
+          (data) => data.replay_id === replayId,
+        );
+      await eventually(() =>
+        expect(ofReplay('delivery attempt succeeded')).toHaveLength(1),
+      );
+      const event = { event_id: eventId, tenant_id: tenantId };
+      expect(ofReplay('event published')).toEqual([
+        { ...event, replay_id: replayId },
+      ]);
+      expect(ofReplay('event dispatched')).toEqual([
+        { ...event, replay_id: replayId, jobs: 1 },
+      ]);
+      expect(ofReplay('delivery attempt succeeded')).toEqual([
+        expect.objectContaining({
+          ...event,
+          replay_id: replayId,
+          delivery_id: deliveryId(eventId, endpoint.id),
+          attempt_no: 1,
+        }),
+      ]);
     });
   });
 });

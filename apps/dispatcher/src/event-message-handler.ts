@@ -3,9 +3,9 @@ import { decodeMessage, eventPublishedSchema } from '@wdp/messaging';
 import type { ConsumeMessage } from 'amqplib';
 
 /**
- * Turns a message from the dispatch queue into a dispatch. Anything this
- * throws, a malformed message included, makes the consumer reject the message
- * without requeueing, which dead-letters it: retrying cannot fix a bad body.
+ * Turns a message from the dispatch queue into a dispatch, in two steps, so
+ * the decoded event (its tenant included) is known to whoever reports how
+ * the dispatch went, even when it fails.
  */
 export class EventMessageHandler {
   constructor(
@@ -14,17 +14,25 @@ export class EventMessageHandler {
     },
   ) {}
 
-  /** Returns how many delivery jobs the event produced. */
-  async handle(message: ConsumeMessage): Promise<number> {
+  /**
+   * Reads the event a message carries. Throws `MalformedMessageError` for a
+   * body that is not a valid event: retrying cannot fix it.
+   */
+  decode(message: ConsumeMessage): DispatchableEvent {
     const { eventId, tenantId, eventType, payload, replayId, endpointId } =
       decodeMessage(message.content, eventPublishedSchema);
-    return this.dispatcher.handle({
+    return {
       eventId,
       tenantId,
       eventType,
       payload,
       ...(replayId !== undefined && { replayId }),
       ...(endpointId !== undefined && { endpointId }),
-    });
+    };
+  }
+
+  /** Returns how many delivery jobs the event produced. */
+  dispatch(event: DispatchableEvent): Promise<number> {
+    return this.dispatcher.handle(event);
   }
 }

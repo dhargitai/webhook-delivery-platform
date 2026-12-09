@@ -19,6 +19,8 @@ class FakeOutboxStore extends OutboxStore {
   readonly rows: Row[] = [];
   /** Simulates the process dying after publishing, before the commit. */
   crashWhileMarking = false;
+  /** Simulates the commit itself failing, after the batch's work finished. */
+  failCommit = false;
 
   add(id: string, createdAt: Date): void {
     this.rows.push({
@@ -68,6 +70,7 @@ class FakeOutboxStore extends OutboxStore {
     };
 
     const result = await work(batch); // a throw here is a rollback
+    if (this.failCommit) throw new Error('commit failed');
     for (const row of this.rows) {
       if (marked.includes(rowId(row))) row.publishedAt = new Date();
     }
@@ -183,7 +186,11 @@ describe('OutboxRelay', () => {
       const partial = error as PartialPublishError;
       expect(partial.published).toBe(2);
       expect(partial.failures).toEqual([
-        { eventId: 'bad', error: new Error('broker refused bad') },
+        {
+          eventId: 'bad',
+          tenantId: 'tenant-a',
+          error: new Error('broker refused bad'),
+        },
       ]);
     });
 
@@ -234,10 +241,75 @@ describe('OutboxRelay', () => {
       expect((error as PartialPublishError).failures).toEqual([
         {
           eventId: 'evt',
+          tenantId: 'tenant-a',
           replayId: 'replay-bad',
           error: new Error('broker refused replay-bad'),
         },
       ]);
+    });
+  });
+
+  describe('reporting what went out', () => {
+    let reported: OutboxEvent[][];
+
+    beforeEach(() => {
+      reported = [];
+      relay = new OutboxRelay(store, publisher, {
+        batchSize: 10,
+        onPublished: (events) => reported.push(events),
+      });
+    });
+
+    it('reports every published event once the batch is committed, replays included', async () => {
+      store.add('a', at(1));
+      store.addReplay('replay-1', 'evt', at(2));
+
+      await relay.runOnce();
+
+      expect(reported).toEqual([
+        [
+          {
+            eventId: 'a',
+            tenantId: 'tenant-a',
+            eventType: 'invoice.paid',
+            payload: { id: 'a' },
+            createdAt: at(1),
+          },
+          {
+            eventId: 'evt',
+            tenantId: 'tenant-a',
+            eventType: 'invoice.paid',
+            payload: { id: 'evt' },
+            createdAt: at(2),
+            replay: { replayId: 'replay-1' },
+          },
+        ],
+      ]);
+    });
+
+    it('reports nothing when there was nothing to publish', async () => {
+      await relay.runOnce();
+
+      expect(reported).toEqual([]);
+    });
+
+    it('reports nothing when the commit fails, since those events go out again', async () => {
+      store.add('a', at(1));
+      store.failCommit = true;
+
+      await expect(relay.runOnce()).rejects.toThrow('commit failed');
+
+      expect(reported).toEqual([]);
+    });
+
+    it('reports the confirmed events of a partly refused batch, and not the refused one', async () => {
+      store.add('ok', at(1));
+      store.add('bad', at(2));
+      publisher.failing.add('bad');
+
+      await expect(relay.runOnce()).rejects.toBeInstanceOf(PartialPublishError);
+
+      expect(reported.flat().map((event) => event.eventId)).toEqual(['ok']);
     });
   });
 

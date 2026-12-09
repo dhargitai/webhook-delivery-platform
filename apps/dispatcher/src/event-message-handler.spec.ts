@@ -34,62 +34,61 @@ describe('EventMessageHandler', () => {
     handler = new EventMessageHandler(dispatcher);
   });
 
-  it('hands the decoded event to the dispatcher', async () => {
-    await handler.handle(message(encodeMessage(valid)));
-
-    expect(dispatcher.events).toEqual([
-      {
-        eventId: valid.eventId,
-        tenantId: 'tenant-a',
-        eventType: 'invoice.paid',
-        payload: { invoice: 'INV-42' },
-      },
-    ]);
-  });
-
-  it('hands a replay on with its id and the endpoint it is narrowed to', async () => {
-    const replayId = '018f0000-0000-7000-8000-0000000000aa';
-
-    await handler.handle(
-      message(encodeMessage({ ...valid, replayId, endpointId: 'endpoint-1' })),
-    );
-
-    expect(dispatcher.events[0]).toMatchObject({
-      replayId,
-      endpointId: 'endpoint-1',
+  it('decodes the event a message carries', () => {
+    expect(handler.decode(message(encodeMessage(valid)))).toEqual({
+      eventId: valid.eventId,
+      tenantId: 'tenant-a',
+      eventType: 'invoice.paid',
+      payload: { invoice: 'INV-42' },
     });
   });
 
-  it('hands an original event on without replay fields', async () => {
-    await handler.handle(message(encodeMessage(valid)));
+  it('decodes a replay with its id and the endpoint it is narrowed to', () => {
+    const replayId = '018f0000-0000-7000-8000-0000000000aa';
 
-    expect(dispatcher.events[0]).not.toHaveProperty('replayId');
-    expect(dispatcher.events[0]).not.toHaveProperty('endpointId');
+    expect(
+      handler.decode(
+        message(
+          encodeMessage({ ...valid, replayId, endpointId: 'endpoint-1' }),
+        ),
+      ),
+    ).toMatchObject({ replayId, endpointId: 'endpoint-1' });
   });
 
-  it('rejects a body that is not JSON, without calling the dispatcher', async () => {
-    await expect(
-      handler.handle(message(Buffer.from('{broken'))),
-    ).rejects.toBeInstanceOf(MalformedMessageError);
+  it('decodes an original event without replay fields', () => {
+    const event = handler.decode(message(encodeMessage(valid)));
 
-    expect(dispatcher.events).toEqual([]);
+    expect(event).not.toHaveProperty('replayId');
+    expect(event).not.toHaveProperty('endpointId');
   });
 
-  it('rejects a message that breaks the event contract', async () => {
+  it('rejects a body that is not JSON', () => {
+    expect(() => handler.decode(message(Buffer.from('{broken')))).toThrow(
+      MalformedMessageError,
+    );
+  });
+
+  it('rejects a message that breaks the event contract', () => {
     const { eventId: _removed, ...withoutId } = valid;
 
-    await expect(
-      handler.handle(message(encodeMessage(withoutId))),
-    ).rejects.toBeInstanceOf(MalformedMessageError);
-
-    expect(dispatcher.events).toEqual([]);
+    expect(() => handler.decode(message(encodeMessage(withoutId)))).toThrow(
+      MalformedMessageError,
+    );
   });
 
-  it('lets a dispatcher failure through, so the message is dead-lettered', async () => {
+  it('hands a decoded event to the dispatcher and returns how many jobs it made', async () => {
+    const event = handler.decode(message(encodeMessage(valid)));
+
+    await expect(handler.dispatch(event)).resolves.toBe(0);
+
+    expect(dispatcher.events).toEqual([event]);
+  });
+
+  it('lets a dispatcher failure through, for the failure handler to park', async () => {
     dispatcher.failWith = new Error('broker refused a job');
 
-    await expect(handler.handle(message(encodeMessage(valid)))).rejects.toThrow(
-      'broker refused a job',
-    );
+    await expect(
+      handler.dispatch(handler.decode(message(encodeMessage(valid)))),
+    ).rejects.toThrow('broker refused a job');
   });
 });
