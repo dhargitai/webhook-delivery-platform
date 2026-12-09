@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import {
+  type CircuitStatus,
   EnvKeyProvider,
   type HostResolver,
   SECRET_ROTATION_OVERLAP_SECONDS,
@@ -9,11 +10,13 @@ import {
   SsrfGuard,
 } from '@wdp/core';
 import {
+  CircuitStatusUnavailableError,
   EndpointNotFoundError,
   SecretRotationInProgressError,
   UrlNotAllowedError,
 } from '@wdp/domain';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { CircuitStatusReader } from './circuit-status.reader.js';
 import {
   type Endpoint,
   EndpointsRepository,
@@ -114,6 +117,18 @@ class FakeEndpointsRepository extends EndpointsRepository {
   }
 }
 
+/** Answers with a set status, or fails as Redis would; counts the reads. */
+class FakeCircuitStatusReader extends CircuitStatusReader {
+  answer: CircuitStatus | Error = { state: 'closed' };
+  readonly asked: string[] = [];
+
+  async status(endpointId: string): Promise<CircuitStatus> {
+    this.asked.push(endpointId);
+    if (this.answer instanceof Error) throw this.answer;
+    return this.answer;
+  }
+}
+
 /** A resolver that finds no host, so only literal IP hosts can be refused. */
 const unresolvable: HostResolver = () =>
   Promise.reject(Object.assign(new Error('ENOTFOUND'), { code: 'ENOTFOUND' }));
@@ -124,16 +139,19 @@ const UUID =
 describe('EndpointsService', () => {
   let repo: FakeEndpointsRepository;
   let service: EndpointsService;
+  let circuits: FakeCircuitStatusReader;
   const cipher = new SecretCipher(
     new EnvKeyProvider({ kekId: 'v1', key: randomBytes(32) }),
   );
 
   beforeEach(() => {
     repo = new FakeEndpointsRepository();
+    circuits = new FakeCircuitStatusReader();
     service = new EndpointsService(
       repo,
       new SsrfGuard({ resolve: unresolvable }),
       cipher,
+      circuits,
     );
   });
 
@@ -160,6 +178,7 @@ describe('EndpointsService', () => {
           resolve: () => Promise.resolve([{ address: '10.0.0.5', family: 4 }]),
         }),
         cipher,
+        circuits,
       );
 
       const refused = guarded.create('tenant-a', input);
@@ -399,6 +418,44 @@ describe('EndpointsService', () => {
       expect(await service.listSubscriptions('tenant-a', endpoint.id)).toEqual(
         [],
       );
+    });
+  });
+
+  describe('circuit', () => {
+    it("returns the breaker's status for the tenant's endpoint", async () => {
+      const endpoint = await create('tenant-a');
+      const open: CircuitStatus = {
+        state: 'open',
+        level: 2,
+        openUntil: new Date('2026-12-09T10:00:00.000Z'),
+      };
+      circuits.answer = open;
+
+      expect(await service.circuit('tenant-a', endpoint.id)).toEqual(open);
+      expect(circuits.asked).toEqual([endpoint.id]);
+    });
+
+    it("refuses another tenant's or an unknown endpoint without reading its circuit", async () => {
+      const endpoint = await create('tenant-a');
+
+      await expect(
+        service.circuit('tenant-b', endpoint.id),
+      ).rejects.toBeInstanceOf(EndpointNotFoundError);
+      await expect(
+        service.circuit('tenant-a', '00000000-0000-4000-8000-000000000000'),
+      ).rejects.toBeInstanceOf(EndpointNotFoundError);
+      expect(circuits.asked).toEqual([]);
+    });
+
+    it('reports the status as unavailable when the breaker cannot be read', async () => {
+      const endpoint = await create('tenant-a');
+      const outage = new Error('Connection is closed.');
+      circuits.answer = outage;
+
+      const read = service.circuit('tenant-a', endpoint.id);
+
+      await expect(read).rejects.toBeInstanceOf(CircuitStatusUnavailableError);
+      await expect(read).rejects.toMatchObject({ cause: outage });
     });
   });
 });

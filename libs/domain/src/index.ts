@@ -1,5 +1,6 @@
 export { DomainError } from './domain-error.js';
 export { NotFoundError } from './not-found-error.js';
+export { CircuitStatusUnavailableError } from './circuit-status-unavailable-error.js';
 export { EndpointNotFoundError } from './endpoint-not-found-error.js';
 export { EventNotFoundError } from './event-not-found-error.js';
 export { IdempotencyConflictError } from './idempotency-conflict-error.js';
