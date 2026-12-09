@@ -390,4 +390,83 @@ describe('CircuitBreaker (real Redis)', () => {
       expect(await cb.allow(id)).toEqual({ kind: 'allow' });
     });
   });
+
+  describe('status', () => {
+    const fast: Partial<CircuitBreakerOptions> = {
+      baseCooldownMs: 200,
+      probeLeaseMs: 300,
+    };
+
+    const trip = (cb: CircuitBreaker, id: string) =>
+      recordMany(cb, id, 'failure', 20);
+
+    const elect = async (cb: CircuitBreaker, id: string) => {
+      const decision = await cb.allow(id);
+      if (decision.kind !== 'probe') {
+        throw new Error(`expected a probe, got ${decision.kind}`);
+      }
+      return decision.token;
+    };
+
+    it('is closed for an endpoint with no circuit state', async () => {
+      expect(await breaker().status(endpoint())).toEqual({ state: 'closed' });
+    });
+
+    it('is open, with the stored level and reopening time, while the cooldown lasts', async () => {
+      const cb = breaker();
+      const id = endpoint();
+      await trip(cb, id);
+
+      const openUntil = Number(await redis.hget(stateKey(id), 'openUntil'));
+      expect(await cb.status(id)).toEqual({
+        state: 'open',
+        level: 0,
+        openUntil: new Date(openUntil),
+      });
+    });
+
+    it('is half-open once the cooldown has passed, without electing the probe itself', async () => {
+      const cb = breaker(fast);
+      const id = endpoint();
+      await trip(cb, id);
+      await sleep(250);
+
+      expect(await cb.status(id)).toMatchObject({
+        state: 'half_open',
+        level: 0,
+      });
+      // Reading changed nothing: Redis still holds the lazy `open`, and the
+      // next delivery is still the one elected to probe.
+      expect(await redis.hget(stateKey(id), 'state')).toBe('open');
+      expect(await cb.allow(id)).toMatchObject({ kind: 'probe' });
+    });
+
+    it('is half-open while a probe is in flight', async () => {
+      const cb = breaker(fast);
+      const id = endpoint();
+      await trip(cb, id);
+      await sleep(250);
+      await elect(cb, id);
+
+      expect(await cb.status(id)).toMatchObject({ state: 'half_open' });
+    });
+
+    it('follows the probe: open one level up after a failure, closed after a success', async () => {
+      const cb = breaker(fast);
+      const failed = endpoint();
+      const recovered = endpoint();
+      await trip(cb, failed);
+      await trip(cb, recovered);
+      await sleep(250);
+
+      await cb.record(failed, 'failure', await elect(cb, failed));
+      await cb.record(recovered, 'success', await elect(cb, recovered));
+
+      expect(await cb.status(failed)).toMatchObject({
+        state: 'open',
+        level: 1,
+      });
+      expect(await cb.status(recovered)).toEqual({ state: 'closed' });
+    });
+  });
 });
