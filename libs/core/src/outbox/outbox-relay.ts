@@ -1,8 +1,13 @@
 import type { EventPublisher } from './event-publisher.js';
-import { outboxId, type OutboxStore } from './outbox-store.js';
+import {
+  type OutboxEvent,
+  outboxId,
+  type OutboxStore,
+} from './outbox-store.js';
 
 export interface PublishFailure {
   eventId: string;
+  tenantId: string;
   /** Set when the row that failed is a replay of the event. */
   replayId?: string;
   error: unknown;
@@ -29,6 +34,12 @@ export class PartialPublishError extends Error {
 export interface OutboxRelayOptions {
   /** Most events taken per run (PRD: 200). */
   batchSize: number;
+  /**
+   * Told which events went out, once their batch is committed: an event
+   * reported here will not be published again. Not called for a run that
+   * published nothing.
+   */
+  onPublished?: (events: OutboxEvent[]) => void;
 }
 
 /**
@@ -69,28 +80,34 @@ export class OutboxRelay {
 
         const confirmed = outcomes
           .filter((outcome) => outcome.failure === undefined)
-          .map((outcome) => outboxId(outcome.event));
-        await batch.markPublished(confirmed);
+          .map((outcome) => outcome.event);
+        await batch.markPublished(confirmed.map(outboxId));
 
         const failed: PublishFailure[] = [];
         for (const { event, failure } of outcomes) {
           if (failure) {
             failed.push({
               eventId: event.eventId,
+              tenantId: event.tenantId,
               ...(event.replay && { replayId: event.replay.replayId }),
               error: failure.error,
             });
           }
         }
-        return { published: confirmed.length, failures: failed };
+        return { published: confirmed, failures: failed };
       },
     );
 
-    // Reported after the commit: throwing inside would roll the successes back
-    // and have them published again on every run.
-    if (failures.length > 0) {
-      throw new PartialPublishError(published, failures);
+    // Everything is reported after the commit. Reported inside, an event whose
+    // commit then failed would be logged as published and go out again; and
+    // throwing inside would roll the successes back and have them published
+    // again on every run.
+    if (published.length > 0) {
+      this.options.onPublished?.(published);
     }
-    return published;
+    if (failures.length > 0) {
+      throw new PartialPublishError(published.length, failures);
+    }
+    return published.length;
   }
 }
