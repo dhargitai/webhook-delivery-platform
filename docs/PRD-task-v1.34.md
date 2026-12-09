@@ -1,7 +1,7 @@
 **Status:** Approved
 **Date:** 2026-12-09
 **Author:** David Hargitai
-**Version:** 1.33
+**Version:** 1.34
 **Source PRD:** PRD-v1.14
 
 # Implementation Tasks: Multi-tenant Webhook Delivery Platform
@@ -610,18 +610,18 @@ Expose an endpoint's circuit state (closed, open, half-open). Built as `GET /v1/
 
 - [x] The state matches the breaker state in Redis
 
-### Task 34: Correlation ids in logs ⬜
+### Task 34: Correlation ids in logs ✅
 
 **Original Story:** 26
 **Scope:** all services
 **Blocked by:** Task 14
 
 **What to build:**
-`event_id`, `delivery_id`, `attempt_no` and `tenant_id` on every log line, in Nest's default Logger. Partly there: the relay and dispatcher log with camelCase keys (`eventId`, `messageId`) and no tenant id, so they need aligning.
+`event_id`, `delivery_id`, `attempt_no` and `tenant_id` on every log line, in Nest's default Logger. Partly there: the relay and dispatcher log with camelCase keys (`eventId`, `messageId`) and no tenant id, so they need aligning. Built as `eventLogContext`, `deliveryLogContext` and `messageLogContext` in `@wdp/observability` (pure, no Nest), the one source of the snake_case keys: `event_id` and `tenant_id`, plus `replay_id` on a replay only, and for a delivery `delivery_id` and `attempt_no` (1 when the job has none). Nest 12's `ConsoleLogger` prints the trailing data on the message's own line, so `docker compose logs | grep <event_id>` finds the event's every line; the per-event lines of the success path are `debug`, like the existing ones (decided with the user, with no `LOG_LEVEL` setting and text output only). The API logs `event accepted` with `created` (false for a repeated `Idempotency-Key`). `OutboxRelay` gained an `onPublished(events)` option, called once the batch commits with only the confirmed events, so an event whose commit fails is not logged as published and then sent again; the relay logs `event published` per event, and a partial failure as one `warn` per failed event (`PublishFailure` now carries `tenantId`) instead of one line of camelCase arrays. The dispatcher decodes before it dispatches (`EventMessageHandler.decode` and `dispatch`), so `DispatchFailureHandler` returns `{ event, jobs }` and hands the decoded event to `onRetryScheduled` and `onExhausted`, and its lines name the tenant without a second parse. The worker's per-outcome lines use `deliveryLogContext`, adding `replay_id`. A message the dispatcher or the worker could not handle is named from its properties (`messageLogContext`: the message id, and the event id our publishers put in the correlation id), since its body may be what failed. Start-up lines use snake_case keys too. `test/delivery.e2e-spec.ts` proves it with the four real apps: one event's `event accepted`, `event published`, `event dispatched` and `delivery attempt succeeded` lines each carry its `event_id` and `tenant_id`, the last its `delivery_id` and `attempt_no: 1`, and a replay's lines its `replay_id`. Not handled: the worker's fail-open warnings (`circuit breaker unavailable`, `endpoint limiter unavailable`) name only the endpoint, since they come from inside `DeliveryAttempt` and describe a Redis outage rather than one event (decided with the user); lines not about one event (start-up, connection errors, a failed relay run or purge) carry none of these keys.
 
 **Acceptance Criteria:**
 
-- [ ] One event can be traced across services by `event_id`
+- [x] One event can be traced across services by `event_id`
 
 ### Task 35: Prometheus metrics ⬜
 
