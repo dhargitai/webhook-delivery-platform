@@ -1,7 +1,7 @@
 **Status:** Approved
-**Date:** 2026-12-08
+**Date:** 2026-12-09
 **Author:** David Hargitai
-**Version:** 1.32
+**Version:** 1.33
 **Source PRD:** PRD-v1.14
 
 # Implementation Tasks: Multi-tenant Webhook Delivery Platform
@@ -597,18 +597,18 @@ Replay one delivery or a whole event with the same `webhook-id` and a fresh atte
 - [x] The attempt counter restarts, and the replay's attempts stay distinguishable from the original's in the attempt log
 - [x] Replaying an event whose dispatch was dead-lettered fans it out to its current subscribers
 
-### Task 33: Circuit status API ⬜
+### Task 33: Circuit status API ✅
 
 **Original Story:** 15
 **Scope:** `api`, Redis
 **Blocked by:** Task 23
 
 **What to build:**
-Expose an endpoint's circuit state (closed, open, half-open).
+Expose an endpoint's circuit state (closed, open, half-open). Built as `GET /v1/endpoints/:id/circuit` (decided with the user: a sub-resource, so endpoint reads stay off Redis), answering `200 {state, level, open_until}`: `closed` with level 0 and a null `open_until`, or `open`/`half_open` with the stored cooldown level and `openUntil` as ISO. The read is `CircuitBreaker.status()` in `@wdp/core`, a third Lua script on the PRD keys that reads the state hash and Redis `TIME` in one step and writes nothing, so it never moves an expired `open` to `half_open` nor elects a probe, as `allow()` would. Since half-open is entered lazily, a stored `open` whose `openUntil` has passed is reported as `half_open` (decided with the user): the next delivery is the probe. No state hash, including one that expired after a quiet spell, is `closed`. `EndpointsService.circuit` looks the endpoint up in Postgres first, because the breaker's keys hold the endpoint id alone, so another tenant's endpoint is a `404` and Redis is never asked about it; a malformed id is a `400`. A read that fails is `CircuitStatusUnavailableError` (`@wdp/domain`, code `CIRCUIT_STATUS_UNAVAILABLE`), a `503` problem (decided with the user: the state is unknown, while the worker's breaker fails open). The read goes through the `CircuitStatusReader` port, whose `RedisCircuitStatusReader` gives it a 2 s deadline (`CIRCUIT_STATUS_TIMEOUT_MS`): the API's shared Redis client queues commands while it reconnects, so a read would otherwise wait out about 20 reconnects, and that client's options, which ingest shares, were left as they are. Not handled: there is no list form, so Task 44 asks once per endpoint; a closed circuit always reports level 0, because a successful probe resets it.
 
 **Acceptance Criteria:**
 
-- [ ] The state matches the breaker state in Redis
+- [x] The state matches the breaker state in Redis
 
 ### Task 34: Correlation ids in logs ⬜
 

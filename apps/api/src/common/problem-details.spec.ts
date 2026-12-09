@@ -1,5 +1,6 @@
 import { NotFoundException, UnauthorizedException } from '@nestjs/common';
 import {
+  CircuitStatusUnavailableError,
   EndpointNotFoundError,
   IdempotencyConflictError,
   InvalidCursorError,
@@ -98,6 +99,22 @@ describe('toProblem', () => {
       detail:
         'the previous signing secret is in use until 2026-11-29T12:00:00.000Z',
     });
+  });
+
+  it('maps an unreadable circuit to 503 with its code, keeping the cause out of the body', () => {
+    const problem = toProblem(
+      new CircuitStatusUnavailableError(
+        new Error('connect ECONNREFUSED redis.internal:6379'),
+      ),
+    );
+
+    expect(problem.status).toBe(503);
+    expect(problem.body).toMatchObject({
+      status: 503,
+      title: 'Service Unavailable',
+      code: 'CIRCUIT_STATUS_UNAVAILABLE',
+    });
+    expect(JSON.stringify(problem.body)).not.toContain('redis.internal');
   });
 
   it('maps a rate limit to 429 with a Retry-After header', () => {

@@ -1,3 +1,4 @@
+import type { CircuitStatus } from '@wdp/core';
 import type { Endpoint, EndpointStatus } from './endpoints.repository.js';
 import type { CreatedEndpoint, RotatedSecret } from './endpoints.service.js';
 
@@ -43,5 +44,28 @@ export function toRotatedSecretResponse(
   return {
     secret: rotated.secret,
     previous_secret_expires_at: rotated.previousExpiresAt.toISOString(),
+  };
+}
+
+/**
+ * An endpoint's circuit. `open_until` is when the cooldown ends, in the past
+ * once it is half-open, and null while it is closed.
+ */
+export interface CircuitStatusResponse {
+  state: CircuitStatus['state'];
+  level: number;
+  open_until: string | null;
+}
+
+export function toCircuitStatusResponse(
+  status: CircuitStatus,
+): CircuitStatusResponse {
+  if (status.state === 'closed') {
+    return { state: 'closed', level: 0, open_until: null };
+  }
+  return {
+    state: status.state,
+    level: status.level,
+    open_until: status.openUntil.toISOString(),
   };
 }

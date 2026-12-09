@@ -67,6 +67,7 @@ export {
   type BreakerOutcome,
   CircuitBreaker,
   type CircuitBreakerOptions,
+  type CircuitStatus,
   DEFAULT_CIRCUIT_BREAKER,
   type EndpointCircuit,
 } from './circuit-breaker.js';

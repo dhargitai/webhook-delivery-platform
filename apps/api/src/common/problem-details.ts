@@ -1,6 +1,7 @@
 import { STATUS_CODES } from 'node:http';
 import { HttpException } from '@nestjs/common';
 import {
+  CircuitStatusUnavailableError,
   IdempotencyConflictError,
   InvalidCursorError,
   NotFoundError,
@@ -108,6 +109,10 @@ export function toProblem(exception: unknown): Problem {
       { detail: exception.message, code: exception.code },
       { 'Retry-After': String(exception.retryAfterSeconds) },
     );
+  }
+  if (exception instanceof CircuitStatusUnavailableError) {
+    // Its cause names infrastructure, so only the error's own message is sent.
+    return problem(503, { detail: exception.message, code: exception.code });
   }
   if (exception instanceof HttpException) {
     return problem(exception.getStatus(), { detail: exception.message });

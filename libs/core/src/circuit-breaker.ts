@@ -16,6 +16,21 @@ export type BreakerDecision =
   /** Call it as the circuit's single probe, and pass the token to `record`. */
   | { kind: 'probe'; token: string };
 
+/** Where an endpoint's circuit stands, for someone watching it. */
+export type CircuitStatus =
+  | { state: 'closed' }
+  | {
+      /**
+       * `half_open` once the cooldown has passed, even before a delivery has
+       * moved the stored state there: the next delivery is the probe.
+       */
+      state: 'open' | 'half_open';
+      /** How many times the cooldown has doubled, from 0. */
+      level: number;
+      /** When the cooldown ends (or ended), by Redis time. */
+      openUntil: Date;
+    };
+
 /**
  * What a delivery needs of a circuit breaker: ask before a call, report its
  * result after.
@@ -222,6 +237,21 @@ end
 return {'deny', 0}
 `;
 
+/**
+ * Reads the state with Redis's own time, in one step, so a cooldown is judged
+ * on the clock that stored `openUntil`. Writes nothing: unlike `allow`, it
+ * never moves an expired `open` to `half_open` nor elects a probe.
+ *
+ * KEYS: state (hash).
+ * Returns {state, openUntil, level, nowMs}, the first three false when absent.
+ */
+const STATUS_LUA = `
+local state = redis.call('HMGET', KEYS[1], 'state', 'openUntil', 'level')
+local time = redis.call('TIME')
+local nowMs = tonumber(time[1]) * 1000 + math.floor(tonumber(time[2]) / 1000)
+return {state[1], state[2], state[3], nowMs}
+`;
+
 declare module 'ioredis' {
   interface RedisCommander<Context> {
     circuitRecord(
@@ -249,6 +279,12 @@ declare module 'ioredis' {
       probeLeaseMs: number,
       callback?: Callback<[string, number?]>,
     ): Result<[string, number?], Context>;
+    circuitStatus(
+      stateKey: string,
+      callback?: Callback<
+        [string | null, string | null, string | null, number]
+      >,
+    ): Result<[string | null, string | null, string | null, number], Context>;
   }
 }
 
@@ -277,6 +313,32 @@ export class CircuitBreaker {
       numberOfKeys: 2,
       lua: ALLOW_LUA,
     });
+    this.redis.defineCommand('circuitStatus', {
+      numberOfKeys: 1,
+      lua: STATUS_LUA,
+    });
+  }
+
+  /**
+   * The circuit as an observer should see it. A circuit without state is
+   * closed, which also covers state that expired after a quiet spell.
+   */
+  async status(endpointId: string): Promise<CircuitStatus> {
+    const [state, openUntil, level, nowMs] = await this.redis.circuitStatus(
+      keys(endpointId).state,
+    );
+    if (state === null || openUntil === null || level === null) {
+      return { state: 'closed' };
+    }
+    const until = Number(openUntil);
+    // Half-open is entered lazily by the next `allow`, so a stored `open`
+    // whose cooldown is over already behaves as half-open.
+    const effective = state === 'open' && nowMs < until ? 'open' : 'half_open';
+    return {
+      state: effective,
+      level: Number(level),
+      openUntil: new Date(until),
+    };
   }
 
   /**

@@ -280,6 +280,7 @@ describe('endpoints and subscriptions (e2e)', () => {
         call('get', `/endpoints/${id}`, intruder.key),
         call('delete', `/endpoints/${id}`, intruder.key),
         call('get', `/endpoints/${id}/subscriptions`, intruder.key),
+        call('get', `/endpoints/${id}/circuit`, intruder.key),
         call('put', `/endpoints/${id}/subscriptions`, intruder.key, {
           event_types: ['hijacked'],
         }),

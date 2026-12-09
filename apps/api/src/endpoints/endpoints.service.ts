@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import {
+  type CircuitStatus,
   generateEndpointSecret,
   SECRET_ROTATION_OVERLAP_SECONDS,
   SecretCipher,
@@ -8,6 +9,7 @@ import {
   SsrfGuard,
 } from '@wdp/core';
 import {
+  CircuitStatusUnavailableError,
   EndpointNotFoundError,
   SecretRotationInProgressError,
   UrlNotAllowedError,
@@ -17,6 +19,7 @@ import {
   EndpointsRepository,
   type NewEndpoint,
 } from './endpoints.repository.js';
+import { CircuitStatusReader } from './circuit-status.reader.js';
 
 /** A new endpoint with its signing secret, which exists in the clear only here. */
 export interface CreatedEndpoint {
@@ -36,6 +39,7 @@ export class EndpointsService {
     private readonly endpoints: EndpointsRepository,
     private readonly guard: SsrfGuard,
     private readonly cipher: SecretCipher,
+    private readonly circuits: CircuitStatusReader,
   ) {}
 
   /**
@@ -96,6 +100,20 @@ export class EndpointsService {
   async delete(tenantId: string, id: string): Promise<void> {
     if (!(await this.endpoints.delete(tenantId, id))) {
       throw new EndpointNotFoundError(id);
+    }
+  }
+
+  /**
+   * The endpoint's circuit, as the workers see it. The endpoint is looked up
+   * first, because the breaker's state is keyed by endpoint id alone: it is
+   * the tenant check.
+   */
+  async circuit(tenantId: string, id: string): Promise<CircuitStatus> {
+    await this.get(tenantId, id);
+    try {
+      return await this.circuits.status(id);
+    } catch (error) {
+      throw new CircuitStatusUnavailableError(error);
     }
   }
 
