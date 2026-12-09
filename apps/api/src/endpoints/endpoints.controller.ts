@@ -17,9 +17,11 @@ import {
   replaceSubscriptionsSchema,
 } from './endpoint.schemas.js';
 import {
+  type CircuitStatusResponse,
   type CreatedEndpointResponse,
   type EndpointResponse,
   type RotatedSecretResponse,
+  toCircuitStatusResponse,
   toCreatedEndpointResponse,
   toEndpointResponse,
   toRotatedSecretResponse,
@@ -82,6 +84,18 @@ export class EndpointsController {
     return toRotatedSecretResponse(
       await this.endpoints.rotateSecret(tenantId, id),
     );
+  }
+
+  /**
+   * The endpoint's circuit, which tells why its deliveries may be paused.
+   * `503` while the breaker's state cannot be read.
+   */
+  @Get(':id/circuit')
+  async circuit(
+    @CurrentTenant() tenantId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<CircuitStatusResponse> {
+    return toCircuitStatusResponse(await this.endpoints.circuit(tenantId, id));
   }
 
   /** Replaces the whole set, so repeating a request changes nothing. */
