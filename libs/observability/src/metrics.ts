@@ -1,9 +1,23 @@
 import {
+  collectDefaultMetrics,
   Counter,
   Gauge,
   Histogram,
-  type Registry,
+  Registry,
 } from '@prometheus-io/client';
+
+/** What a service scrapes its metrics from. */
+export type MetricsRegistry = Registry;
+
+/**
+ * A registry of its own, never the library's global one, with the process's
+ * CPU, memory and event-loop metrics, so a pinned worker shows as one.
+ */
+export function createMetricsRegistry(): MetricsRegistry {
+  const registry = new Registry();
+  collectDefaultMetrics({ register: registry });
+  return registry;
+}
 
 /**
  * The PRD's metrics (§6, "Metrics"). Endpoint and tenant ids stay out of every
@@ -41,7 +55,7 @@ export interface DeliveryMetricSources {
 
 export interface DeliveryMetricsOptions {
   /** Never the global registry, so every test and app gets its own. */
-  registry: Registry;
+  registry: MetricsRegistry;
   sources: DeliveryMetricSources;
   /** A gauge whose source failed; the scrape still answers. */
   onCollectError: (metric: string, error: unknown) => void;

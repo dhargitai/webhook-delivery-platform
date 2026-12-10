@@ -8,3 +8,7 @@ export const CIRCUIT_BREAKER = Symbol('CIRCUIT_BREAKER');
 export const ENDPOINT_LIMITER = Symbol('ENDPOINT_LIMITER');
 // Opens endpoint secrets: a `SecretOpener`, an interface, so a token.
 export const SECRET_OPENER = Symbol('SECRET_OPENER');
+// The worker's own metrics registry, scraped at GET /metrics.
+export const METRICS_REGISTRY = Symbol('METRICS_REGISTRY');
+// The delivery metrics (`DeliveryMetrics`, an interface) on that registry.
+export const DELIVERY_METRICS = Symbol('DELIVERY_METRICS');
