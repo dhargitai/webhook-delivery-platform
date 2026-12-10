@@ -1,8 +1,8 @@
 **Status:** Approved
-**Date:** 2026-12-09
+**Date:** 2026-12-10
 **Author:** David Hargitai
-**Version:** 1.34
-**Source PRD:** PRD-v1.14
+**Version:** 1.35
+**Source PRD:** PRD-v1.15
 
 # Implementation Tasks: Multi-tenant Webhook Delivery Platform
 
@@ -623,19 +623,19 @@ Expose an endpoint's circuit state (closed, open, half-open). Built as `GET /v1/
 
 - [x] One event can be traced across services by `event_id`
 
-### Task 35: Prometheus metrics ⬜
+### Task 35: Prometheus metrics ✅
 
 **Original Story:** 27
 **Scope:** `observability`, services
 **Blocked by:** Tasks 14, 24
 
 **What to build:**
-The six PRD metrics, with endpoint ids kept out of the labels. First-attempt latency needs the event's acceptance time, which delivery jobs do not carry yet.
+The six PRD metrics, with endpoint ids kept out of the labels. First-attempt latency needs the event's acceptance time, which delivery jobs do not carry yet. Built as the worker's `GET /metrics` on its existing port (3001, no auth and no `/v1` prefix, like `/status`), which serves all six (decided with the user): the worker already holds Postgres, RabbitMQ and Redis, so it computes the three system-wide gauges at each scrape, and the relay and dispatcher need no HTTP server. The library is `@prometheus-io/client` (decided with the user: npm marks `prom-client` deprecated and replaced by it, same API; PRD `v1.15`). `createDeliveryMetrics({ registry, sources, onCollectError })` in `@wdp/observability` (no Nest, no `@wdp/core`) defines the metrics on a registry of the service's own (`createMetricsRegistry`, with the process's default metrics), never the global one. The gauges read their sources in an async `collect()`: `wdp_outbox_unpublished` is `countUnpublished` (`@wdp/core`, unpublished `events` plus unpublished `replays`, each through its partial index); `wdp_queue_depth{queue}` is `readQueueDepths` (`@wdp/messaging`, `checkQueue` per queue, a missing one left out and the channel the broker closed on its 404 reopened) over the dispatch queue, every lane, `retry.ready` and the DLQ, the queues where depth is work waiting; `wdp_breaker_open_endpoints` is `countOpenCircuits` (`@wdp/core`, next to the key layout), the `cb:{*}:state` keys found by `SCAN`, since a circuit has a state hash only while it is open or half-open. A source that fails at scrape time leaves `wdp_queue_depth` with no series and sets an unlabelled gauge to `NaN` (an unlabelled series cannot be made absent, and `NaN` is never read as "nothing pending"), logs `metric source unavailable` at `warn`, and the scrape still answers `200`. `wdp_delivery_attempts_total{outcome}` counts what the attempt log holds: `JobMessageHandler` gained an `onLogged(record, outcome)` hook, called only once the record is written, so a failed write counts nothing and a skipped or deferred job is no attempt; `attemptObservation` (`apps/worker`) makes `outcome` `success` or the failure kind (`http_error` … `circuit_open`, 10 values), never parsed from the error text. `wdp_delivery_latency_seconds` is the HTTP call time (buckets 10 ms to the 10 s timeout), not observed for a `circuit_open` failure, which made no call. `wdp_first_attempt_latency_seconds` needs no new field on the job (decided with the user): it runs from the acceptance time in the `event_id`'s UUIDv7 to the start of the logged attempt 1, the load test's definition, with `uuidV7Millis` moved from `apps/ops` to `@wdp/core` for both; a replay's attempt 1 is left out, a negative value from clock skew counts as 0, and an id that is not a UUIDv7 is not observed. Its buckets (0.1 s to 60 s) have an edge at 5 s, so the share within the SLA is exact. `worker-metrics.int-spec.ts` proves it against real Postgres, RabbitMQ, MongoDB and Redis: after one delivered and one failing job, `/metrics` shows one success, at least one `http_error`, two first attempts, the seeded outbox count, every working queue's depth and one open circuit. No Prometheus server was added to Compose (decided with the user; Task 46). Not handled: with several workers each reports the same gauge values, read with `max()`; `countOpenCircuits` walks the whole Redis keyspace at every scrape (a set of open circuits kept by the breaker's scripts is the scale-up path); a queue that does not exist yet (the dispatch queue before the relay has declared it) is left out but logs a channel error at every scrape; the API, relay and dispatcher expose no metrics of their own.
 
 **Acceptance Criteria:**
 
-- [ ] Queue depth, attempt outcomes, and delivery and first-attempt latency are exposed
-- [ ] `wdp_breaker_open_endpoints` is exposed
+- [x] Queue depth, attempt outcomes, and delivery and first-attempt latency are exposed
+- [x] `wdp_breaker_open_endpoints` is exposed
 
 ### Task 36: Greenfield service setup (gateway) ⬜
 
