@@ -5,6 +5,7 @@ import {
   type BreakerOutcome,
   CircuitBreaker,
   type CircuitBreakerOptions,
+  countOpenCircuits,
 } from './circuit-breaker.js';
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -467,6 +468,59 @@ describe('CircuitBreaker (real Redis)', () => {
         level: 1,
       });
       expect(await cb.status(recovered)).toEqual({ state: 'closed' });
+    });
+  });
+
+  describe('countOpenCircuits', () => {
+    // Counts every circuit in its Redis database, so it gets one of its own:
+    // circuits the other tests leave behind would change the count.
+    let isolated: Redis;
+
+    beforeAll(async () => {
+      isolated = new Redis(`${inject('redisUrl')}/14`);
+      await isolated.flushdb();
+    });
+
+    afterAll(async () => {
+      await isolated.quit();
+    });
+
+    const fast: Partial<CircuitBreakerOptions> = {
+      baseCooldownMs: 200,
+      probeLeaseMs: 300,
+    };
+
+    const elect = async (cb: CircuitBreaker, id: string) => {
+      const decision = await cb.allow(id);
+      if (decision.kind !== 'probe') {
+        throw new Error(`expected a probe, got ${decision.kind}`);
+      }
+      return decision.token;
+    };
+
+    it('is zero when no circuit is open', async () => {
+      expect(await countOpenCircuits(isolated)).toBe(0);
+    });
+
+    it('counts the open and half-open circuits, and no closed one', async () => {
+      const slow = breaker({}, NO_JITTER, isolated);
+      const quick = breaker(fast, NO_JITTER, isolated);
+
+      // Open, for the PRD's 30 s cooldown.
+      await recordMany(slow, endpoint(), 'failure', 20);
+      // Half-open: its cooldown is over and a probe has been elected.
+      const halfOpen = endpoint();
+      await recordMany(quick, halfOpen, 'failure', 20);
+      // Closed again after a successful probe, at level 0.
+      const recovered = endpoint();
+      await recordMany(quick, recovered, 'failure', 20);
+      // Closed, with samples in its window (a key of its own) and no state.
+      await recordMany(slow, endpoint(), 'success', 5);
+      await sleep(250);
+      await elect(quick, halfOpen);
+      await quick.record(recovered, 'success', await elect(quick, recovered));
+
+      expect(await countOpenCircuits(isolated)).toBe(2);
     });
   });
 });

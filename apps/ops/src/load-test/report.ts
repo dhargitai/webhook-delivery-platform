@@ -1,10 +1,10 @@
+import { uuidV7Millis } from '@wdp/core';
 import {
   deliveryKey as key,
   type EarlyAttempt,
   earliestByDelivery,
 } from './early-attempts.js';
 import { type LatencySummary, summarize } from './percentiles.js';
-import { uuidV7Millis } from './uuid-v7-time.js';
 
 /** The PRD's first-attempt SLA (p99) and the task's ingest target. */
 const SLA_P99_MS = 5_000;

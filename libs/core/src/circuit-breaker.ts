@@ -390,6 +390,34 @@ export class CircuitBreaker {
 }
 
 /**
+ * How many endpoints' circuits are not closed, across every worker: an
+ * endpoint has a state hash only while its circuit is open or half-open (a
+ * successful probe deletes it, and it expires after a quiet spell), so this
+ * counts those keys. `SCAN` walks the whole keyspace in steps without
+ * blocking the server; at the design's scale a set of open circuits kept by
+ * the scripts would be the cheaper read.
+ */
+export async function countOpenCircuits(redis: Redis): Promise<number> {
+  let count = 0;
+  let cursor = '0';
+  do {
+    // The braces are literal in a SCAN pattern, so this matches state keys
+    // only, never an endpoint's window or probe key.
+    const [next, keys] = await redis.scan(
+      cursor,
+      'MATCH',
+      'cb:{*}:state',
+      'COUNT',
+      1000,
+    );
+    // SCAN may return a key more than once; a gauge tolerates the rare extra.
+    count += keys.length;
+    cursor = next;
+  } while (cursor !== '0');
+  return count;
+}
+
+/**
  * PRD key layout. The braces make the endpoint id a hash tag, so all of an
  * endpoint's keys share one cluster slot, as a multi-key script requires.
  */

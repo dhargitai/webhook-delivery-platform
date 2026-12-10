@@ -5,7 +5,8 @@ const UUID_V7 =
 /**
  * The Unix time in ms a UUIDv7 was made at: its first 48 bits. The API makes
  * every `event_id` at ingest, so this is the event's acceptance time, and
- * delivery jobs need not carry one for the load test.
+ * delivery jobs need not carry one for the load test or the first-attempt
+ * latency metric.
  */
 export function uuidV7Millis(id: string): number {
   const match = UUID_V7.exec(id);
