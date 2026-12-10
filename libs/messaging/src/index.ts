@@ -34,6 +34,7 @@ export {
   topologyNames,
   type TopologyNames,
 } from './names.js';
+export { readQueueDepths } from './queue-depth.js';
 export {
   declareDispatchRetryTopology,
   declareEventTopology,
