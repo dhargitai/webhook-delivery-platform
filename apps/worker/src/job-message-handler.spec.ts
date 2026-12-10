@@ -274,4 +274,63 @@ describe('JobMessageHandler', () => {
       expect(slow.records).toHaveLength(1);
     });
   });
+
+  describe('once an attempt is logged', () => {
+    it('reports the record and the outcome after the record is written', async () => {
+      const slow = new SlowAttemptLog();
+      const seen: { record: AttemptRecord; outcome: AttemptOutcome }[] = [];
+      let writtenWhenReported: boolean | undefined;
+      const observed = new JobMessageHandler(
+        delivery,
+        slow,
+        () => clock,
+        (record, outcome) => {
+          writtenWhenReported = slow.records.includes(record);
+          seen.push({ record, outcome });
+        },
+      );
+
+      const handled = observed.handle(message(encodeMessage(valid)));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(seen).toEqual([]);
+      slow.release?.();
+      await handled;
+
+      expect(writtenWhenReported).toBe(true);
+      expect(seen).toEqual([
+        { record: slow.records[0], outcome: delivery.outcome },
+      ]);
+    });
+
+    it('reports nothing when the record cannot be written', async () => {
+      log.failWith = new Error('mongo is down');
+      const seen: AttemptRecord[] = [];
+      const observed = new JobMessageHandler(
+        delivery,
+        log,
+        () => clock,
+        (record) => seen.push(record),
+      );
+
+      await expect(
+        observed.handle(message(encodeMessage(valid))),
+      ).rejects.toThrow('mongo is down');
+      expect(seen).toEqual([]);
+    });
+
+    it('reports nothing for a skipped job, which is not an attempt', async () => {
+      delivery.outcome = { kind: 'skipped', reason: 'endpoint_disabled' };
+      const seen: AttemptRecord[] = [];
+      const observed = new JobMessageHandler(
+        delivery,
+        log,
+        () => clock,
+        (record) => seen.push(record),
+      );
+
+      await observed.handle(message(encodeMessage(valid)));
+
+      expect(seen).toEqual([]);
+    });
+  });
 });
