@@ -14,5 +14,8 @@
   },
   "scripts": {
     "build": "rm -rf dist tsconfig.tsbuildinfo && tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@prometheus-io/client": "^0.16.1"
   }
 }
