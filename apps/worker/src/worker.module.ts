@@ -1,7 +1,9 @@
-import { Module } from '@nestjs/common';
+import { Logger, Module } from '@nestjs/common';
 import { ConfigModule, type ConfigType } from '@nestjs/config';
 import {
+  BROKER,
   BrokerModule,
+  DATABASE,
   DatabaseModule,
   MONGO,
   MongoModule,
@@ -11,20 +13,37 @@ import {
 import {
   CachedSecretOpener,
   CircuitBreaker,
+  countOpenCircuits,
+  countUnpublished,
+  type Database,
   EndpointLimiter,
   EnvKeyProvider,
   MongoAttemptLog,
   SecretCipher,
 } from '@wdp/core';
+import {
+  type BrokerConnection,
+  readQueueDepths,
+  topologyNames,
+} from '@wdp/messaging';
+import {
+  createDeliveryMetrics,
+  createMetricsRegistry,
+  type MetricsRegistry,
+} from '@wdp/observability';
 import type { Redis } from 'ioredis';
+import type { Kysely } from 'kysely';
 import type { MongoClient } from 'mongodb';
 import { envSchema } from './config/env.schema.js';
 import { workerConfig } from './config/worker.config.js';
+import { MetricsController } from './metrics.controller.js';
 import { StatusController } from './status.controller.js';
 import {
   ATTEMPT_LOG,
   CIRCUIT_BREAKER,
+  DELIVERY_METRICS,
   ENDPOINT_LIMITER,
+  METRICS_REGISTRY,
   SECRET_OPENER,
 } from './tokens.js';
 import { WorkerRunner } from './worker-runner.js';
@@ -68,7 +87,7 @@ import { WorkerRunner } from './worker-runner.js';
       clientOptions: { enableOfflineQueue: false, maxRetriesPerRequest: 1 },
     }),
   ],
-  controllers: [StatusController],
+  controllers: [StatusController, MetricsController],
   providers: [
     {
       provide: ATTEMPT_LOG,
@@ -103,6 +122,47 @@ import { WorkerRunner } from './worker-runner.js';
             new EnvKeyProvider({ kekId: 'v1', key: config.secretsKek }),
           ),
         ),
+    },
+    { provide: METRICS_REGISTRY, useFactory: createMetricsRegistry },
+    {
+      provide: DELIVERY_METRICS,
+      inject: [METRICS_REGISTRY, DATABASE, BROKER, REDIS, workerConfig.KEY],
+      // The system-wide gauges are read at each scrape, here because the
+      // worker already holds every connection they need; with several workers
+      // each reports the same values, read with max() in PromQL.
+      useFactory: (
+        registry: MetricsRegistry,
+        db: Kysely<Database>,
+        broker: BrokerConnection,
+        redis: Redis,
+        config: ConfigType<typeof workerConfig>,
+      ) => {
+        const logger = new Logger('Metrics');
+        const names = topologyNames(config.brokerNamespace);
+        // The queues where depth is work waiting; the retry tiers and park
+        // queues hold timed waits.
+        const queues = [
+          names.dispatchQueue,
+          ...Array.from({ length: config.laneCount }, (_, lane) =>
+            names.laneQueue(lane),
+          ),
+          names.retryReadyQueue,
+          names.deadLetterQueue,
+        ];
+        return createDeliveryMetrics({
+          registry,
+          sources: {
+            outboxUnpublished: () => countUnpublished(db),
+            queueDepths: () => readQueueDepths(broker, queues),
+            openCircuits: () => countOpenCircuits(redis),
+          },
+          onCollectError: (metric, error) =>
+            logger.warn('metric source unavailable', {
+              metric,
+              error: error instanceof Error ? error.message : String(error),
+            }),
+        });
+      },
     },
     WorkerRunner,
   ],

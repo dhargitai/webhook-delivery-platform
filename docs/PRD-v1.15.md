@@ -1,7 +1,7 @@
 **Status:** Approved
-**Date:** 2026-12-03
+**Date:** 2026-12-10
 **Author:** David Hargitai
-**Version:** 1.14
+**Version:** 1.15
 
 # PRD: Multi-tenant Webhook Delivery Platform (Portfolio Project 05, MVP slice)
 
@@ -283,7 +283,7 @@ stateDiagram-v2
 - **Retention:** TTL index of 30 days. Switch to daily collections only if the deleter measurably lags at demo load.
 - **Pagination:** default page 50, max 200; the cursor is base64url JSON `{ts, _id}`; a malformed cursor returns `400`. Every query adds `tenant_id` from the auth context, so a tampered cursor can't cross tenants.
 - **Live view:** **Socket.IO**, with a `tenant:<id>` room per tenant; per-room RxJS `bufferTime(250 ms, maxBuffer 100)`; the client reads it through a Redux-saga `eventChannel`.
-- **Metrics (prom-client):** `wdp_outbox_unpublished` (gauge), `wdp_queue_depth{queue}` (gauge), `wdp_delivery_attempts_total{outcome}` (counter), `wdp_delivery_latency_seconds` and `wdp_first_attempt_latency_seconds` (histograms; the second is the 5 s SLA), `wdp_breaker_open_endpoints` (gauge). Endpoint ids stay out of metric labels, so cardinality stays bounded.
+- **Metrics (`@prometheus-io/client`, the successor of the deprecated prom-client):** `wdp_outbox_unpublished` (gauge), `wdp_queue_depth{queue}` (gauge), `wdp_delivery_attempts_total{outcome}` (counter), `wdp_delivery_latency_seconds` and `wdp_first_attempt_latency_seconds` (histograms; the second is the 5 s SLA), `wdp_breaker_open_endpoints` (gauge, open or half-open). Endpoint ids stay out of metric labels, so cardinality stays bounded.
 - **Logs:** Nest's default `Logger` with `event_id`, `delivery_id`, `attempt_no`, `tenant_id` on every line.
 
 ## 7. Technology Stack & Features
@@ -298,7 +298,7 @@ stateDiagram-v2
 | Messaging               | RabbitMQ (quorum queues, TTL + DLX, publisher confirms, manual acks), via amqplib or a thin wrapper                                                      | Required; the built-in NestJS transport hides what the project aims to learn |
 | Frontend                | React, TanStack Query (server state), Redux (UI state), Redux-saga (socket channel, bulk replay with cancellation), TanStack Virtual, `useInfiniteQuery` | Required stack; for showcasing split of responsibilities                     |
 | Realtime                | WebSocket (NestJS gateway), RxJS for batching and throttling                                                                                             | Required                                                                     |
-| Tooling                 | Docker and Docker Compose, Git, Testcontainers, Nest's default Logger (structured logs), prom-client                                                     | Required and quality signals                                                 |
+| Tooling                 | Docker and Docker Compose, Git, Testcontainers, Nest's default Logger (structured logs), `@prometheus-io/client`                                                     | Required and quality signals                                                 |
 | AI-assisted development | Used throughout and described honestly in the README (what it accelerated, what was reviewed by hand)                                                    | Matches the job requirement                                                  |
 
 **Third-party integrations:** none required; the mock receiver replaces real customer endpoints.
@@ -380,7 +380,7 @@ Checkmarks show what is built (✅) and what is not yet (⬜). The per-task stat
 
 - ⬜ React dashboard: endpoints and subscriptions, virtualized infinite delivery log with filters, live updates ("N new" pill), replay and cancellable bulk replay (Redux-saga)
 - ⬜ Dashboard gateway with per-tenant bindings and RxJS batching
-- ⬜ Prometheus metrics, structured logs with correlation ids
+- ✅ Prometheus metrics, structured logs with correlation ids
 - ⬜ README with architecture, decisions, scale-up table, measured results, and the demo script; optional GitLab CI and k3s notes as the next step
 
 **Validation:** all three demo scenes run end to end; `explain()` outputs saved for the log queries; README results table complete.

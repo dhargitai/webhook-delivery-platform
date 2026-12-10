@@ -6,6 +6,7 @@ export {
   type EndpointUrlResult,
 } from './endpoint-url.js';
 export { UuidV7EventIdGenerator } from './uuid-event-id-generator.js';
+export { uuidV7Millis } from './uuid-v7-time.js';
 export { createDatabase, type Database } from './db/database.js';
 export { type ApiKeysTable } from './db/schema.js';
 export { KyselyEventStore } from './db/kysely-event-store.js';
@@ -68,6 +69,7 @@ export {
   CircuitBreaker,
   type CircuitBreakerOptions,
   type CircuitStatus,
+  countOpenCircuits,
   DEFAULT_CIRCUIT_BREAKER,
   type EndpointCircuit,
 } from './circuit-breaker.js';
@@ -112,6 +114,7 @@ export {
   type EventPurgerOptions,
   KyselyEventPurger,
 } from './outbox/kysely-event-purger.js';
+export { countUnpublished } from './outbox/count-unpublished.js';
 export { KyselyOutboxStore } from './outbox/kysely-outbox-store.js';
 export { KyselyReplayOutboxStore } from './outbox/kysely-replay-outbox-store.js';
 export {

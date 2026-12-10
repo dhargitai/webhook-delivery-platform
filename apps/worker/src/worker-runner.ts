@@ -35,9 +35,14 @@ import {
   MalformedMessageError,
   RequeueError,
 } from '@wdp/messaging';
-import { deliveryLogContext, messageLogContext } from '@wdp/observability';
+import {
+  type DeliveryMetrics,
+  deliveryLogContext,
+  messageLogContext,
+} from '@wdp/observability';
 import type { ConsumeMessage } from 'amqplib';
 import { Kysely } from 'kysely';
+import { attemptObservation } from './attempt-metrics.js';
 import { BrokerRetryPublisher } from './broker-retry-publisher.js';
 import { workerConfig } from './config/worker.config.js';
 import { JobMessageHandler } from './job-message-handler.js';
@@ -45,6 +50,7 @@ import { type RetryHandled, RetryHandler } from './retry-handler.js';
 import {
   ATTEMPT_LOG,
   CIRCUIT_BREAKER,
+  DELIVERY_METRICS,
   ENDPOINT_LIMITER,
   SECRET_OPENER,
 } from './tokens.js';
@@ -71,6 +77,7 @@ export class WorkerRunner
     @Inject(CIRCUIT_BREAKER) private readonly breaker: EndpointCircuit,
     @Inject(ENDPOINT_LIMITER) private readonly limiter: EndpointSlots,
     @Inject(SECRET_OPENER) private readonly secrets: SecretOpener,
+    @Inject(DELIVERY_METRICS) private readonly metrics: DeliveryMetrics,
     @Inject(workerConfig.KEY)
     private readonly config: ConfigType<typeof workerConfig>,
   ) {}
@@ -149,6 +156,11 @@ export class WorkerRunner
         ),
         this.attemptLog,
         () => new Date(),
+        // Counted once logged, so the metrics match the attempt log.
+        (record, outcome) => {
+          const observation = attemptObservation(record, outcome);
+          if (observation) this.metrics.recordAttempt(observation);
+        },
       ),
       new BrokerRetryPublisher(
         new ConfirmPublisher(retryChannel),

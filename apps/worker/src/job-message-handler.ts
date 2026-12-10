@@ -1,6 +1,7 @@
 import {
   type AttemptLog,
   type AttemptOutcome,
+  type AttemptRecord,
   type DeliveryJob,
   toAttemptRecord,
 } from '@wdp/core';
@@ -19,6 +20,9 @@ export interface HandledJob {
  * log record, so an acked job is always in the log. Anything it throws, a
  * malformed message or a log that cannot be written included, makes the
  * consumer reject the message without requeueing, which dead-letters it.
+ *
+ * `onLogged` hears of each attempt once its record is written, so whatever it
+ * counts (the metrics) matches the log: a write that fails reports nothing.
  */
 export class JobMessageHandler {
   constructor(
@@ -27,6 +31,10 @@ export class JobMessageHandler {
     },
     private readonly log: AttemptLog,
     private readonly now: () => Date,
+    private readonly onLogged?: (
+      record: AttemptRecord,
+      outcome: AttemptOutcome,
+    ) => void,
   ) {}
 
   async handle(message: ConsumeMessage): Promise<HandledJob> {
@@ -36,7 +44,10 @@ export class JobMessageHandler {
     const outcome = await this.delivery.attempt(job);
     // A skipped attempt made no call, so it has no record.
     const record = toAttemptRecord(job, outcome, startedAt);
-    if (record) await this.log.record(record);
+    if (record) {
+      await this.log.record(record);
+      this.onLogged?.(record, outcome);
+    }
     return { job, outcome };
   }
 }
