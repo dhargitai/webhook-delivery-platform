@@ -49,9 +49,10 @@ class SlowAttemptLog extends AttemptLog {
     this.release = resolve;
   });
 
-  async record(record: AttemptRecord): Promise<void> {
+  async record(record: AttemptRecord): Promise<string> {
     await this.gate;
     this.records.push(record);
+    return `${this.records.length}`.padStart(24, '0');
   }
 }
 

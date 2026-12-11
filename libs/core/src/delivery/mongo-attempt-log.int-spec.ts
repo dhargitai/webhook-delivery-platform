@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { type Collection, type Document, MongoClient } from 'mongodb';
+import { type Collection, type Document, MongoClient, ObjectId } from 'mongodb';
 import {
   afterAll,
   beforeAll,
@@ -148,6 +148,18 @@ describe('MongoAttemptLog (real MongoDB)', () => {
       expect(
         await collection.countDocuments({ delivery_id: 'delivery-1' }),
       ).toBe(2);
+    });
+
+    it('resolves with the id the attempt is stored under, the one its cursor and the API use', async () => {
+      await log.record(success);
+      const id = await log.record(failure);
+
+      expect(id).toMatch(/^[0-9a-f]{24}$/);
+      const document = await collection.findOne({ _id: new ObjectId(id) });
+      expect(document).toMatchObject({
+        delivery_id: 'delivery-1',
+        attempt_no: 2,
+      });
     });
   });
 
