@@ -8,6 +8,9 @@ export const envSchema = z.object({
   // HTTP port of the gateway (the API uses 3000, the worker 3001 with the
   // host range 3001-3002 for a second replica, the mock receiver 4000).
   PORT: z.coerce.number().int().positive().default(3003),
+  // Verifies the dashboard's access tokens in the Socket.IO handshake: the
+  // same value the API signs them with. No default; at least 32 characters.
+  DASHBOARD_JWT_SECRET: z.string().min(32),
 });
 
 export type Env = z.output<typeof envSchema>;

@@ -22,7 +22,7 @@ x-app: &app
     SECRETS_KEK_V1: 6inPYvmHTW2Ggzhksv+Gv6E0oIPMY3jm8VrFXXDfb0I=
     # Development only too: signs the dashboard's access tokens. The API
     # issues them at login; the gateway verifies them with the same value.
-    DASHBOARD_JWT_SECRET: dev-only-dashboard-jwt-secret-change-me-0001
+    DASHBOARD_JWT_SECRET: &dashboard-jwt-secret dev-only-dashboard-jwt-secret-change-me-0001
 
 # The long-running services. Docker restarts them after a crash or a failed
 # boot (a non-zero exit), for example a worker that started while Mongo was
@@ -199,14 +199,16 @@ services:
       timeout: 5s
       retries: 20
 
-  # The dashboard gateway. Only its status endpoint exists so far; it needs no
-  # dependency until it binds the attempt feed on the broker and checks the
-  # dashboard's token (Tasks 37 and 38).
+  # The dashboard gateway: GET /status, and the dashboard's Socket.IO endpoint,
+  # whose handshake needs a dashboard token (the API's, so the same secret). It
+  # needs no other dependency until it binds the attempt feed on the broker
+  # (Task 37).
   gateway:
     <<: *service
     command: ['node', 'apps/gateway/dist/main.js']
     environment:
       PORT: '3003'
+      DASHBOARD_JWT_SECRET: *dashboard-jwt-secret
     ports:
       - '3003:3003'
     healthcheck:

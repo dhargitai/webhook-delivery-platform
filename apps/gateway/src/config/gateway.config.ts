@@ -5,5 +5,7 @@ export const gatewayConfig = registerAs('gateway', () => {
   const env = loadEnv();
   return {
     port: env.PORT,
+    /** Verifies the dashboard's access tokens. */
+    dashboardJwtSecret: env.DASHBOARD_JWT_SECRET,
   };
 });
