@@ -31,6 +31,12 @@ export {
   verifyPassword,
 } from './password-hash.js';
 export {
+  DASHBOARD_TOKEN_TTL_SECONDS,
+  type DashboardTokenClaims,
+  DashboardTokens,
+  type IssuedDashboardToken,
+} from './dashboard-token.js';
+export {
   generateEndpointSecret,
   SECRET_ROTATION_OVERLAP_SECONDS,
 } from './endpoint-secret.js';
