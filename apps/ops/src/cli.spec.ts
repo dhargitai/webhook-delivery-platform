@@ -64,6 +64,32 @@ describe('parseSeedArgs', () => {
   });
 
   it.each([
+    { argv: ['--email', 'ops@acme.test'], email: 'ops@acme.test' },
+    { argv: ['--email=ops@acme.test'], email: 'ops@acme.test' },
+  ])('reads the login email from $argv', ({ argv, email }) => {
+    expect(parseSeedArgs(argv)).toEqual({ tenantName: 'demo', email });
+  });
+
+  it('reads the tenant and the email together', () => {
+    expect(
+      parseSeedArgs(['--tenant', 'acme', '--email', 'ops@acme.test']),
+    ).toEqual({ tenantName: 'acme', email: 'ops@acme.test' });
+  });
+
+  it.each([
+    { name: 'an --email without a value', argv: ['--email'] },
+    { name: 'an empty email', argv: ['--email', ''] },
+    { name: 'an email without an @', argv: ['--email', 'ops.acme.test'] },
+    {
+      name: 'an email with nothing before the @',
+      argv: ['--email', '@acme.test'],
+    },
+    { name: 'an email with nothing after the @', argv: ['--email', 'ops@'] },
+  ])('rejects $name with a usage hint', ({ argv }) => {
+    expect(() => parseSeedArgs(argv)).toThrow(/usage/i);
+  });
+
+  it.each([
     { name: 'a flag it does not know', argv: ['--nope'] },
     { name: 'a --tenant without a value', argv: ['--tenant'] },
     { name: 'an empty tenant name', argv: ['--tenant', ''] },

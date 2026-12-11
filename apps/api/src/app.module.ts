@@ -5,6 +5,7 @@ import { AttemptsModule } from './attempts/attempts.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { ProblemDetailsFilter } from './common/problem-details.filter.js';
 import { appConfig } from './config/app.config.js';
+import { authConfig } from './config/auth.config.js';
 import { databaseConfig } from './config/database.config.js';
 import { envSchema } from './config/env.schema.js';
 import { ingestConfig } from './config/ingest.config.js';
@@ -29,6 +30,7 @@ import { InfrastructureModule } from './infrastructure/infrastructure.module.js'
         ingestConfig,
         ssrfConfig,
         secretsConfig,
+        authConfig,
       ],
       validationSchema: envSchema,
     }),

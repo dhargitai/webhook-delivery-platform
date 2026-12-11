@@ -4,6 +4,7 @@ import { Test } from '@nestjs/testing';
 import {
   createDatabase,
   generateApiKey,
+  hashPassword,
   MongoAttemptLog,
   type Database,
   type SecretCipher,
@@ -11,12 +12,21 @@ import {
 import {
   createTestDatabase,
   testCipher,
+  testDashboardSecret,
   testKek,
   type TestDatabase,
 } from '@wdp/core/testing';
 import type { Kysely } from 'kysely';
 import { MongoClient } from 'mongodb';
 import { inject } from 'vitest';
+
+export interface SeededTenant {
+  tenantId: string;
+  key: string;
+  /** The dashboard user's login. */
+  email: string;
+  password: string;
+}
 
 export interface TestApp {
   app: NestExpressApplication;
@@ -30,8 +40,13 @@ export interface TestApp {
    * boot in production.
    */
   attempts: MongoAttemptLog;
-  /** A fresh tenant with its own API key, so buckets and data never overlap. */
-  seedTenant(): Promise<{ tenantId: string; key: string }>;
+  /** The app's `DASHBOARD_JWT_SECRET`, to check the tokens it issues. */
+  dashboardSecret: string;
+  /**
+   * A fresh tenant with its own API key and dashboard user, so buckets and
+   * data never overlap.
+   */
+  seedTenant(): Promise<SeededTenant>;
   close(): Promise<void>;
 }
 
@@ -56,6 +71,8 @@ export async function startTestApp(
   // A KEK of its own, unless the spec brings one.
   const kek = env.SECRETS_KEK_V1 ?? testKek();
   process.env.SECRETS_KEK_V1 = kek;
+  const dashboardSecret = env.DASHBOARD_JWT_SECRET ?? testDashboardSecret();
+  process.env.DASHBOARD_JWT_SECRET = dashboardSecret;
   Object.assign(process.env, env);
 
   const { AppModule } = await import('../../src/app.module.js');
@@ -80,6 +97,7 @@ export async function startTestApp(
     db,
     cipher: testCipher(kek),
     attempts,
+    dashboardSecret,
     async seedTenant() {
       const tenant = await db
         .insertInto('tenants')
@@ -91,7 +109,19 @@ export async function startTestApp(
         .insertInto('api_keys')
         .values({ tenant_id: tenant.id, prefix, key_hash: hash })
         .execute();
-      return { tenantId: tenant.id, key };
+      const email = `user-${randomUUID()}@acme.test`;
+      const password = `pw-${randomUUID()}`;
+      await db
+        .insertInto('users')
+        .values({
+          tenant_id: tenant.id,
+          email,
+          // A low scrypt cost keeps the many seeding specs fast; the login
+          // reads the cost from the stored hash.
+          password_hash: await hashPassword(password, { cost: 1024 }),
+        })
+        .execute();
+      return { tenantId: tenant.id, key, email, password };
     },
     async close() {
       await app.close();

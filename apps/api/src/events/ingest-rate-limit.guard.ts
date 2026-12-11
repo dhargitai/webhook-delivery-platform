@@ -8,7 +8,7 @@ import { RateLimitExceededError } from '@wdp/domain';
 import type { AuthenticatedRequest } from '../auth/authenticated-request.js';
 
 /**
- * Per-tenant ingest limit. Runs after the global ApiKeyGuard (which supplies
+ * Per-tenant ingest limit. Runs after the global TenantAuthGuard (which supplies
  * the tenant) and before body validation, so a flooding tenant is turned away
  * cheaply.
  */

@@ -5,6 +5,7 @@ import {
   IdempotencyConflictError,
   InvalidCursorError,
   RateLimitExceededError,
+  InvalidCredentialsError,
   SecretRotationInProgressError,
   UrlNotAllowedError,
 } from '@wdp/domain';
@@ -82,6 +83,19 @@ describe('toProblem', () => {
     expect(problem.body).toMatchObject({
       status: 404,
       code: 'ENDPOINT_NOT_FOUND',
+    });
+  });
+
+  it('maps refused login credentials to 401 with one message for every cause', () => {
+    const problem = toProblem(new InvalidCredentialsError());
+
+    expect(problem.status).toBe(401);
+    expect(problem.body).toEqual({
+      type: 'about:blank',
+      title: 'Unauthorized',
+      status: 401,
+      code: 'INVALID_CREDENTIALS',
+      detail: 'Invalid email or password',
     });
   });
 

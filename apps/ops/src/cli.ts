@@ -1,7 +1,9 @@
 import { parseKek } from '@wdp/core';
 import { z } from 'zod';
 
-const SEED_USAGE = 'usage: seed [--tenant <name>]';
+const SEED_USAGE = 'usage: seed [--tenant <name>] [--email <address>]';
+// Only the shape: something on each side of a single @.
+const EMAIL = /^[^@\s]+@[^@\s]+$/;
 const KEK_HINT =
   'Set it to the standard base64 of 32 random bytes, the same key the API and the worker use (generate one with `openssl rand -base64 32`).';
 
@@ -35,27 +37,38 @@ export function readKek(env: Record<string, string | undefined>): Buffer {
 
 export interface SeedArgs {
   tenantName: string;
+  /** The dashboard user's login; absent means the seed's default for the tenant. */
+  email?: string;
 }
 
-/** Reads `--tenant <name>` or `--tenant=<name>`; the tenant is called "demo" by default. */
+/**
+ * Reads `--tenant <name>` and `--email <address>`, each also as `--flag=value`.
+ * The tenant is called "demo" by default.
+ */
 export function parseSeedArgs(argv: readonly string[]): SeedArgs {
-  let tenantName = 'demo';
+  const args: SeedArgs = { tenantName: 'demo' };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i] ?? '';
-    let value: string | undefined;
-    if (arg === '--tenant') {
-      value = argv[++i];
-    } else if (arg.startsWith('--tenant=')) {
-      value = arg.slice('--tenant='.length);
-    } else {
+    const eq = arg.indexOf('=');
+    const flag = eq === -1 ? arg : arg.slice(0, eq);
+    if (flag !== '--tenant' && flag !== '--email') {
       throw new Error(`unexpected argument "${arg}"\n${SEED_USAGE}`);
     }
+    const value = eq === -1 ? argv[++i] : arg.slice(eq + 1);
     if (value === undefined || value.trim() === '') {
-      throw new Error(`--tenant needs a name\n${SEED_USAGE}`);
+      throw new Error(`${flag} needs a value\n${SEED_USAGE}`);
     }
-    tenantName = value;
+    if (flag === '--tenant') {
+      args.tenantName = value;
+    } else if (EMAIL.test(value)) {
+      args.email = value;
+    } else {
+      throw new Error(
+        `--email must be an address such as ops@acme.test, got "${value}"\n${SEED_USAGE}`,
+      );
+    }
   }
-  return { tenantName };
+  return args;
 }
 
 const LOAD_TEST_USAGE =

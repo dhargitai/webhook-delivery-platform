@@ -13,6 +13,7 @@ import {
   createTestDatabase,
   type TestDatabase,
   testKek,
+  testDashboardSecret,
 } from '@wdp/core/testing';
 import { deliveryId } from '@wdp/domain';
 import {
@@ -65,6 +66,7 @@ describe('Phase 1 pipeline (e2e)', () => {
     // Required by the API; this spec reads no attempts, so nothing connects.
     process.env.MONGO_URL = inject('mongoUrl');
     process.env.SECRETS_KEK_V1 = testKek();
+    process.env.DASHBOARD_JWT_SECRET = testDashboardSecret();
     process.env.RABBITMQ_URL = inject('rabbitUrl');
     process.env.BROKER_NAMESPACE = namespace;
     process.env.LANE_COUNT = String(LANES);
