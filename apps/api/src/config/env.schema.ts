@@ -28,6 +28,11 @@ export const envSchema = z.object({
       return z.NEVER;
     }
   }),
+  // The HS256 secret of the dashboard's access tokens: the API issues them at
+  // login, and the gateway verifies them with the same value. No default; at
+  // least 32 characters, since a short HMAC key can be brute-forced offline.
+  // Generate one with `openssl rand -base64 32`.
+  DASHBOARD_JWT_SECRET: z.string().min(32),
   // Per-tenant ingest limit (PRD: 100 events/s sustained, burst 200).
   INGEST_RATE_PER_SECOND: z.coerce.number().positive().default(100),
   INGEST_BURST: z.coerce.number().int().positive().default(200),

@@ -1,10 +1,20 @@
 import { UnauthorizedException } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
 import { ExecutionContextHost } from '@nestjs/core/helpers/execution-context-host.js';
 import { generateApiKey } from '@wdp/core';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { type ApiKeyRecord, ApiKeyRepository } from './api-key.repository.js';
 import { ApiKeyGuard } from './api-key.guard.js';
 import type { AuthenticatedRequest } from './authenticated-request.js';
+import { Public } from './public.decorator.js';
+
+/** Stand-ins for a controller, so the guard can read route metadata. */
+class SomeController {
+  guarded(): void {}
+
+  @Public()
+  open(): void {}
+}
 
 class FakeApiKeyRepository extends ApiKeyRepository {
   readonly records = new Map<string, ApiKeyRecord>();
@@ -14,11 +24,19 @@ class FakeApiKeyRepository extends ApiKeyRepository {
   }
 }
 
-function contextFor(authorization: string | undefined) {
+function contextFor(
+  authorization: string | undefined,
+  handler: 'guarded' | 'open' = 'guarded',
+) {
   const request = {
     headers: authorization === undefined ? {} : { authorization },
   } as AuthenticatedRequest;
-  return { request, context: new ExecutionContextHost([request]) };
+  const context = new ExecutionContextHost(
+    [request],
+    SomeController,
+    SomeController.prototype[handler],
+  );
+  return { request, context };
 }
 
 describe('ApiKeyGuard', () => {
@@ -27,7 +45,7 @@ describe('ApiKeyGuard', () => {
 
   beforeEach(() => {
     repo = new FakeApiKeyRepository();
-    guard = new ApiKeyGuard(repo);
+    guard = new ApiKeyGuard(repo, new Reflector());
   });
 
   function issueKey(overrides: Partial<ApiKeyRecord> = {}) {
@@ -96,5 +114,12 @@ describe('ApiKeyGuard', () => {
     await expect(guard.canActivate(context)).rejects.toBeInstanceOf(
       UnauthorizedException,
     );
+  });
+
+  it('lets a request through to a @Public route without credentials', async () => {
+    const { request, context } = contextFor(undefined, 'open');
+
+    await expect(guard.canActivate(context)).resolves.toBe(true);
+    expect(request.tenantId).toBeUndefined();
   });
 });

@@ -3,6 +3,7 @@ import { HttpException } from '@nestjs/common';
 import {
   CircuitStatusUnavailableError,
   IdempotencyConflictError,
+  InvalidCredentialsError,
   InvalidCursorError,
   NotFoundError,
   RateLimitExceededError,
@@ -102,6 +103,9 @@ export function toProblem(exception: unknown): Problem {
       detail: exception.message,
       code: exception.code,
     });
+  }
+  if (exception instanceof InvalidCredentialsError) {
+    return problem(401, { detail: exception.message, code: exception.code });
   }
   if (exception instanceof RateLimitExceededError) {
     return problem(

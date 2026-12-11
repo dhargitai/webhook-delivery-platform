@@ -9,6 +9,7 @@ const required = {
   REDIS_URL: 'redis://localhost',
   MONGO_URL: 'mongodb://localhost:27017',
   SECRETS_KEK_V1: KEK.toString('base64'),
+  DASHBOARD_JWT_SECRET: 'a-dashboard-secret-of-at-least-32-chars',
 };
 
 describe('api env schema', () => {
@@ -29,6 +30,7 @@ describe('api env schema', () => {
     'REDIS_URL',
     'MONGO_URL',
     'SECRETS_KEK_V1',
+    'DASHBOARD_JWT_SECRET',
   ] as const)('requires %s', (name) => {
     const { [name]: _removed, ...rest } = required;
 
@@ -46,6 +48,10 @@ describe('api env schema', () => {
     },
     { name: 'a KEK that is not base64', env: { SECRETS_KEK_V1: 'not-a-key' } },
     { name: 'an empty MongoDB URL', env: { MONGO_URL: '' } },
+    {
+      name: 'a dashboard token secret under 32 characters',
+      env: { DASHBOARD_JWT_SECRET: 'x'.repeat(31) },
+    },
     { name: 'an empty MongoDB database name', env: { MONGO_DB: '' } },
   ])('rejects $name', ({ env }) => {
     expect(envSchema.safeParse({ ...required, ...env }).success).toBe(false);

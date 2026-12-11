@@ -4,6 +4,7 @@ export { CircuitStatusUnavailableError } from './circuit-status-unavailable-erro
 export { EndpointNotFoundError } from './endpoint-not-found-error.js';
 export { EventNotFoundError } from './event-not-found-error.js';
 export { IdempotencyConflictError } from './idempotency-conflict-error.js';
+export { InvalidCredentialsError } from './invalid-credentials-error.js';
 export { InvalidCursorError } from './invalid-cursor-error.js';
 export { RateLimitExceededError } from './rate-limit-exceeded-error.js';
 export { SecretRotationInProgressError } from './secret-rotation-in-progress-error.js';

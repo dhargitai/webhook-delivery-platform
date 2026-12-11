@@ -5,6 +5,7 @@ import {
   createTestDatabase,
   type TestDatabase,
   testKek,
+  testDashboardSecret,
 } from '@wdp/core/testing';
 import type { Kysely } from 'kysely';
 import request from 'supertest';
@@ -26,6 +27,7 @@ describe('seeded API key (e2e)', () => {
     // Required by the API; this spec reads no attempts, so nothing connects.
     process.env.MONGO_URL = inject('mongoUrl');
     process.env.SECRETS_KEK_V1 = testKek();
+    process.env.DASHBOARD_JWT_SECRET = testDashboardSecret();
     const { AppModule } = await import('../apps/api/src/app.module.js');
     const { configureApp } = await import('../apps/api/src/configure-app.js');
     const moduleRef = await Test.createTestingModule({

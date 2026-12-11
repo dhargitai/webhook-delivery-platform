@@ -12,3 +12,4 @@ export {
   testCipher,
   testKek,
 } from './sealed-secret.js';
+export { testDashboardSecret } from './dashboard-auth.js';

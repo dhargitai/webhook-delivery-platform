@@ -20,6 +20,9 @@ x-app: &app
     # every endpoint signing secret. The API seals with it, the worker opens
     # with it. A real deployment injects its own and never commits it.
     SECRETS_KEK_V1: 6inPYvmHTW2Ggzhksv+Gv6E0oIPMY3jm8VrFXXDfb0I=
+    # Development only too: signs the dashboard's access tokens. The API
+    # issues them at login; the gateway verifies them with the same value.
+    DASHBOARD_JWT_SECRET: dev-only-dashboard-jwt-secret-change-me-0001
 
 # The long-running services. Docker restarts them after a crash or a failed
 # boot (a non-zero exit), for example a worker that started while Mongo was

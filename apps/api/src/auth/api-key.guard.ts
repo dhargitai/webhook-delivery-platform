@@ -4,21 +4,35 @@ import {
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
 import { parseApiKey, verifyApiKey } from '@wdp/core';
 import { ApiKeyRepository } from './api-key.repository.js';
 import type { AuthenticatedRequest } from './authenticated-request.js';
+import { IS_PUBLIC } from './public.decorator.js';
 
 const BEARER = /^Bearer (\S+)$/i;
 
 /**
  * Global guard: every route needs a valid, unrevoked API key unless it opts
- * out. Authenticated requests carry `tenantId` for the handlers downstream.
+ * out with `@Public()`. Authenticated requests carry `tenantId` for the
+ * handlers downstream.
  */
 @Injectable()
 export class ApiKeyGuard implements CanActivate {
-  constructor(private readonly keys: ApiKeyRepository) {}
+  constructor(
+    private readonly keys: ApiKeyRepository,
+    private readonly reflector: Reflector,
+  ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
+    const isPublic = this.reflector.getAllAndOverride<boolean | undefined>(
+      IS_PUBLIC,
+      [context.getHandler(), context.getClass()],
+    );
+    if (isPublic === true) {
+      return true;
+    }
+
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
     const rawKey = BEARER.exec(request.headers.authorization ?? '')?.[1];
     const parsed = rawKey === undefined ? null : parseApiKey(rawKey);
