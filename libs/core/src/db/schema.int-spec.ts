@@ -456,6 +456,44 @@ describe('database schema (real Postgres)', () => {
     });
   });
 
+  describe('users', () => {
+    const insertUser = (tenantId: string, email: string) =>
+      pool.query(
+        'INSERT INTO users (tenant_id, email, password_hash) VALUES ($1, $2, $3)',
+        [tenantId, email, 'scrypt$hash'],
+      );
+
+    it('rejects a second user with the same email, even in another tenant', async () => {
+      const email = `user-${randomUUID()}@acme.test`;
+      await insertUser(await insertTenant(), email);
+
+      await expect(
+        insertUser(await insertTenant(), email),
+      ).rejects.toMatchObject(
+        { code: '23505' }, // unique_violation
+      );
+    });
+
+    it('rejects an email that is not lower case, so the unique index is case-insensitive', async () => {
+      await expect(
+        insertUser(await insertTenant(), `Admin-${randomUUID()}@acme.test`),
+      ).rejects.toMatchObject({ code: '23514' }); // check_violation
+    });
+
+    it('is removed together with its tenant', async () => {
+      const tenantId = await insertTenant();
+      await insertUser(tenantId, `user-${randomUUID()}@acme.test`);
+
+      await pool.query('DELETE FROM tenants WHERE id = $1', [tenantId]);
+
+      const { rowCount } = await pool.query(
+        'SELECT 1 FROM users WHERE tenant_id = $1',
+        [tenantId],
+      );
+      expect(rowCount).toBe(0);
+    });
+  });
+
   describe('api_keys', () => {
     it('rejects two keys with the same prefix', async () => {
       const tenantId = await insertTenant();

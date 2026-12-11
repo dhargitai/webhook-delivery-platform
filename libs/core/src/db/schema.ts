@@ -118,6 +118,16 @@ export interface EventsTable {
   >;
 }
 
+export interface UsersTable {
+  id: Generated<string>;
+  tenant_id: string;
+  /** Lower case (a check constraint), unique across tenants. */
+  email: string;
+  /** `scrypt$N$r$p$<salt>$<hash>`, from `hashPassword`. */
+  password_hash: string;
+  created_at: Generated<Date>;
+}
+
 export interface ReplaysTable {
   replay_id: string;
   tenant_id: string;
@@ -140,4 +150,5 @@ export interface Database {
   subscriptions: SubscriptionsTable;
   events: EventsTable;
   replays: ReplaysTable;
+  users: UsersTable;
 }
