@@ -1,7 +1,7 @@
 **Status:** Approved
-**Date:** 2026-12-10
+**Date:** 2026-12-11
 **Author:** David Hargitai
-**Version:** 1.35
+**Version:** 1.36
 **Source PRD:** PRD-v1.15
 
 # Implementation Tasks: Multi-tenant Webhook Delivery Platform
@@ -637,18 +637,18 @@ The six PRD metrics, with endpoint ids kept out of the labels. First-attempt lat
 - [x] Queue depth, attempt outcomes, and delivery and first-attempt latency are exposed
 - [x] `wdp_breaker_open_endpoints` is exposed
 
-### Task 36: Greenfield service setup (gateway) ⬜
+### Task 36: Greenfield service setup (gateway) ✅
 
 **Original Story:** Infrastructure
 **Scope:** `gateway`
 **Blocked by:** None
 
 **What to build:**
-A minimal gateway service accessible in the development environment that returns `200 OK` on `GET /status`.
+A minimal gateway service accessible in the development environment that returns `200 OK` on `GET /status`. Built as a Nest HTTP app in `apps/gateway` (`@wdp/gateway`) and a `gateway` Compose service with a healthcheck, the shape of Task 0's worker. The route has no `/v1` prefix and no auth, and answers `{ "status": "ok" }`. `PORT` defaults to 3003 (decided with the user: the worker's host range is 3001-3002), validated by Zod. It is a liveness check only and the service has no dependency yet (decided with the user: HTTP only); Socket.IO, the broker binding and the token check come with Tasks 37 and 38, on the same port.
 
 **Acceptance Criteria:**
 
-- [ ] `GET /status` returns `200 OK` in the development environment
+- [x] `GET /status` returns `200 OK` in the development environment
 
 ### Task 37: Live attempt feed ⬜
 
