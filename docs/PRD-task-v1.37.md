@@ -1,7 +1,7 @@
 **Status:** Approved
 **Date:** 2026-12-11
 **Author:** David Hargitai
-**Version:** 1.36
+**Version:** 1.37
 **Source PRD:** PRD-v1.15
 
 # Implementation Tasks: Multi-tenant Webhook Delivery Platform
@@ -28,7 +28,7 @@ Tenants publish events through a public REST API, and the platform delivers ever
 - Docker with Compose, for the stack and for Testcontainers.
 - `SECRETS_KEK_V1`: a base64 32-byte key, needed from Task 22.
 - `TIME_SCALE` (default 1, demo 30, tests 1000), needed from Task 16.
-- A JWT signing secret shared by `api` and `gateway`, from Task 38. The PRD does not name it; add it to `.env.example`.
+- `DASHBOARD_JWT_SECRET`: the dashboard tokens' HS256 secret (at least 32 characters), shared by `api` and `gateway`, needed from Task 38.
 - A MongoDB container in the integration test setup (started with Postgres, Redis and RabbitMQ since Task 15).
 - Locked PRD parameters (section 6) must not change without asking.
 
@@ -657,27 +657,27 @@ A minimal gateway service accessible in the development environment that returns
 **Blocked by:** Tasks 14, 36, 38
 
 **What to build:**
-Workers publish attempt summaries to a topic exchange. The gateway binds per connected tenant, batches with `bufferTime(250 ms, max 100)` and pushes over Socket.IO to a `tenant:<id>` room taken from the token.
+Workers publish attempt summaries to a topic exchange. The gateway binds per connected tenant, batches with `bufferTime(250 ms, max 100)` and pushes over Socket.IO to a `tenant:<id>` room taken from the token. The Socket.IO endpoint, its token check and the room join exist since Task 38 (`DashboardGateway`, `tenantRoom`).
 
 **Acceptance Criteria:**
 
 - [ ] A connected tenant receives its own attempts live
 - [ ] A tenant never receives another tenant's attempts
 
-### Task 38: Dashboard auth ⬜
+### Task 38: Dashboard auth ✅
 
 **Original Story:** Security
 **Scope:** `api`, `ops`
 **Blocked by:** Task 1
 
 **What to build:**
-A seeded user per tenant with an `scrypt` password hash and a 1 h JWT, issued by `api`. The API accepts the JWT as well as an API key on the routes the dashboard uses (today every route accepts only API keys), and the gateway verifies the same token.
+A seeded user per tenant with an `scrypt` password hash and a 1 h JWT, issued by `api`. The API accepts the JWT as well as an API key on the routes the dashboard uses (today every route accepts only API keys), and the gateway verifies the same token. Built as `hashPassword`/`verifyPassword`/`generatePassword` and `DashboardTokens` in `@wdp/core`. A password hash is `scrypt$N$r$p$<salt>$<hash>` (N=16384, r=8, p=1, 16-byte salt, 32-byte key), with the parameters read back from the stored string so they can be raised later; scrypt's `maxmem` is capped at 64 MiB, so a corrupt or planted hash cannot make a login allocate without bound, and a malformed one verifies as false. The token library is `jose` (decided with the user): HS256 with claims `sub` (the user id), `tenant_id`, `iss: wdp-api`, `aud: wdp-dashboard`, `iat` and `exp` = iat + 3600 (`DASHBOARD_TOKEN_TTL_SECONDS`); `verify` pins the algorithm, checks issuer and audience, requires `exp` (jose checks it only when present, so a token without one would never expire), `sub` and a non-empty string `tenant_id`, and answers null for every failure. The secret is `DASHBOARD_JWT_SECRET` (at least 32 characters, no default), required by the API and the gateway; Compose sets one dev-only value for both. Migration 0010 adds `users` (`tenant_id` deleted with its tenant, `email` unique across tenants since the login names no tenant, with a check that keeps it lower case so the one unique index makes the login case-insensitive, `password_hash`). The ops `seed` (decided with the user) also creates the tenant's user, `--email` or by default `admin@<tenant slug>.local`, generates a password and prints it once with the API key; a re-run resets the password. The upsert updates only the tenant's own user, so another tenant's email is refused in the same statement, and the run is one transaction, so a refused run keeps no tenant or key either. The login is `POST /v1/auth/tokens` (a token is a resource, so no verb), `@Public()`, with a strict Zod body `{email, password}`, answering `201 {access_token, token_type: "Bearer", expires_in: 3600}`; a wrong password and an unknown email are one `401` problem (`InvalidCredentialsError` in `@wdp/domain`, code `INVALID_CREDENTIALS`), and an unknown email is still checked against a fixed hash with the default parameters, so its response time does not tell which emails exist. `ApiKeyGuard` became `TenantAuthGuard`: on `Authorization: Bearer`, a value of the API-key shape takes the key path as before, anything else is verified as a dashboard token, and either way `request.tenantId` is the key's or the claim's tenant, so `CurrentTenant` and the ingest limit work unchanged; every refusal is the same `401` (`Invalid or missing credentials`). The token is accepted on every route except `POST /v1/events` (decided with the user: ingestion stays an integration's), which carries `@ApiKeyOnly()`; there is no deliveries route (Task 31 built `GET /v1/attempts`), so the criterion's routes are the endpoint routes (subscriptions, rotations and the circuit included), attempts and replays, and replays with a token still spend the tenant's ingest bucket. The gateway (decided with the user: in this task, not Task 37) serves Socket.IO on its HTTP port (`/socket.io/`) through `DashboardGateway`: connection middleware registered in `afterInit` verifies `handshake.auth.token` before a socket is admitted (a refused client gets `connect_error: unauthorized`), and `handleConnection` joins `tenantRoom(tenantId)`, `tenant:<id>` from the claim; a tenant sent in `auth` or the query is never read. No feed is pushed yet (Task 37). Not handled: no brute-force limit on the login; no refresh token or revocation, so a token lives its hour, and a re-seed or a deleted user does not end tokens already issued; CORS for the dashboard's origin (Task 39); the `DASHBOARD_JWT_SECRET` cannot be rotated without logging every user out.
 
 **Acceptance Criteria:**
 
-- [ ] Login returns a token valid for 1 h
-- [ ] The endpoint, delivery, attempt and replay routes accept the token and scope it to its tenant
-- [ ] The socket handshake needs the token and takes the tenant from its claim
+- [x] Login returns a token valid for 1 h
+- [x] The endpoint, delivery, attempt and replay routes accept the token and scope it to its tenant
+- [x] The socket handshake needs the token and takes the tenant from its claim
 
 ### Task 39: Greenfield service setup (dashboard) ⬜
 
