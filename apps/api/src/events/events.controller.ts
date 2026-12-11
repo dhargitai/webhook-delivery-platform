@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { IdempotentIngest } from '@wdp/core';
 import { eventLogContext } from '@wdp/observability';
+import { ApiKeyOnly } from '../auth/api-key-only.decorator.js';
 import { CurrentTenant } from '../auth/current-tenant.decorator.js';
 import { ZodValidationPipe } from '../common/zod-validation.pipe.js';
 import {
@@ -17,7 +18,10 @@ import {
 import { IdempotencyKey } from './idempotency-key.decorator.js';
 import { IngestRateLimitGuard } from './ingest-rate-limit.guard.js';
 
+// Ingestion is machine-to-machine: an integration's API key, never a
+// dashboard user's token.
 @Controller('events')
+@ApiKeyOnly()
 @UseGuards(IngestRateLimitGuard)
 export class EventsController {
   private readonly logger = new Logger(EventsController.name);
