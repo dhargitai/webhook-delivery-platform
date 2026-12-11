@@ -1,0 +1,18 @@
+import { z } from 'zod';
+
+/**
+ * Every environment variable the gateway reads. An invalid value stops it at
+ * boot.
+ */
+export const envSchema = z.object({
+  // HTTP port of the gateway (the API uses 3000, the worker 3001 with the
+  // host range 3001-3002 for a second replica, the mock receiver 4000).
+  PORT: z.coerce.number().int().positive().default(3003),
+});
+
+export type Env = z.output<typeof envSchema>;
+
+/** Parses `process.env`, applying defaults. */
+export function loadEnv(): Env {
+  return envSchema.parse(process.env);
+}
