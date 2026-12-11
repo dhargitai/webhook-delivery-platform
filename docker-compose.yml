@@ -196,6 +196,26 @@ services:
       timeout: 5s
       retries: 20
 
+  # The dashboard gateway. Only its status endpoint exists so far; it needs no
+  # dependency until it binds the attempt feed on the broker and checks the
+  # dashboard's token (Tasks 37 and 38).
+  gateway:
+    <<: *service
+    command: ['node', 'apps/gateway/dist/main.js']
+    environment:
+      PORT: '3003'
+    ports:
+      - '3003:3003'
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://localhost:3003/status').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
   # A stand-in for a customer's endpoint. The worker calls it.
   mock-receiver:
     <<: *service
