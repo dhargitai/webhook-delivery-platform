@@ -25,6 +25,12 @@ export {
   type GeneratedApiKey,
 } from './api-key.js';
 export {
+  generatePassword,
+  hashPassword,
+  type PasswordHashOptions,
+  verifyPassword,
+} from './password-hash.js';
+export {
   generateEndpointSecret,
   SECRET_ROTATION_OVERLAP_SECONDS,
 } from './endpoint-secret.js';
