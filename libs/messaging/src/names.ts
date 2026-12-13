@@ -9,6 +9,21 @@ export const EVENT_PUBLISHED_ROUTING_KEY = 'event.published';
  */
 export const RETRY_READY_ROUTING_KEY = 'retry.ready';
 
+/**
+ * Routing key of a tenant's logged attempts on the attempts exchange. A
+ * gateway binds exactly this key for each tenant it has a dashboard for, so
+ * an id that could split the key or act as a binding wildcard is refused: it
+ * could otherwise reach another tenant's attempts.
+ */
+export function attemptRoutingKey(tenantId: string): string {
+  if (!/^[^.*#]+$/.test(tenantId)) {
+    throw new RangeError(
+      `a tenant id in a routing key must be non-empty, without '.', '*' or '#', got "${tenantId}"`,
+    );
+  }
+  return `tenant.${tenantId}.attempt`;
+}
+
 /** Header: which dispatch attempt a message is on. Absent on the first. */
 export const DISPATCH_ATTEMPT_HEADER = 'x-dispatch-attempt';
 /** Header on a dead-lettered message: what kind of failure put it there. */
@@ -24,6 +39,12 @@ export interface TopologyNames {
   eventsExchange: string;
   dispatchQueue: string;
   deliveriesExchange: string;
+  /**
+   * A topic exchange of every logged attempt, by `attemptRoutingKey`, for the
+   * dashboard's live feed. Best effort: nothing but the gateways' own
+   * short-lived queues is ever bound to it.
+   */
+  attemptsExchange: string;
   /** Receives everything the queues reject or give up on. */
   deadLetterExchange: string;
   deadLetterQueue: string;
@@ -68,6 +89,7 @@ export function topologyNames(namespace = 'wdp'): TopologyNames {
     eventsExchange: `${namespace}.events`,
     dispatchQueue: `${namespace}.dispatch`,
     deliveriesExchange: `${namespace}.deliveries`,
+    attemptsExchange: `${namespace}.attempts`,
     deadLetterExchange: `${namespace}.dlx`,
     deadLetterQueue: `${namespace}.dlq`,
     dispatchRetryQueue: (delayMs) => `${namespace}.dispatch.retry.${delayMs}`,

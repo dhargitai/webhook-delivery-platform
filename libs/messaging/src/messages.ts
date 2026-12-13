@@ -44,6 +44,34 @@ export const deliveryRequestedSchema = z.object({
 });
 export type DeliveryRequested = z.output<typeof deliveryRequestedSchema>;
 
+/**
+ * One logged attempt, published by a worker for the gateways' live feed. The
+ * attempt is the view `GET /v1/attempts` returns (`AttemptView` in
+ * `@wdp/core`), so the dashboard can match it to a fetched page by `id`; the
+ * tenant is outside it, because the view never names the tenant.
+ */
+export const attemptLoggedSchema = z.object({
+  tenantId: z.string().min(1),
+  attempt: z.strictObject({
+    // The attempt log's ObjectId in hex.
+    id: z.string().regex(/^[0-9a-f]{24}$/),
+    endpoint_id: z.string().min(1),
+    event_id: z.string().min(1),
+    delivery_id: z.string().min(1),
+    attempt_no: z.number().int().positive(),
+    ts: z.iso.datetime(),
+    status: z.enum(['success', 'failure']),
+    // Null, never left out, for a field the attempt does not have, as in the
+    // API.
+    http_status: z.number().int().nullable(),
+    latency_ms: z.number().nonnegative(),
+    response_snippet: z.string().nullable(),
+    error: z.string().nullable(),
+    replay_id: z.uuid().nullable(),
+  }),
+});
+export type AttemptLogged = z.output<typeof attemptLoggedSchema>;
+
 /** The body of a message did not match its contract. Retrying cannot fix it. */
 export class MalformedMessageError extends Error {
   constructor(message: string, options?: ErrorOptions) {

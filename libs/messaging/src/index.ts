@@ -15,6 +15,8 @@ export {
   type MessageHandler,
 } from './consumer.js';
 export {
+  attemptLoggedSchema,
+  type AttemptLogged,
   decodeMessage,
   deliveryRequestedSchema,
   encodeMessage,
@@ -24,6 +26,7 @@ export {
   type EventPublished,
 } from './messages.js';
 export {
+  attemptRoutingKey,
   DELIVERY_EXHAUSTED,
   DISPATCH_ATTEMPT_HEADER,
   DISPATCH_EXHAUSTED,
@@ -36,6 +39,7 @@ export {
 } from './names.js';
 export { readQueueDepths } from './queue-depth.js';
 export {
+  declareAttemptFeedTopology,
   declareDispatchRetryTopology,
   declareEventTopology,
   declareRetryTopology,

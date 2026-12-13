@@ -76,6 +76,23 @@ export async function declareEventTopology(
   return names;
 }
 
+/**
+ * Declares the attempts exchange the workers publish logged attempts to and
+ * the gateways bind to. Idempotent. Both sides declare it at boot, since a
+ * publish to an exchange that does not exist closes the channel. Durable, so
+ * it outlives a broker restart; the queues bound to it are the gateways' own.
+ */
+export async function declareAttemptFeedTopology(
+  channel: Channel,
+  { namespace }: EventTopologyOptions = {},
+): Promise<TopologyNames> {
+  const names = topologyNames(namespace);
+  await channel.assertExchange(names.attemptsExchange, 'topic', {
+    durable: true,
+  });
+  return names;
+}
+
 export interface DispatchRetryOptions {
   /** How long a failed event waits before it is dispatched again. */
   delayMs: number;

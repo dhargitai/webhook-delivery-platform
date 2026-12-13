@@ -2,9 +2,10 @@ import { laneRoutingKey } from '@wdp/domain';
 import type { GetMessage } from 'amqplib';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { BrokerConnection } from './connection.js';
-import { EVENT_PUBLISHED_ROUTING_KEY } from './names.js';
+import { attemptRoutingKey, EVENT_PUBLISHED_ROUTING_KEY } from './names.js';
 import { eventually, testingNamespace } from './testing/helpers.js';
 import {
+  declareAttemptFeedTopology,
   declareDispatchRetryTopology,
   declareEventTopology,
   declareRetryTopology,
@@ -626,4 +627,34 @@ describe('declareTopology (real RabbitMQ)', () => {
       ).rejects.toThrow(RangeError);
     },
   );
+  describe('the attempt feed', () => {
+    it("routes a tenant's attempts only to a queue bound for that tenant", async () => {
+      const namespace = testingNamespace();
+      const channel = await conn.createChannel();
+      // Twice: the worker and the gateway both declare it, in either order.
+      await declareAttemptFeedTopology(channel, { namespace });
+      const names = await declareAttemptFeedTopology(channel, { namespace });
+      const queueOf = async (tenantId: string) => {
+        const { queue } = await channel.assertQueue('', { exclusive: true });
+        await channel.bindQueue(
+          queue,
+          names.attemptsExchange,
+          attemptRoutingKey(tenantId),
+        );
+        return queue;
+      };
+      const forA = await queueOf('tenant-a');
+      const forB = await queueOf('tenant-b');
+
+      await publishConfirmed(
+        names.attemptsExchange,
+        attemptRoutingKey('tenant-a'),
+        'for a',
+      );
+
+      await eventually(async () => expect(await take(forA)).toBe('for a'));
+      expect(await take(forB)).toBeNull();
+      await channel.close();
+    });
+  });
 });
