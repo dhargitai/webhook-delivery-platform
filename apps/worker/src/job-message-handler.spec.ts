@@ -3,6 +3,7 @@ import {
   type AttemptRecord,
   AttemptLog,
   type DeliveryJob,
+  type StoredAttempt,
 } from '@wdp/core';
 import { FakeAttemptLog } from '@wdp/core/testing';
 import { encodeMessage, MalformedMessageError } from '@wdp/messaging';
@@ -49,9 +50,10 @@ class SlowAttemptLog extends AttemptLog {
     this.release = resolve;
   });
 
-  async record(record: AttemptRecord): Promise<void> {
+  async record(record: AttemptRecord): Promise<string> {
     await this.gate;
     this.records.push(record);
+    return `${this.records.length}`.padStart(24, '0');
   }
 }
 
@@ -278,15 +280,15 @@ describe('JobMessageHandler', () => {
   describe('once an attempt is logged', () => {
     it('reports the record and the outcome after the record is written', async () => {
       const slow = new SlowAttemptLog();
-      const seen: { record: AttemptRecord; outcome: AttemptOutcome }[] = [];
+      const seen: { attempt: StoredAttempt; outcome: AttemptOutcome }[] = [];
       let writtenWhenReported: boolean | undefined;
       const observed = new JobMessageHandler(
         delivery,
         slow,
         () => clock,
-        (record, outcome) => {
-          writtenWhenReported = slow.records.includes(record);
-          seen.push({ record, outcome });
+        (attempt, outcome) => {
+          writtenWhenReported = slow.records.length === 1;
+          seen.push({ attempt, outcome });
         },
       );
 
@@ -298,8 +300,25 @@ describe('JobMessageHandler', () => {
 
       expect(writtenWhenReported).toBe(true);
       expect(seen).toEqual([
-        { record: slow.records[0], outcome: delivery.outcome },
+        {
+          attempt: { ...slow.records[0], id: expect.any(String) },
+          outcome: delivery.outcome,
+        },
       ]);
+    });
+
+    it('reports the attempt with the id the log stored it under', async () => {
+      const seen: StoredAttempt[] = [];
+      const observed = new JobMessageHandler(
+        delivery,
+        log,
+        () => clock,
+        (attempt) => seen.push(attempt),
+      );
+
+      await observed.handle(message(encodeMessage(valid)));
+
+      expect(seen).toEqual([{ ...log.records[0], id: log.ids[0] }]);
     });
 
     it('reports nothing when the record cannot be written', async () => {

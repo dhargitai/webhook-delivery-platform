@@ -7,5 +7,7 @@ export const gatewayConfig = registerAs('gateway', () => {
     port: env.PORT,
     /** Verifies the dashboard's access tokens. */
     dashboardJwtSecret: env.DASHBOARD_JWT_SECRET,
+    rabbitmqUrl: env.RABBITMQ_URL,
+    brokerNamespace: env.BROKER_NAMESPACE,
   };
 });

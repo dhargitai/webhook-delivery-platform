@@ -3,13 +3,11 @@ import {
   AttemptHistory,
   decodeAttemptCursor,
   encodeAttemptCursor,
+  toAttemptView,
 } from '@wdp/core';
 import { CurrentTenant } from '../auth/current-tenant.decorator.js';
 import { ZodValidationPipe } from '../common/zod-validation.pipe.js';
-import {
-  type AttemptPageResponse,
-  toAttemptResponse,
-} from './attempt.response.js';
+import type { AttemptPageResponse } from './attempt.response.js';
 import {
   type ListAttemptsQuery,
   listAttemptsSchema,
@@ -42,7 +40,7 @@ export class AttemptsController {
     });
     const last = page.attempts.at(-1);
     return {
-      data: page.attempts.map(toAttemptResponse),
+      data: page.attempts.map(toAttemptView),
       next_cursor:
         page.hasMore && last !== undefined
           ? encodeAttemptCursor({ ts: last.ts, id: last.id })

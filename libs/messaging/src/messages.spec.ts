@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  attemptLoggedSchema,
   decodeMessage,
   deliveryRequestedSchema,
   encodeMessage,
@@ -195,6 +196,77 @@ describe('encodeMessage / decodeMessage', () => {
         encodeMessage({ ...event, createdAt: 'yesterday' }),
         eventPublishedSchema,
       ),
+    ).toThrow(MalformedMessageError);
+  });
+});
+
+describe('attemptLoggedSchema', () => {
+  const attempt = {
+    id: '6756f1c2a1b2c3d4e5f60718',
+    endpoint_id: 'endpoint-1',
+    event_id: '018f0000-0000-7000-8000-000000000001',
+    delivery_id: 'a'.repeat(64),
+    attempt_no: 2,
+    ts: '2026-12-11T12:00:00.250Z',
+    status: 'failure',
+    http_status: 503,
+    latency_ms: 41,
+    response_snippet: 'unavailable',
+    error: 'http_error: HTTP 503',
+    replay_id: null,
+  };
+  const logged = { tenantId: 'tenant-a', attempt };
+
+  it('round-trips a logged attempt', () => {
+    expect(decodeMessage(encodeMessage(logged), attemptLoggedSchema)).toEqual(
+      logged,
+    );
+  });
+
+  it('takes null for every field an attempt may not have', () => {
+    const bare = {
+      ...attempt,
+      http_status: null,
+      response_snippet: null,
+      error: null,
+      replay_id: null,
+    };
+    expect(
+      attemptLoggedSchema.safeParse({ ...logged, attempt: bare }).success,
+    ).toBe(true);
+  });
+
+  it.each([
+    { name: 'without a tenant', message: { attempt } },
+    { name: 'with an empty tenant', message: { tenantId: '', attempt } },
+    {
+      name: 'with an id that is not an ObjectId in hex',
+      message: { ...logged, attempt: { ...attempt, id: 'attempt-1' } },
+    },
+    {
+      name: 'with a time that is not ISO',
+      message: { ...logged, attempt: { ...attempt, ts: 'yesterday' } },
+    },
+    {
+      name: 'with an unknown status',
+      message: { ...logged, attempt: { ...attempt, status: 'pending' } },
+    },
+    {
+      name: 'with a field the view does not have',
+      message: { ...logged, attempt: { ...attempt, tenant_id: 'tenant-a' } },
+    },
+    {
+      name: 'with a nullable field left out rather than null',
+      message: {
+        ...logged,
+        attempt: Object.fromEntries(
+          Object.entries(attempt).filter(([key]) => key !== 'replay_id'),
+        ),
+      },
+    },
+  ])('refuses a message $name', ({ message }) => {
+    expect(() =>
+      decodeMessage(encodeMessage(message), attemptLoggedSchema),
     ).toThrow(MalformedMessageError);
   });
 });

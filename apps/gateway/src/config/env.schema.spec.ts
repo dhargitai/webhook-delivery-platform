@@ -3,11 +3,21 @@ import { envSchema } from './env.schema.js';
 
 const required = {
   DASHBOARD_JWT_SECRET: 'a-dashboard-secret-of-at-least-32-chars',
+  RABBITMQ_URL: 'amqp://guest:guest@localhost:5672',
 };
 
 describe('gateway env schema', () => {
   it('defaults the port to 3003, the one Compose maps', () => {
-    expect(envSchema.parse(required)).toEqual({ ...required, PORT: 3003 });
+    expect(envSchema.parse(required).PORT).toBe(3003);
+  });
+
+  it("defaults the broker namespace to the services' own, wdp", () => {
+    expect(envSchema.parse(required).BROKER_NAMESPACE).toBe('wdp');
+  });
+
+  it('requires the broker URL, where the live attempt feed comes from', () => {
+    const { RABBITMQ_URL: _omitted, ...rest } = required;
+    expect(envSchema.safeParse(rest).success).toBe(false);
   });
 
   it('reads the port from its string form', () => {
@@ -20,7 +30,8 @@ describe('gateway env schema', () => {
 
   it('rejects a dashboard token secret under 32 characters', () => {
     expect(
-      envSchema.safeParse({ DASHBOARD_JWT_SECRET: 'x'.repeat(31) }).success,
+      envSchema.safeParse({ ...required, DASHBOARD_JWT_SECRET: 'x'.repeat(31) })
+        .success,
     ).toBe(false);
   });
 

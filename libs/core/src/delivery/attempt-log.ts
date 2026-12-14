@@ -26,9 +26,13 @@ export interface AttemptRecord {
   replayId?: string;
 }
 
-/** Durable log of every attempt. Resolves once the record is stored. */
+/**
+ * Durable log of every attempt. `record` resolves once the record is stored,
+ * with the id it is stored under: the one `GET /v1/attempts` returns and its
+ * cursor carries, so a live copy of the attempt can be matched to it.
+ */
 export abstract class AttemptLog {
-  abstract record(record: AttemptRecord): Promise<void>;
+  abstract record(record: AttemptRecord): Promise<string>;
 }
 
 /**

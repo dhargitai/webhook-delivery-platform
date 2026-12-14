@@ -1,4 +1,4 @@
-import type { Collection, Document } from 'mongodb';
+import { type Collection, type Document, ObjectId } from 'mongodb';
 import { LOG_INDEXES, toDocument } from './attempt-document.js';
 import { AttemptLog, type AttemptRecord } from './attempt-log.js';
 
@@ -27,7 +27,11 @@ export class MongoAttemptLog extends AttemptLog {
     );
   }
 
-  async record(record: AttemptRecord): Promise<void> {
-    await this.attempts.insertOne(toDocument(record));
+  async record(record: AttemptRecord): Promise<string> {
+    // The id is chosen here rather than read back from `insertedId`, which
+    // the driver cannot type for a schemaless collection.
+    const id = new ObjectId();
+    await this.attempts.insertOne({ _id: id, ...toDocument(record) });
+    return id.toHexString();
   }
 }

@@ -1,6 +1,10 @@
 import { laneRoutingKey } from '@wdp/domain';
 import { describe, expect, it } from 'vitest';
-import { RETRY_READY_ROUTING_KEY, topologyNames } from './names.js';
+import {
+  attemptRoutingKey,
+  RETRY_READY_ROUTING_KEY,
+  topologyNames,
+} from './names.js';
 import { DELIVERY_LIMIT, quorumQueueArguments } from './topology.js';
 
 describe('topologyNames', () => {
@@ -101,5 +105,27 @@ describe('quorumQueueArguments', () => {
 
   it('limits redeliveries to 5, as the PRD locks', () => {
     expect(DELIVERY_LIMIT).toBe(5);
+  });
+});
+
+describe('the attempt feed names', () => {
+  it('names the attempts exchange in the namespace', () => {
+    expect(topologyNames().attemptsExchange).toBe('wdp.attempts');
+    expect(topologyNames('t1').attemptsExchange).toBe('t1.attempts');
+  });
+
+  it("routes a tenant's attempts by tenant.<id>.attempt", () => {
+    expect(attemptRoutingKey('0193b1f0-0000-7000-8000-000000000001')).toBe(
+      'tenant.0193b1f0-0000-7000-8000-000000000001.attempt',
+    );
+  });
+
+  it.each([
+    { name: 'a dot, which would add a word to the key', tenantId: 'a.b' },
+    { name: 'a star, a one-word wildcard in a binding', tenantId: '*' },
+    { name: 'a hash, a many-word wildcard in a binding', tenantId: '#' },
+    { name: 'nothing', tenantId: '' },
+  ])('refuses a tenant id with $name', ({ tenantId }) => {
+    expect(() => attemptRoutingKey(tenantId)).toThrow(RangeError);
   });
 });

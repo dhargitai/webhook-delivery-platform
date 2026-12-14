@@ -3,8 +3,17 @@ import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { DashboardTokens } from '@wdp/core';
 import { testDashboardSecret } from '@wdp/core/testing';
+import { testingNamespace } from '@wdp/messaging/testing';
 import { io, type Socket } from 'socket.io-client';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  inject,
+  it,
+} from 'vitest';
 import type { DashboardGateway } from '../src/dashboard.gateway.js';
 
 describe('gateway socket handshake (e2e)', () => {
@@ -19,6 +28,8 @@ describe('gateway socket handshake (e2e)', () => {
     // The config module validates the environment while the module file is
     // evaluated, so the secret must be set before the import.
     process.env.DASHBOARD_JWT_SECRET = secret;
+    process.env.RABBITMQ_URL = inject('rabbitUrl');
+    process.env.BROKER_NAMESPACE = testingNamespace();
     const { GatewayModule } = await import('../src/gateway.module.js');
     const { DashboardGateway } = await import('../src/dashboard.gateway.js');
     const moduleRef = await Test.createTestingModule({

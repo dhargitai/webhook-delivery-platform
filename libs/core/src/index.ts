@@ -163,6 +163,7 @@ export {
   type AttemptQuery,
   type StoredAttempt,
 } from './delivery/attempt-history.js';
+export { type AttemptView, toAttemptView } from './delivery/attempt-view.js';
 export {
   attemptLogQuery,
   type AttemptLogQuery,
