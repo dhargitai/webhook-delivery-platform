@@ -1,8 +1,8 @@
 **Status:** Approved
-**Date:** 2026-12-11
+**Date:** 2026-12-14
 **Author:** David Hargitai
-**Version:** 1.37
-**Source PRD:** PRD-v1.15
+**Version:** 1.38
+**Source PRD:** PRD-v1.16
 
 # Implementation Tasks: Multi-tenant Webhook Delivery Platform
 
@@ -650,19 +650,19 @@ A minimal gateway service accessible in the development environment that returns
 
 - [x] `GET /status` returns `200 OK` in the development environment
 
-### Task 37: Live attempt feed ⬜
+### Task 37: Live attempt feed ✅
 
 **Original Story:** 12
 **Scope:** `worker`, `gateway`
 **Blocked by:** Tasks 14, 36, 38
 
 **What to build:**
-Workers publish attempt summaries to a topic exchange. The gateway binds per connected tenant, batches with `bufferTime(250 ms, max 100)` and pushes over Socket.IO to a `tenant:<id>` room taken from the token. The Socket.IO endpoint, its token check and the room join exist since Task 38 (`DashboardGateway`, `tenantRoom`).
+Workers publish attempt summaries to a topic exchange. The gateway binds per connected tenant, batches with `bufferTime(250 ms, max 100)` and pushes over Socket.IO to a `tenant:<id>` room taken from the token. The Socket.IO endpoint, its token check and the room join exist since Task 38 (`DashboardGateway`, `tenantRoom`). Built as follows (decided with the user: the summary is the attempt as `GET /v1/attempts` gives it, `id` included, so the dashboard deduplicates a live attempt against a fetched page by `id`; the worker publishes it best effort; unit, gateway e2e and system e2e tests). `AttemptLog.record()` now resolves with the id the attempt is stored under (`MongoAttemptLog` picks the `ObjectId` itself), and the API's attempt mapping moved to `@wdp/core` as `AttemptView`/`toAttemptView`, shared by the API and the feed. `@wdp/messaging` gained the `${ns}.attempts` topic exchange (`declareAttemptFeedTopology`, declared by the worker and the gateway alike, since a publish to a missing exchange closes the channel), `attemptRoutingKey(tenantId)` = `tenant.<id>.attempt` (it refuses an empty id or one with `.`, `*` or `#`, which could split the key or act as a binding wildcard), and `attemptLoggedSchema` (`{tenantId, attempt}`, the attempt a strict object of the view's fields, null rather than absent for a field it does not have). `JobMessageHandler.onLogged` receives the `StoredAttempt` (the record with its id), and `WorkerRunner` hands it to the metrics and then to `AttemptFeedPublisher`, on a plain channel of its own: no confirm, nothing awaited, not persistent and not mandatory (a tenant with no dashboard open has no queue bound), `messageId` the attempt id and `correlationId` the event id. It never throws: a channel error is logged, and a closed channel is reported once and turns the feed off until the worker restarts. The gateway (`AttemptFeed`) declares one queue of its own, server-named, exclusive, auto-delete and non-durable, capped at 10,000 messages with `drop-head`, and consumes it through `Consumer` (prefetch 200). `TenantBindings` binds a tenant's key on its first socket and unbinds it on its last, one operation at a time per tenant, so a join overlapping the last leave ends bound; a failed bind rejects the join without counting it, and a failed unbind still releases the tenant. A message whose routing key names another tenant than its body is dropped with a `warn`. `batchPerTenant` (pure RxJS, `LIVE_FEED_WINDOW_MS` 250 and `LIVE_FEED_MAX_BATCH` 100) groups by tenant with `bufferTime(250, null, 100)` per group, drops empty windows, and ends a tenant's group when it is released, flushing what it held and stopping its timer. `DashboardGateway` emits each batch as `attempts` (an `AttemptView[]`) to `tenant:<id>`, joins the feed on a connection (a failed bind leaves the socket connected without the live view, logged) and leaves it on a disconnect. The gateway now requires `RABBITMQ_URL` and reads `BROKER_NAMESPACE` (default `wdp`); in Compose it takes the shared environment and waits for RabbitMQ. `apps/gateway/test/live-feed.e2e-spec.ts` proves the criteria against a real broker, and `test/delivery.e2e-spec.ts` with the five real apps: an accepted event's attempt reaches its tenant's dashboard as `GET /v1/attempts` lists it, and another tenant's dashboard gets nothing. Not handled: the worker does not reopen a closed feed channel; a summary lost to the queue cap or a gateway restart is not resent (the dashboard catches up through the cursor API); a batch is in arrival order, not `ts` order. In the full parallel integration and e2e runs, five load-sensitive tests (the worker's crash, shutdown and circuit-park specs, the relay e2e and the Phase 1 pipeline e2e) timed out, and each passed when run alone.
 
 **Acceptance Criteria:**
 
-- [ ] A connected tenant receives its own attempts live
-- [ ] A tenant never receives another tenant's attempts
+- [x] A connected tenant receives its own attempts live
+- [x] A tenant never receives another tenant's attempts
 
 ### Task 38: Dashboard auth ✅
 
@@ -727,7 +727,7 @@ A virtualized, infinite-scroll log with filters by endpoint, status and event id
 **Blocked by:** Tasks 37, 41
 
 **What to build:**
-New attempts appear live as a pill that preserves scroll position and prepends on click.
+New attempts appear live as a pill that preserves scroll position and prepends on click. The feed exists since Task 37: the gateway pushes `attempts` events, each an `AttemptView[]` (the items `GET /v1/attempts` returns), deduplicated against fetched pages by `id`.
 
 **Acceptance Criteria:**
 
