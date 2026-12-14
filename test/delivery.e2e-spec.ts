@@ -5,7 +5,9 @@ import { type INestApplicationContext, Logger } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import {
+  type AttemptView,
   createDatabase,
+  DashboardTokens,
   type Database,
   generateApiKey,
   generateEndpointSecret,
@@ -18,9 +20,17 @@ import {
   testDashboardSecret,
 } from '@wdp/core/testing';
 import { deliveryId } from '@wdp/domain';
+import {
+  attemptRoutingKey,
+  BrokerConnection,
+  ConfirmPublisher,
+  encodeMessage,
+  topologyNames,
+} from '@wdp/messaging';
 import { eventually, testingNamespace } from '@wdp/messaging/testing';
 import { type Kysely, sql } from 'kysely';
 import { type Collection, type Document, MongoClient } from 'mongodb';
+import { io, type Socket } from 'socket.io-client';
 import request from 'supertest';
 import {
   afterAll,
@@ -47,6 +57,10 @@ interface Received {
  */
 describe('first delivery (e2e)', () => {
   const signatures = new SignatureService();
+  const namespace = testingNamespace();
+  const dashboardSecret = testDashboardSecret();
+  let gateway: NestExpressApplication;
+  let gatewayUrl: string;
   const mongoDbName = `wdp_test_${randomUUID().replaceAll('-', '')}`;
   let mongo: MongoClient;
   let attempts: Collection<Document>;
@@ -106,11 +120,11 @@ describe('first delivery (e2e)', () => {
     process.env.DATABASE_URL = testDb.url;
     process.env.REDIS_URL = inject('redisUrl');
     process.env.SECRETS_KEK_V1 = testKek();
-    process.env.DASHBOARD_JWT_SECRET = testDashboardSecret();
+    process.env.DASHBOARD_JWT_SECRET = dashboardSecret;
     process.env.RABBITMQ_URL = inject('rabbitUrl');
     process.env.MONGO_URL = inject('mongoUrl');
     process.env.MONGO_DB = mongoDbName;
-    process.env.BROKER_NAMESPACE = testingNamespace();
+    process.env.BROKER_NAMESPACE = namespace;
     process.env.LANE_COUNT = '4';
     process.env.RELAY_POLL_INTERVAL_MS = '20';
     process.env.SSRF_ALLOW_HOSTS = 'localhost';
@@ -125,6 +139,8 @@ describe('first delivery (e2e)', () => {
       await import('../apps/dispatcher/src/dispatcher.module.js');
     const { WorkerModule } =
       await import('../apps/worker/src/worker.module.js');
+    const { GatewayModule } =
+      await import('../apps/gateway/src/gateway.module.js');
 
     const apiModule = await Test.createTestingModule({
       imports: [AppModule],
@@ -140,6 +156,14 @@ describe('first delivery (e2e)', () => {
       await service.init();
       services.push(service);
     }
+
+    // Socket.IO needs a real HTTP server, so the gateway listens.
+    const gatewayModule = await Test.createTestingModule({
+      imports: [GatewayModule],
+    }).compile();
+    gateway = gatewayModule.createNestApplication<NestExpressApplication>();
+    await gateway.listen(0, '127.0.0.1');
+    gatewayUrl = `http://127.0.0.1:${(gateway.getHttpServer().address() as AddressInfo).port}`;
   });
 
   beforeEach(() => {
@@ -152,6 +176,7 @@ describe('first delivery (e2e)', () => {
     for (const service of services) {
       await service.close();
     }
+    await gateway.close();
     await new Promise<void>((resolve) => receiverServer.close(() => resolve()));
     await db.destroy();
     await testDb.drop();
@@ -352,6 +377,82 @@ describe('first delivery (e2e)', () => {
       status: 'success',
       http_status: 200,
       response_snippet: 'ok',
+    });
+  });
+
+  describe('live attempt feed', () => {
+    const tokens = new DashboardTokens(dashboardSecret);
+    const attemptsExchange = topologyNames(namespace).attemptsExchange;
+    let conn: BrokerConnection;
+    let probe: ConfirmPublisher;
+    const sockets: Socket[] = [];
+    const brokerErrors: Error[] = [];
+
+    beforeAll(async () => {
+      conn = await BrokerConnection.connect(inject('rabbitUrl'), (error) =>
+        brokerErrors.push(error),
+      );
+      probe = new ConfirmPublisher(await conn.createConfirmChannel());
+    });
+
+    afterAll(async () => {
+      for (const socket of sockets) socket.close();
+      await conn.close();
+      expect(brokerErrors).toEqual([]);
+    });
+
+    /** A dashboard of the tenant, recording every batch it is pushed. */
+    async function dashboardOf(tenantId: string) {
+      const { token } = await tokens.issue({ userId: 'user-1', tenantId });
+      const socket = io(gatewayUrl, {
+        transports: ['websocket'],
+        reconnection: false,
+        auth: { token },
+      });
+      sockets.push(socket);
+      const batches: AttemptView[][] = [];
+      socket.on('attempts', (attempts: AttemptView[]) =>
+        batches.push(attempts),
+      );
+      await new Promise<void>((resolve, reject) => {
+        socket.once('connect', () => resolve());
+        socket.once('connect_error', reject);
+      });
+      // The binding may follow the handshake: a mandatory publish is accepted
+      // only once a queue is bound for the tenant. The gateway drops the probe.
+      await eventually(() =>
+        probe.publish(
+          attemptsExchange,
+          attemptRoutingKey(tenantId),
+          encodeMessage({ probe: true }),
+          { messageId: randomUUID() },
+        ),
+      );
+      return batches;
+    }
+
+    it("pushes a delivered attempt to its tenant's dashboard, as the attempts API lists it, and to no other", async () => {
+      const a = await seedTenant();
+      const b = await seedTenant();
+      await registerEndpoint(a.key, '/live', ['invoice.paid']);
+      const seenByA = await dashboardOf(a.tenantId);
+      const seenByB = await dashboardOf(b.tenantId);
+
+      const eventId = await postEvent(a.key, 'invoice.paid');
+
+      await eventually(() =>
+        expect(
+          seenByA.flat().filter((x) => x.event_id === eventId),
+        ).toHaveLength(1),
+      );
+      const listed = await request(api.getHttpServer())
+        .get(`/v1/attempts?event_id=${eventId}`)
+        .set('Authorization', `Bearer ${a.key}`);
+      expect(listed.status).toBe(200);
+      expect(seenByA.flat()).toEqual(listed.body.data);
+      expect(seenByB).toEqual([]);
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      expect(seenByB).toEqual([]);
     });
   });
 
