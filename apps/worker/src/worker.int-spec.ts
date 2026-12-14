@@ -20,8 +20,11 @@ import {
 } from '@wdp/core/testing';
 import { laneRoutingKey } from '@wdp/domain';
 import {
+  attemptLoggedSchema,
+  attemptRoutingKey,
   BrokerConnection,
   ConfirmPublisher,
+  declareAttemptFeedTopology,
   declareRetryTopology,
   declareTopology,
   decodeMessage,
@@ -36,7 +39,7 @@ import {
 } from '@wdp/messaging';
 import { eventually, testingNamespace } from '@wdp/messaging/testing';
 import type { Kysely } from 'kysely';
-import { type Collection, type Document, MongoClient } from 'mongodb';
+import { type Collection, type Document, MongoClient, ObjectId } from 'mongodb';
 import {
   afterAll,
   beforeAll,
@@ -645,6 +648,42 @@ describe('worker (real Postgres, RabbitMQ and MongoDB)', () => {
     expect(dead).toHaveLength(1);
     expect(dead[0]?.headers[FAILURE_KIND_HEADER]).toBeUndefined();
     await channel.close();
+  });
+
+  it("publishes each logged attempt to its tenant's live feed, under the id the log stored it with", async () => {
+    const tenantId = await createTenant();
+    const { id } = await addEndpoint(tenantId);
+    const job = jobFor(tenantId, id);
+    // What a gateway does for a tenant with a dashboard open.
+    const channel = await conn.createChannel();
+    await declareAttemptFeedTopology(channel, { namespace });
+    const { queue } = await channel.assertQueue('', { exclusive: true });
+    await channel.bindQueue(
+      queue,
+      names.attemptsExchange,
+      attemptRoutingKey(tenantId),
+    );
+
+    await publishJob(job);
+    await untilAcked();
+
+    const message = await channel.get(queue, { noAck: true });
+    await channel.close();
+    expect(message).not.toBe(false);
+    if (message === false) return;
+    const logged = decodeMessage(message.content, attemptLoggedSchema);
+    expect(logged).toMatchObject({
+      tenantId,
+      attempt: {
+        delivery_id: job.deliveryId,
+        attempt_no: 1,
+        status: 'success',
+      },
+    });
+    const stored = await attempts.findOne({
+      _id: new ObjectId(logged.attempt.id),
+    });
+    expect(stored).toMatchObject({ delivery_id: job.deliveryId });
   });
 
   describe('the attempt log', () => {

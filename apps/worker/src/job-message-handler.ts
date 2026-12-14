@@ -1,8 +1,8 @@
 import {
   type AttemptLog,
   type AttemptOutcome,
-  type AttemptRecord,
   type DeliveryJob,
+  type StoredAttempt,
   toAttemptRecord,
 } from '@wdp/core';
 import { decodeMessage, deliveryRequestedSchema } from '@wdp/messaging';
@@ -21,8 +21,9 @@ export interface HandledJob {
  * malformed message or a log that cannot be written included, makes the
  * consumer reject the message without requeueing, which dead-letters it.
  *
- * `onLogged` hears of each attempt once its record is written, so whatever it
- * counts (the metrics) matches the log: a write that fails reports nothing.
+ * `onLogged` hears of each attempt once its record is written, with the id
+ * the log stored it under, so whatever it counts (the metrics) or publishes
+ * (the live feed) matches the log: a write that fails reports nothing.
  */
 export class JobMessageHandler {
   constructor(
@@ -32,7 +33,7 @@ export class JobMessageHandler {
     private readonly log: AttemptLog,
     private readonly now: () => Date,
     private readonly onLogged?: (
-      record: AttemptRecord,
+      attempt: StoredAttempt,
       outcome: AttemptOutcome,
     ) => void,
   ) {}
@@ -45,8 +46,8 @@ export class JobMessageHandler {
     // A skipped attempt made no call, so it has no record.
     const record = toAttemptRecord(job, outcome, startedAt);
     if (record) {
-      await this.log.record(record);
-      this.onLogged?.(record, outcome);
+      const id = await this.log.record(record);
+      this.onLogged?.({ ...record, id }, outcome);
     }
     return { job, outcome };
   }

@@ -31,6 +31,7 @@ import {
   type BrokerConnection,
   ConfirmPublisher,
   Consumer,
+  declareAttemptFeedTopology,
   declareRetryTopology,
   MalformedMessageError,
   RequeueError,
@@ -42,6 +43,7 @@ import {
 } from '@wdp/observability';
 import type { ConsumeMessage } from 'amqplib';
 import { Kysely } from 'kysely';
+import { AttemptFeedPublisher } from './attempt-feed-publisher.js';
 import { attemptObservation } from './attempt-metrics.js';
 import { BrokerRetryPublisher } from './broker-retry-publisher.js';
 import { workerConfig } from './config/worker.config.js';
@@ -104,7 +106,22 @@ export class WorkerRunner
       circuitParkDelaysMs: policy.circuitParkDelays(),
       namespace: this.config.brokerNamespace,
     });
+    // Declared by the gateways too; a publish to a missing exchange would
+    // close the feed's channel.
+    await declareAttemptFeedTopology(setup, {
+      namespace: this.config.brokerNamespace,
+    });
     await setup.close();
+
+    // The dashboard's live feed, on a channel of its own: best effort, so a
+    // problem there never reaches the channels that carry the jobs.
+    const feedChannel = await this.broker.createChannel();
+    this.channels.push(feedChannel);
+    const feed = new AttemptFeedPublisher(feedChannel, names, (problem) =>
+      this.logger.warn('live attempt feed unavailable', {
+        error: errorText(problem),
+      }),
+    );
 
     // One guard supplies both checks: the connect-time lookup for names and
     // the host check for IP literals, which never reach the lookup.
@@ -156,10 +173,12 @@ export class WorkerRunner
         ),
         this.attemptLog,
         () => new Date(),
-        // Counted once logged, so the metrics match the attempt log.
-        (record, outcome) => {
-          const observation = attemptObservation(record, outcome);
+        // Counted and published once logged, so the metrics and the live
+        // feed match the attempt log.
+        (attempt, outcome) => {
+          const observation = attemptObservation(attempt, outcome);
           if (observation) this.metrics.recordAttempt(observation);
+          feed.publish(attempt);
         },
       ),
       new BrokerRetryPublisher(
