@@ -6,6 +6,18 @@ export default defineConfig({
   test: {
     globals: true,
     root: './',
-    include: ['apps/**/*.spec.ts', 'libs/**/*.spec.ts'],
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: 'node',
+          include: ['apps/**/*.spec.ts', 'libs/**/*.spec.ts'],
+          // A browser app, with a jsdom environment of its own.
+          exclude: ['apps/dashboard/**', '**/node_modules/**'],
+        },
+      },
+      // Its own vite.config.ts, with the React plugin and jsdom.
+      'apps/dashboard',
+    ],
   },
 });

@@ -27,6 +27,7 @@ COPY apps/mock-receiver/package.json apps/mock-receiver/
 COPY apps/ops/package.json apps/ops/
 COPY apps/worker/package.json apps/worker/
 COPY apps/gateway/package.json apps/gateway/
+COPY apps/dashboard/package.json apps/dashboard/
 RUN bun install --frozen-lockfile
 
 COPY tsconfig.base.json tsconfig.json ./
