@@ -4,6 +4,10 @@ import { Provider } from 'react-redux';
 import { App } from './app.js';
 import { SessionStorage } from './auth/session-storage.js';
 import type { DashboardConfig } from './config.js';
+import {
+  type ConnectLive,
+  connectLive as socketIo,
+} from './live/live-connection.js';
 import { RuntimeContext } from './runtime-context.js';
 import { createStore } from './store.js';
 
@@ -11,6 +15,8 @@ interface RootProps {
   config: DashboardConfig;
   /** Defaults to the browser's; tests pass a fake. */
   fetch?: typeof globalThis.fetch;
+  /** Defaults to Socket.IO's client; tests pass a fake. */
+  connectLive?: ConnectLive;
 }
 
 /**
@@ -19,8 +25,12 @@ interface RootProps {
  * created once per mount, the store with the session sessionStorage still
  * holds.
  */
-export function Root({ config, fetch = browserFetch }: RootProps) {
-  const [runtime] = useState(() => ({ config, fetch }));
+export function Root({
+  config,
+  fetch = browserFetch,
+  connectLive = socketIo,
+}: RootProps) {
+  const [runtime] = useState(() => ({ config, fetch, connectLive }));
   const [store] = useState(() => {
     const sessions = new SessionStorage(window.sessionStorage);
     return createStore(sessions, sessions.load(Date.now()));
