@@ -230,6 +230,42 @@ services:
       retries: 20
 
   # A stand-in for a customer's endpoint. The worker calls it.
+  # The dashboard, on the Vite dev server with hot reload (development only; a
+  # static production build comes with a deployment). It runs the Dockerfile's
+  # dev stage, which keeps the sources and dev dependencies, with the sources
+  # mounted from the host. The browser on the host calls the API and
+  # the gateway, so the URLs are the host's, not Compose's service names.
+  dashboard:
+    build:
+      context: .
+      target: dev
+    image: wdp-dashboard:local
+    restart: on-failure
+    working_dir: /app/apps/dashboard
+    command: ['node', '/app/node_modules/vite/bin/vite.js', '--host', '0.0.0.0']
+    environment:
+      VITE_API_URL: http://localhost:3000
+      VITE_GATEWAY_URL: http://localhost:3003
+    volumes:
+      - ./apps/dashboard/src:/app/apps/dashboard/src:ro
+      - ./apps/dashboard/index.html:/app/apps/dashboard/index.html:ro
+    ports:
+      - '5173:5173'
+    depends_on:
+      api:
+        condition: service_healthy
+      gateway:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://localhost:5173/').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
   mock-receiver:
     <<: *service
     command: ['node', 'apps/mock-receiver/dist/main.js']

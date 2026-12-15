@@ -38,8 +38,15 @@ COPY migrations migrations
 # both run by Node).
 RUN bun run build
 
+# ---- dev -------------------------------------------------------------------
+# Everything the build had, sources and dev dependencies included: the Compose
+# dashboard runs the Vite dev server from it.
+FROM build AS dev
+
+# ---- prune -----------------------------------------------------------------
 # Keep only what runs: drop the sources, then reinstall the dependencies
 # without the dev ones.
+FROM build AS prune
 RUN rm -rf apps/*/src apps/*/test libs/*/src \
  && rm -rf node_modules apps/*/node_modules libs/*/node_modules \
  && bun install --frozen-lockfile --production
@@ -49,11 +56,11 @@ FROM node:24-slim AS runtime
 ENV NODE_ENV=production
 WORKDIR /app
 
-COPY --from=build --chown=node:node /app/package.json ./
-COPY --from=build --chown=node:node /app/node_modules ./node_modules
-COPY --from=build --chown=node:node /app/libs ./libs
-COPY --from=build --chown=node:node /app/apps ./apps
-COPY --from=build --chown=node:node /app/migrations ./migrations
+COPY --from=prune --chown=node:node /app/package.json ./
+COPY --from=prune --chown=node:node /app/node_modules ./node_modules
+COPY --from=prune --chown=node:node /app/libs ./libs
+COPY --from=prune --chown=node:node /app/apps ./apps
+COPY --from=prune --chown=node:node /app/migrations ./migrations
 
 USER node
 # Compose overrides this per service; the API is the default.
