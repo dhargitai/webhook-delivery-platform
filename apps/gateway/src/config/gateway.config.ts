@@ -9,5 +9,7 @@ export const gatewayConfig = registerAs('gateway', () => {
     dashboardJwtSecret: env.DASHBOARD_JWT_SECRET,
     rabbitmqUrl: env.RABBITMQ_URL,
     brokerNamespace: env.BROKER_NAMESPACE,
+    /** The only origin granted CORS on Socket.IO's long-polling requests. */
+    dashboardOrigin: env.DASHBOARD_ORIGIN,
   };
 });

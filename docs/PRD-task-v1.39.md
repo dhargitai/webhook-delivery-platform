@@ -1,7 +1,7 @@
 **Status:** Approved
-**Date:** 2026-12-14
+**Date:** 2026-12-15
 **Author:** David Hargitai
-**Version:** 1.38
+**Version:** 1.39
 **Source PRD:** PRD-v1.16
 
 # Implementation Tasks: Multi-tenant Webhook Delivery Platform
@@ -679,18 +679,18 @@ A seeded user per tenant with an `scrypt` password hash and a 1 h JWT, issued by
 - [x] The endpoint, delivery, attempt and replay routes accept the token and scope it to its tenant
 - [x] The socket handshake needs the token and takes the tenant from its claim
 
-### Task 39: Greenfield service setup (dashboard) ⬜
+### Task 39: Greenfield service setup (dashboard) ✅
 
 **Original Story:** Infrastructure
 **Scope:** `dashboard`
 **Blocked by:** Task 38
 
 **What to build:**
-A minimal React app accessible in the development environment where a seeded user can log in.
+A minimal React app accessible in the development environment where a seeded user can log in. Built as `apps/dashboard` (`@wdp/dashboard`): Vite, React 19, Redux Toolkit for UI state and TanStack Query for server state, with a standalone tsconfig (`moduleResolution: bundler`, DOM libs) and its own jsdom Vitest project, which the root `test`, `typecheck`, `lint` and `format` scripts cover. CORS came first: `DASHBOARD_ORIGIN` (default `http://localhost:5173`, refused at boot unless it is a bare origin as a browser sends it, by `parseOrigin` in `@wdp/core`) is the only origin the API grants (`Authorization`, `Content-Type` and `Idempotency-Key` allowed, `Retry-After` exposed) and the only one the gateway's Socket.IO server grants on its long-polling requests (`DashboardIoAdapter`, installed by `configureGateway`, which `main.ts` and the e2e specs share); both pass it as a list, so another origin gets no `Access-Control-Allow-Origin` at all. The dashboard reads `VITE_API_URL` and `VITE_GATEWAY_URL` (defaults `http://localhost:3000` and `:3003`, http(s) only, validated at startup). The login form posts to `POST /v1/auth/tokens`; a `401` reads "Invalid email or password", anything else "Sign-in failed, try again". The token and its expiry live in an `auth` slice, and a listener middleware saves every sign-in to `sessionStorage` (decided with the user, over memory only) and clears it on every sign-out, so a reload stays signed in; a stored session that has expired or is malformed is removed at startup, and a timer signs out the moment the token expires. The shell shows the tenant read from the token's `tenant_id` claim (display only; the API and the gateway verify) and, decided with the user, opens the gateway's Socket.IO connection with the token in the handshake `auth`, showing connecting, connected, disconnected (the client retrying) or refused (the handshake rejected, which Socket.IO does not retry); signing out or expiry closes it. It does not listen for `attempts` yet (Task 42). `fetch` and the socket factory are `Root` props with the browser's defaults, so tests pass hand-written fakes. In Compose (decided with the user: the Vite dev server for now, a production-like static build once there is a deployment), the `dashboard` service runs the Dockerfile's new `dev` stage, which keeps the sources and dev dependencies (the old pruning moved to a `prune` stage the runtime image copies from), mounts `apps/dashboard/src` for hot reload and serves port 5173, strict, since that is the origin the API and the gateway grant. Checked by hand in Compose: a seeded user signs in, sees the live connection connected, stays signed in across a reload and signs out. Not handled: no production build or static serving; a token in `sessionStorage` is readable by any script injected into the page; no token refresh, so a session ends after its hour; the `/tdd` skill's standards are NestJS-only and say nothing about the frontend.
 
 **Acceptance Criteria:**
 
-- [ ] The app loads and a seeded user can log in
+- [x] The app loads and a seeded user can log in
 
 ### Task 40: Dashboard: endpoint and subscription CRUD ⬜
 

@@ -73,10 +73,12 @@ describe('gateway live attempt feed (e2e, real RabbitMQ)', () => {
     process.env.RABBITMQ_URL = inject('rabbitUrl');
     process.env.BROKER_NAMESPACE = namespace;
     const { GatewayModule } = await import('../src/gateway.module.js');
+    const { configureGateway } = await import('../src/configure-gateway.js');
     const moduleRef = await Test.createTestingModule({
       imports: [GatewayModule],
     }).compile();
     app = moduleRef.createNestApplication();
+    configureGateway(app);
     await app.listen(0);
     const { port } = app.getHttpServer().address() as AddressInfo;
     url = `http://127.0.0.1:${port}`;

@@ -15,6 +15,30 @@ describe('gateway env schema', () => {
     expect(envSchema.parse(required).BROKER_NAMESPACE).toBe('wdp');
   });
 
+  it("defaults the dashboard's origin to the Vite dev server's", () => {
+    expect(envSchema.parse(required).DASHBOARD_ORIGIN).toBe(
+      'http://localhost:5173',
+    );
+  });
+
+  it("takes the dashboard's origin, for the Socket.IO CORS headers", () => {
+    expect(
+      envSchema.parse({
+        ...required,
+        DASHBOARD_ORIGIN: 'https://dashboard.example.com',
+      }).DASHBOARD_ORIGIN,
+    ).toBe('https://dashboard.example.com');
+  });
+
+  it('rejects a dashboard origin that is not a bare origin', () => {
+    expect(
+      envSchema.safeParse({
+        ...required,
+        DASHBOARD_ORIGIN: 'http://localhost:5173/app',
+      }).success,
+    ).toBe(false);
+  });
+
   it('requires the broker URL, where the live attempt feed comes from', () => {
     const { RABBITMQ_URL: _omitted, ...rest } = required;
     expect(envSchema.safeParse(rest).success).toBe(false);

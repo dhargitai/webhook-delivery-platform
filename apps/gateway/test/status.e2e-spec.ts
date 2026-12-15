@@ -15,10 +15,12 @@ describe('gateway status (e2e)', () => {
     process.env.RABBITMQ_URL = inject('rabbitUrl');
     process.env.BROKER_NAMESPACE = testingNamespace();
     const { GatewayModule } = await import('../src/gateway.module.js');
+    const { configureGateway } = await import('../src/configure-gateway.js');
     const moduleRef = await Test.createTestingModule({
       imports: [GatewayModule],
     }).compile();
     app = moduleRef.createNestApplication();
+    configureGateway(app);
     await app.init();
   });
 

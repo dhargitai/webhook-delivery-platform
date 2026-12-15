@@ -42,6 +42,7 @@ export {
 } from './endpoint-secret.js';
 export { KeyProvider, type WrappedKey } from './secrets/key-provider.js';
 export { parseKek } from './secrets/kek.js';
+export { parseOrigin } from './origin.js';
 export {
   EnvKeyProvider,
   type EnvKeyProviderOptions,
