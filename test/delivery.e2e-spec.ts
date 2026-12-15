@@ -141,6 +141,8 @@ describe('first delivery (e2e)', () => {
       await import('../apps/worker/src/worker.module.js');
     const { GatewayModule } =
       await import('../apps/gateway/src/gateway.module.js');
+    const { configureGateway } =
+      await import('../apps/gateway/src/configure-gateway.js');
 
     const apiModule = await Test.createTestingModule({
       imports: [AppModule],
@@ -162,6 +164,7 @@ describe('first delivery (e2e)', () => {
       imports: [GatewayModule],
     }).compile();
     gateway = gatewayModule.createNestApplication<NestExpressApplication>();
+    configureGateway(gateway);
     await gateway.listen(0, '127.0.0.1');
     gatewayUrl = `http://127.0.0.1:${(gateway.getHttpServer().address() as AddressInfo).port}`;
   });

@@ -1,4 +1,4 @@
-import { parseKek } from '@wdp/core';
+import { parseKek, parseOrigin } from '@wdp/core';
 import { z } from 'zod';
 
 /**
@@ -33,6 +33,23 @@ export const envSchema = z.object({
   // least 32 characters, since a short HMAC key can be brute-forced offline.
   // Generate one with `openssl rand -base64 32`.
   DASHBOARD_JWT_SECRET: z.string().min(32),
+  // The dashboard's web origin, the only one granted CORS. A bare origin,
+  // as the browser sends it (no trailing slash or path). Defaults to the
+  // Vite dev server's.
+  DASHBOARD_ORIGIN: z
+    .string()
+    .default('http://localhost:5173')
+    .transform((value, ctx) => {
+      try {
+        return parseOrigin(value);
+      } catch (error) {
+        ctx.addIssue({
+          code: 'custom',
+          message: error instanceof Error ? error.message : 'invalid origin',
+        });
+        return z.NEVER;
+      }
+    }),
   // Per-tenant ingest limit (PRD: 100 events/s sustained, burst 200).
   INGEST_RATE_PER_SECOND: z.coerce.number().positive().default(100),
   INGEST_BURST: z.coerce.number().int().positive().default(200),

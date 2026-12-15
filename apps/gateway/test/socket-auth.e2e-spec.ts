@@ -31,11 +31,13 @@ describe('gateway socket handshake (e2e)', () => {
     process.env.RABBITMQ_URL = inject('rabbitUrl');
     process.env.BROKER_NAMESPACE = testingNamespace();
     const { GatewayModule } = await import('../src/gateway.module.js');
+    const { configureGateway } = await import('../src/configure-gateway.js');
     const { DashboardGateway } = await import('../src/dashboard.gateway.js');
     const moduleRef = await Test.createTestingModule({
       imports: [GatewayModule],
     }).compile();
     app = moduleRef.createNestApplication();
+    configureGateway(app);
     await app.listen(0);
     gateway = app.get(DashboardGateway);
     const { port } = app.getHttpServer().address() as AddressInfo;

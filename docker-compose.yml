@@ -23,6 +23,9 @@ x-app: &app
     # Development only too: signs the dashboard's access tokens. The API
     # issues them at login; the gateway verifies them with the same value.
     DASHBOARD_JWT_SECRET: dev-only-dashboard-jwt-secret-change-me-0001
+    # The dashboard as the browser on the host reaches it: the only origin
+    # the API and the gateway grant CORS.
+    DASHBOARD_ORIGIN: http://localhost:5173
 
 # The long-running services. Docker restarts them after a crash or a failed
 # boot (a non-zero exit), for example a worker that started while Mongo was

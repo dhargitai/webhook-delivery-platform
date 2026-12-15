@@ -22,7 +22,17 @@ describe('api env schema', () => {
       INGEST_BURST: 200,
       SSRF_ALLOW_HOSTS: [],
       MONGO_DB: 'wdp',
+      DASHBOARD_ORIGIN: 'http://localhost:5173',
     });
+  });
+
+  it("takes the dashboard's origin, for CORS", () => {
+    expect(
+      envSchema.parse({
+        ...required,
+        DASHBOARD_ORIGIN: 'https://dashboard.example.com',
+      }).DASHBOARD_ORIGIN,
+    ).toBe('https://dashboard.example.com');
   });
 
   it.each([
@@ -53,6 +63,10 @@ describe('api env schema', () => {
       env: { DASHBOARD_JWT_SECRET: 'x'.repeat(31) },
     },
     { name: 'an empty MongoDB database name', env: { MONGO_DB: '' } },
+    {
+      name: 'a dashboard origin with a path',
+      env: { DASHBOARD_ORIGIN: 'http://localhost:5173/' },
+    },
   ])('rejects $name', ({ env }) => {
     expect(envSchema.safeParse({ ...required, ...env }).success).toBe(false);
   });
