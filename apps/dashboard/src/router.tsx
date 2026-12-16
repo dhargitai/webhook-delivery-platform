@@ -10,7 +10,7 @@ import {
   type RouterHistory,
 } from '@tanstack/react-router';
 import { AttemptLog } from './attempts/attempt-log.js';
-import { attemptSearchSchema, filtersOf } from './attempts/attempt-search.js';
+import { attemptSearchSchema } from './attempts/attempt-search.js';
 import { EndpointList } from './endpoints/endpoint-list.js';
 import { EndpointPage } from './endpoints/endpoint-page.js';
 
@@ -69,7 +69,7 @@ const attemptsRoute = createRoute({
   validateSearch: attemptSearchSchema,
   component: function AttemptsRoute() {
     const search = attemptsRoute.useSearch();
-    return <AttemptLog filters={filtersOf(search)} />;
+    return <AttemptLog search={search} />;
   },
 });
 

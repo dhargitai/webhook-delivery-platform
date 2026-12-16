@@ -1,6 +1,6 @@
 import { QueryClient } from '@tanstack/react-query';
 import { createMemoryHistory } from '@tanstack/react-router';
-import { render } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { ConnectLive } from '../live/live-connection.js';
 import { Root } from '../root.js';
 
@@ -386,6 +386,41 @@ export function combine(...fakes: { handler: Handler }[]) {
   });
 }
 
+/** The tenant's two endpoints and their (initially empty) delivery log. */
+export function tenantWithLog(tenantId = 'tenant-a') {
+  const endpoints = new FakeEndpointApi(tenantId);
+  const billing = endpoints.seed('https://hooks.acme.test/billing');
+  const shipping = endpoints.seed('https://hooks.acme.test/shipping');
+  const attempts = new FakeAttemptApi(tenantId);
+  return {
+    attempts,
+    billing,
+    shipping,
+    fetch: combine(endpoints, attempts),
+  };
+}
+
+/** The rows of the delivery log, once it has loaded. */
+export async function logRows(): Promise<HTMLElement[]> {
+  const log = await screen.findByRole('list', { name: 'Delivery attempts' });
+  return within(log).getAllByRole('listitem');
+}
+
+/**
+ * Scrolls the log to the bottom of what it has loaded, as a user would.
+ * jsdom has no layout, so the bottom is read from the height the list
+ * claims for its loaded rows; jsdom keeps the `scrollTop` it is given.
+ */
+export async function scrollLogToBottom(): Promise<void> {
+  const region = await screen.findByRole('region', { name: 'Delivery log' });
+  const content = region.firstElementChild;
+  if (!(content instanceof HTMLElement)) throw new Error('no log content');
+  region.scrollTop = Number.parseFloat(content.style.height);
+  fireEvent.scroll(region);
+}
+
+export const END_OF_LOG = 'End of the delivery log';
+
 /** A live connection that never connects; these tests do not watch it. */
 const quietLive: ConnectLive = () => ({
   on: () => {},
@@ -393,14 +428,18 @@ const quietLive: ConnectLive = () => ({
   close: () => {},
 });
 
-/** The dashboard at `path`, against `fetch`, rendered as a test sees it. */
+/**
+ * The dashboard at `path`, against `fetch`, rendered as a test sees it, with
+ * the history it navigates, so a test can read the address.
+ */
 export function renderAt(path: string, fetch: typeof globalThis.fetch) {
-  return render(
+  const history = createMemoryHistory({ initialEntries: [path] });
+  const rendered = render(
     <Root
       config={config}
       fetch={fetch}
       connectLive={quietLive}
-      history={createMemoryHistory({ initialEntries: [path] })}
+      history={history}
       virtualizeGrids={false}
       fixedViewport={{ width: 1000, height: 600 }}
       // A failed load shows at once instead of after three retries.
@@ -409,4 +448,5 @@ export function renderAt(path: string, fetch: typeof globalThis.fetch) {
       }
     />,
   );
+  return { ...rendered, history };
 }

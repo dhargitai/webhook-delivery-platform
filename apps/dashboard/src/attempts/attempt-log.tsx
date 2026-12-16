@@ -10,8 +10,10 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import { type CSSProperties, useEffect, useMemo, useRef } from 'react';
 import { useEndpoints } from '../endpoints/endpoint-queries.js';
 import { useRuntime } from '../runtime-context.js';
+import { AttemptFiltersBar } from './attempt-filters.js';
 import { useAttempts } from './attempt-queries.js';
-import type { Attempt, AttemptFilters } from './attempts-api.js';
+import { type AttemptSearch, filtersOf, isFiltered } from './attempt-search.js';
+import type { Attempt } from './attempts-api.js';
 
 /**
  * Every row is this tall, so the list never measures one (jsdom could not,
@@ -24,12 +26,13 @@ const ROW_HEIGHT = 96;
 const OVERSCAN = 5;
 
 interface AttemptLogProps {
-  filters: AttemptFilters;
+  /** The filters the address holds. */
+  search: AttemptSearch;
 }
 
-/** The tenant's delivery attempts under `filters`, newest first. */
-export function AttemptLog({ filters }: AttemptLogProps) {
-  const log = useAttempts(filters);
+/** The tenant's delivery attempts under the address's filters, newest first. */
+export function AttemptLog({ search }: AttemptLogProps) {
+  const log = useAttempts(filtersOf(search));
   const endpointUrls = useEndpointUrls();
   const attempts = useMemo(
     () => log.data?.pages.flatMap((page) => page.attempts) ?? [],
@@ -40,6 +43,7 @@ export function AttemptLog({ filters }: AttemptLogProps) {
       <Typography variant="h5" component="h2">
         Delivery log
       </Typography>
+      <AttemptFiltersBar search={search} />
       {log.isPending ? (
         <LinearProgress aria-label="Loading the delivery log" />
       ) : log.isError ? (
@@ -47,7 +51,11 @@ export function AttemptLog({ filters }: AttemptLogProps) {
           Could not load the delivery log. Reload the page to try again.
         </Alert>
       ) : attempts.length === 0 ? (
-        <Typography color="text.secondary">No delivery attempts yet</Typography>
+        <Typography color="text.secondary">
+          {isFiltered(search)
+            ? 'No attempts match these filters'
+            : 'No delivery attempts yet'}
+        </Typography>
       ) : (
         <VirtualAttemptList
           attempts={attempts}

@@ -6,9 +6,11 @@ import type { AttemptFilters } from './attempts-api.js';
  * names. A value that does not parse is dropped rather than refused, so a
  * stale or mistyped link opens the unfiltered log instead of an error page.
  */
+const idSchema = z.uuid();
+
 export const attemptSearchSchema = z.object({
-  endpoint_id: z.uuid().optional().catch(undefined),
-  event_id: z.uuid().optional().catch(undefined),
+  endpoint_id: idSchema.optional().catch(undefined),
+  event_id: idSchema.optional().catch(undefined),
   status: z.enum(['success', 'failure']).optional().catch(undefined),
 });
 
@@ -20,4 +22,18 @@ export function filtersOf(search: AttemptSearch): AttemptFilters {
     eventId: search.event_id,
     status: search.status,
   };
+}
+
+/** Whether `value` is an id the API would take as a filter (a UUID). */
+export function isId(value: string): boolean {
+  return idSchema.safeParse(value).success;
+}
+
+/** Whether the address narrows the log at all. */
+export function isFiltered(search: AttemptSearch): boolean {
+  return (
+    search.endpoint_id !== undefined ||
+    search.event_id !== undefined ||
+    search.status !== undefined
+  );
 }

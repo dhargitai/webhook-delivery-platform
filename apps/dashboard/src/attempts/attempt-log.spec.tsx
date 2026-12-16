@@ -1,56 +1,16 @@
-import {
-  cleanup,
-  fireEvent,
-  screen,
-  waitFor,
-  within,
-} from '@testing-library/react';
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
-  combine,
-  FakeAttemptApi,
-  FakeEndpointApi,
+  END_OF_LOG,
   fakeApi,
+  logRows,
   problem,
   renderAt,
+  scrollLogToBottom,
   storeSession,
+  tenantWithLog,
 } from '../testing/dashboard-harness.js';
-
-/** The tenant's two endpoints and their (initially empty) delivery log. */
-function tenantApi(tenantId = 'tenant-a') {
-  const endpoints = new FakeEndpointApi(tenantId);
-  const billing = endpoints.seed('https://hooks.acme.test/billing');
-  const shipping = endpoints.seed('https://hooks.acme.test/shipping');
-  const attempts = new FakeAttemptApi(tenantId);
-  return {
-    attempts,
-    billing,
-    shipping,
-    fetch: combine(endpoints, attempts),
-  };
-}
-
-/** The rows of the delivery log, once it has loaded. */
-async function logRows(): Promise<HTMLElement[]> {
-  const log = await screen.findByRole('list', { name: 'Delivery attempts' });
-  return within(log).getAllByRole('listitem');
-}
-
-/**
- * Scrolls the log to the bottom of what it has loaded, as a user would.
- * jsdom has no layout, so the bottom is read from the height the list
- * claims for its loaded rows; jsdom keeps the `scrollTop` it is given.
- */
-async function scrollToBottom(): Promise<void> {
-  const region = await screen.findByRole('region', { name: 'Delivery log' });
-  const content = region.firstElementChild;
-  if (!(content instanceof HTMLElement)) throw new Error('no log content');
-  region.scrollTop = Number.parseFloat(content.style.height);
-  fireEvent.scroll(region);
-}
-
-const END_OF_LOG = 'End of the delivery log';
 
 describe('the delivery log', () => {
   beforeEach(() => {
@@ -63,7 +23,7 @@ describe('the delivery log', () => {
   });
 
   it("opens from the navigation on the tenant's attempts, newest first", async () => {
-    const { attempts, billing, shipping, fetch } = tenantApi();
+    const { attempts, billing, shipping, fetch } = tenantWithLog();
     attempts.seed({ endpoint_id: billing.id });
     attempts.seed({
       endpoint_id: shipping.id,
@@ -97,7 +57,7 @@ describe('the delivery log', () => {
   });
 
   it("never shows another tenant's attempts", async () => {
-    const { attempts, fetch } = tenantApi();
+    const { attempts, fetch } = tenantWithLog();
     attempts.seed({ error: 'ours', status: 'failure' });
     attempts.seed({ error: 'theirs', status: 'failure' }, 'tenant-b');
 
@@ -110,7 +70,7 @@ describe('the delivery log', () => {
   });
 
   it('applies the filters the address holds', async () => {
-    const { attempts, billing, shipping, fetch } = tenantApi();
+    const { attempts, billing, shipping, fetch } = tenantWithLog();
     attempts.seed({
       endpoint_id: billing.id,
       status: 'failure',
@@ -134,7 +94,7 @@ describe('the delivery log', () => {
   });
 
   it('ignores a filter in the address that is not valid', async () => {
-    const { attempts, fetch } = tenantApi();
+    const { attempts, fetch } = tenantWithLog();
     attempts.seed();
     attempts.seed();
 
@@ -163,7 +123,7 @@ describe('the delivery log', () => {
   });
 
   it('says so when the tenant has no attempts yet', async () => {
-    const { fetch } = tenantApi();
+    const { fetch } = tenantWithLog();
 
     renderAt('/attempts', fetch);
 
@@ -171,7 +131,7 @@ describe('the delivery log', () => {
   });
 
   it('says so when the log cannot be loaded', async () => {
-    const { attempts, fetch } = tenantApi();
+    const { attempts, fetch } = tenantWithLog();
     attempts.failNext(problem(503, 'Service Unavailable'));
 
     renderAt('/attempts', fetch);
@@ -184,7 +144,7 @@ describe('the delivery log', () => {
   });
 
   it('scrolls through a large history a page at a time, rendering only the rows in view', async () => {
-    const { attempts, fetch } = tenantApi();
+    const { attempts, fetch } = tenantWithLog();
     const oldest = attempts.seed({
       error: 'the oldest attempt',
       status: 'failure',
@@ -200,7 +160,7 @@ describe('the delivery log', () => {
     // Each scroll to the bottom brings the next page, until there is none.
     await waitFor(
       async () => {
-        await scrollToBottom();
+        await scrollLogToBottom();
         expect(screen.getByText(END_OF_LOG)).toBeDefined();
       },
       { timeout: 20_000, interval: 50 },
@@ -222,16 +182,16 @@ describe('the delivery log', () => {
   }, 30_000);
 
   it('asks for nothing more once the last page is in', async () => {
-    const { attempts, fetch } = tenantApi();
+    const { attempts, fetch } = tenantWithLog();
     for (let i = 0; i < 150; i += 1) attempts.seed();
     renderAt('/attempts', fetch);
 
     await waitFor(async () => {
-      await scrollToBottom();
+      await scrollLogToBottom();
       expect(screen.getByText(END_OF_LOG)).toBeDefined();
     });
-    await scrollToBottom();
-    await scrollToBottom();
+    await scrollLogToBottom();
+    await scrollLogToBottom();
 
     // Give a wrongly started fetch the time to be sent.
     await new Promise((resolve) => setTimeout(resolve, 100));
@@ -239,7 +199,7 @@ describe('the delivery log', () => {
   });
 
   it("marks a replay's attempts", async () => {
-    const { attempts, fetch } = tenantApi();
+    const { attempts, fetch } = tenantWithLog();
     attempts.seed({ error: 'original', status: 'failure' });
     attempts.seed({
       error: 'replayed',
