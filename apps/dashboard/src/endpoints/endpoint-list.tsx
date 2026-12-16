@@ -6,6 +6,7 @@ import { DataGrid, type GridColDef } from '@mui/x-data-grid';
 import { Link } from '@tanstack/react-router';
 import { useRuntime } from '../runtime-context.js';
 import { CreateEndpoint } from './create-endpoint-dialog.js';
+import { EndpointActions } from './endpoint-actions.js';
 import { useEndpoints } from './endpoint-queries.js';
 import type { Endpoint } from './endpoints-api.js';
 
@@ -38,6 +39,14 @@ const columns: GridColDef<Endpoint>[] = [
     headerName: 'Created',
     type: 'dateTime',
     width: 200,
+  },
+  {
+    field: 'actions',
+    headerName: 'Actions',
+    width: 200,
+    sortable: false,
+    filterable: false,
+    renderCell: ({ row }) => <EndpointActions endpoint={row} />,
   },
 ];
 

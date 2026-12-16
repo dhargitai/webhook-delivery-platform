@@ -143,6 +143,15 @@ export class FakeEndpointApi {
     return endpoint;
   }
 
+  /** Deletes an endpoint as another tab or an API client would, unseen. */
+  deleteElsewhere(id: string): void {
+    const endpoints = this.endpointsOf(this.tenantId);
+    endpoints.splice(
+      endpoints.findIndex((e) => e.id === id),
+      1,
+    );
+  }
+
   failNext(method: string, path: string, response: Response): void {
     this.failures.push({ method, path, response });
   }

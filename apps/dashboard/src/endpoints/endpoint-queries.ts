@@ -1,6 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo } from 'react';
-import { type ApiClient, createApiClient } from '../api/api-client.js';
+import {
+  type ApiClient,
+  ApiError,
+  createApiClient,
+} from '../api/api-client.js';
 import { signedOut } from '../auth/auth-slice.js';
 import { useRuntime } from '../runtime-context.js';
 import { useAppDispatch, useAppSelector } from '../store.js';
@@ -81,11 +85,11 @@ export function useCreateEndpoint() {
   });
 }
 
-export function useUpdateEndpoint(id: string) {
+export function useUpdateEndpoint() {
   const client = useApiClient();
   const invalidate = useInvalidateEndpoints();
   return useMutation({
-    mutationFn: (changes: EndpointChanges) =>
+    mutationFn: ({ id, changes }: { id: string; changes: EndpointChanges }) =>
       updateEndpoint(client, id, changes),
     onSuccess: invalidate,
   });
@@ -95,7 +99,17 @@ export function useDeleteEndpoint() {
   const client = useApiClient();
   const invalidate = useInvalidateEndpoints();
   return useMutation({
-    mutationFn: (id: string) => deleteEndpoint(client, id),
+    mutationFn: async (id: string) => {
+      try {
+        await deleteEndpoint(client, id);
+      } catch (error) {
+        // Already deleted (in another tab, or by an API client): what the
+        // user asked for holds, so it is no failure to report.
+        if (!(error instanceof ApiError && error.status === 404)) {
+          throw error;
+        }
+      }
+    },
     onSuccess: invalidate,
   });
 }
