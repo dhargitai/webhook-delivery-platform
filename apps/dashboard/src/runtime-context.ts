@@ -12,6 +12,17 @@ export interface Runtime {
    * jsdom has no layout, so a virtualized grid would render no rows at all.
    */
   virtualizeGrids: boolean;
+  /**
+   * The size virtualized lists take their viewport to be. Null in the
+   * browser, where they measure it; tests give one, since jsdom has no
+   * layout and every element measures 0 by 0.
+   */
+  fixedViewport: ViewportSize | null;
+}
+
+export interface ViewportSize {
+  width: number;
+  height: number;
 }
 
 export const RuntimeContext = createContext<Runtime | null>(null);

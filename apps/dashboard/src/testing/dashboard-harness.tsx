@@ -1,6 +1,6 @@
 import { QueryClient } from '@tanstack/react-query';
 import { createMemoryHistory } from '@tanstack/react-router';
-import { render } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { ConnectLive } from '../live/live-connection.js';
 import { Root } from '../root.js';
 
@@ -60,7 +60,7 @@ export interface ApiRequest {
 
 export type Handler = (
   request: ApiRequest,
-) => Response | Promise<Response> | undefined;
+) => Response | undefined | Promise<Response | undefined>;
 
 function tenantOf(authorization: string | null): string | null {
   const payload = authorization?.replace(/^Bearer /, '').split('.')[1];
@@ -166,7 +166,9 @@ export class FakeEndpointApi {
     return this.requests.filter((r) => r.method !== 'GET');
   }
 
-  readonly fetch = fakeApi((request) => {
+  /** Answers the endpoint routes only, so it combines with other fakes. */
+  readonly handler: Handler = (request) => {
+    if (!request.path.startsWith('/v1/endpoints')) return undefined;
     this.requests.push(request);
     const failure = this.failures.find(
       (f) => f.method === request.method && f.path === request.path,
@@ -177,7 +179,9 @@ export class FakeEndpointApi {
     }
     if (request.tenantId === null) return problem(401, 'Unauthorized');
     return this.handle(request, this.endpointsOf(request.tenantId));
-  });
+  };
+
+  readonly fetch = fakeApi(this.handler);
 
   private handle(
     { method, path, body }: ApiRequest,
@@ -231,6 +235,192 @@ export class FakeEndpointApi {
   }
 }
 
+export interface WireAttempt {
+  id: string;
+  endpoint_id: string;
+  event_id: string;
+  delivery_id: string;
+  attempt_no: number;
+  ts: string;
+  status: 'success' | 'failure';
+  http_status: number | null;
+  latency_ms: number;
+  response_snippet: string | null;
+  error: string | null;
+  replay_id: string | null;
+}
+
+export interface AttemptPageBody {
+  data: WireAttempt[];
+  next_cursor: string | null;
+  has_more: boolean;
+}
+
+export const eventIdOf = (n: number) =>
+  `0193b5a2-7c1e-7a3b-9f00-e${String(n).padStart(11, '0')}`;
+
+/** Newest first, as the API's indexes sort: `ts`, then `id`, descending. */
+const newestFirst = (a: WireAttempt, b: WireAttempt) =>
+  b.ts.localeCompare(a.ts) || b.id.localeCompare(a.id);
+
+/**
+ * `GET /v1/attempts` in memory, one tenant's log apart from another's, with
+ * its three filters, `limit` and keyset paging. The cursor is the last row's
+ * id, which is enough here, since the real one is opaque to the dashboard.
+ * Every request is recorded; `failNext` answers the next one with a given
+ * response instead.
+ */
+export class FakeAttemptApi {
+  readonly requests: ApiRequest[] = [];
+  private readonly pages: AttemptPageBody[] = [];
+  private readonly attempts = new Map<string, WireAttempt[]>();
+  private readonly failures: Response[] = [];
+  private counter = 0;
+
+  constructor(readonly tenantId: string) {}
+
+  /**
+   * An attempt in `tenantId`'s log (the fake's own tenant by default), each
+   * one a second newer than the one seeded before it. By default a success
+   * to the first seeded endpoint, attempt 1 of its own event.
+   */
+  seed(
+    extra: Partial<WireAttempt> = {},
+    tenantId: string = this.tenantId,
+  ): WireAttempt {
+    this.counter += 1;
+    const attempt: WireAttempt = {
+      id: this.counter.toString(16).padStart(24, '0'),
+      endpoint_id: endpointOf(1, '').id,
+      event_id: eventIdOf(this.counter),
+      delivery_id: `delivery-${this.counter}`,
+      attempt_no: 1,
+      ts: new Date(
+        Date.UTC(2026, 11, 16, 9) + this.counter * 1000,
+      ).toISOString(),
+      status: 'success',
+      http_status: 200,
+      latency_ms: 42,
+      response_snippet: 'ok',
+      error: null,
+      replay_id: null,
+      ...extra,
+    };
+    this.logOf(tenantId).push(attempt);
+    return attempt;
+  }
+
+  failNext(response: Response): void {
+    this.failures.push(response);
+  }
+
+  /** The query string of each log request, in order. */
+  queries(): URLSearchParams[] {
+    return this.requests.map(
+      (r) => new URL(r.path, config.apiUrl).searchParams,
+    );
+  }
+
+  /** The body of each page answered, in order. */
+  responses(): AttemptPageBody[] {
+    return [...this.pages];
+  }
+
+  /** Answers `GET /v1/attempts` only, so it combines with other fakes. */
+  readonly handler: Handler = (request) => {
+    const url = new URL(request.path, config.apiUrl);
+    if (request.method !== 'GET' || url.pathname !== '/v1/attempts') {
+      return undefined;
+    }
+    this.requests.push(request);
+    const failure = this.failures.shift();
+    if (failure !== undefined) return failure;
+    if (request.tenantId === null) return problem(401, 'Unauthorized');
+
+    const query = url.searchParams;
+    const matches = (value: string, filter: string | null) =>
+      filter === null || value === filter;
+    const log = this.logOf(request.tenantId)
+      .filter(
+        (a) =>
+          matches(a.endpoint_id, query.get('endpoint_id')) &&
+          matches(a.event_id, query.get('event_id')) &&
+          matches(a.status, query.get('status')),
+      )
+      .sort(newestFirst);
+    const cursor = query.get('cursor');
+    const start =
+      cursor === null ? 0 : log.findIndex((a) => a.id === cursor) + 1;
+    const limit = Number(query.get('limit') ?? 50);
+    const data = log.slice(start, start + limit);
+    const hasMore = start + limit < log.length;
+    const page: AttemptPageBody = {
+      data,
+      next_cursor: hasMore ? (data.at(-1)?.id ?? null) : null,
+      has_more: hasMore,
+    };
+    this.pages.push(page);
+    return json(200, page);
+  };
+
+  readonly fetch = fakeApi(this.handler);
+
+  private logOf(tenantId: string): WireAttempt[] {
+    let log = this.attempts.get(tenantId);
+    if (log === undefined) {
+      log = [];
+      this.attempts.set(tenantId, log);
+    }
+    return log;
+  }
+}
+
+/** One fetch for several fakes: the first that owns a request answers it. */
+export function combine(...fakes: { handler: Handler }[]) {
+  return fakeApi(async (request) => {
+    for (const fake of fakes) {
+      const response = await fake.handler(request);
+      if (response !== undefined) return response;
+    }
+    return undefined;
+  });
+}
+
+/** The tenant's two endpoints and their (initially empty) delivery log. */
+export function tenantWithLog(tenantId = 'tenant-a') {
+  const endpoints = new FakeEndpointApi(tenantId);
+  const billing = endpoints.seed('https://hooks.acme.test/billing');
+  const shipping = endpoints.seed('https://hooks.acme.test/shipping');
+  const attempts = new FakeAttemptApi(tenantId);
+  return {
+    attempts,
+    billing,
+    shipping,
+    fetch: combine(endpoints, attempts),
+  };
+}
+
+/** The rows of the delivery log, once it has loaded. */
+export async function logRows(): Promise<HTMLElement[]> {
+  const log = await screen.findByRole('list', { name: 'Delivery attempts' });
+  return within(log).getAllByRole('listitem');
+}
+
+/**
+ * Scrolls the log to the bottom of what it has loaded, as a user would.
+ * jsdom has no layout, so the bottom is read from the height the list
+ * claims for its loaded rows; jsdom keeps the `scrollTop` it is given.
+ */
+export async function scrollLogToBottom(): Promise<void> {
+  const region = await screen.findByRole('region', { name: 'Delivery log' });
+  const content = region.firstElementChild;
+  if (!(content instanceof HTMLElement)) throw new Error('no log content');
+  region.scrollTop = Number.parseFloat(content.style.height);
+  fireEvent.scroll(region);
+}
+
+export const END_OF_LOG = 'End of the delivery log';
+
 /** A live connection that never connects; these tests do not watch it. */
 const quietLive: ConnectLive = () => ({
   on: () => {},
@@ -238,19 +428,25 @@ const quietLive: ConnectLive = () => ({
   close: () => {},
 });
 
-/** The dashboard at `path`, against `fetch`, rendered as a test sees it. */
+/**
+ * The dashboard at `path`, against `fetch`, rendered as a test sees it, with
+ * the history it navigates, so a test can read the address.
+ */
 export function renderAt(path: string, fetch: typeof globalThis.fetch) {
-  return render(
+  const history = createMemoryHistory({ initialEntries: [path] });
+  const rendered = render(
     <Root
       config={config}
       fetch={fetch}
       connectLive={quietLive}
-      history={createMemoryHistory({ initialEntries: [path] })}
+      history={history}
       virtualizeGrids={false}
+      fixedViewport={{ width: 1000, height: 600 }}
       // A failed load shows at once instead of after three retries.
       queryClient={
         new QueryClient({ defaultOptions: { queries: { retry: false } } })
       }
     />,
   );
+  return { ...rendered, history };
 }

@@ -60,6 +60,9 @@ export function EndpointPage({ id }: EndpointPageProps) {
           <Typography variant="body2" color="text.secondary">
             Created {endpoint.data.createdAt.toLocaleString()}
           </Typography>
+          <Link to="/attempts" search={{ endpoint_id: id }}>
+            View its delivery log
+          </Link>
         </Stack>
       </Stack>
       <DescriptionEditor endpoint={endpoint.data} />

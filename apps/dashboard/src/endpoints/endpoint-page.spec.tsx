@@ -2,7 +2,10 @@ import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
+  combine,
+  FakeAttemptApi,
   FakeEndpointApi,
+  logRows,
   problem,
   renderAt,
   storeSession,
@@ -227,6 +230,31 @@ describe('the endpoint page', () => {
         await screen.findByText(/expected array to have <=50 items/),
       ).toBeDefined();
       expect(chips()).toEqual(['invoice.failed', 'invoice.paid', 'card.moved']);
+    });
+  });
+
+  it('opens its own delivery log', async () => {
+    const user = userEvent.setup();
+    const other = api.seed('https://hooks.acme.test/other');
+    const attempts = new FakeAttemptApi('tenant-a');
+    attempts.seed({ endpoint_id: id, status: 'failure', error: 'ours' });
+    attempts.seed({ endpoint_id: other.id, status: 'failure', error: 'other' });
+    const { history } = renderAt(`/endpoints/${id}`, combine(api, attempts));
+
+    await user.click(
+      await screen.findByRole('link', { name: 'View its delivery log' }),
+    );
+
+    const rows = await logRows();
+    expect(history.location.pathname).toBe('/attempts');
+    expect(
+      Object.fromEntries(new URLSearchParams(history.location.search)),
+    ).toEqual({ endpoint_id: id });
+    expect(rows).toHaveLength(1);
+    expect(within(rows[0] as HTMLElement).getByText('ours')).toBeDefined();
+    await waitFor(() => {
+      const select = screen.getByLabelText<HTMLSelectElement>('Endpoint');
+      expect(select.selectedOptions[0]?.textContent).toBe(URL);
     });
   });
 
