@@ -1,7 +1,7 @@
 **Status:** Approved
 **Date:** 2026-12-16
 **Author:** David Hargitai
-**Version:** 1.40
+**Version:** 1.41
 **Source PRD:** PRD-v1.16
 
 # Implementation Tasks: Multi-tenant Webhook Delivery Platform
@@ -706,19 +706,19 @@ Screens to create, list, edit and delete endpoints and subscriptions. Editing ne
 - [x] A user can manage endpoints and subscriptions without the API directly
 - [x] Disabling an endpoint stops new deliveries to it
 
-### Task 41: Dashboard: delivery log ⬜
+### Task 41: Dashboard: delivery log ✅
 
 **Original Story:** 10, 11
 **Scope:** `dashboard`
 **Blocked by:** Tasks 31, 39
 
 **What to build:**
-A virtualized, infinite-scroll log with filters by endpoint, status and event id.
+A virtualized, infinite-scroll log with filters by endpoint, status and event id. Built on `GET /v1/attempts` (Task 31) with no API change, as `/attempts` in the dashboard (decided with the user: TanStack Virtual with `useInfiniteQuery`, as the PRD names, rather than the Data Grid, whose server-side infinite loading is in MUI X Pro and which would leave Task 42 no control over prepending and the scroll position; the filters in the address, not in Redux; the `/attempts` route). `listAttempts` (`attempts-api.ts`) sends only the filters set, the cursor and the limit, and maps a page to camelCase with `ts` a `Date`; `has_more` is not kept, since `next_cursor` is null exactly when it is false. `useAttempts(filters)` is an infinite query under `['attempts', filters]`, 100 attempts a page, so a filter change starts from the first page. The route's `validateSearch` is a Zod schema of `endpoint_id`, `event_id` (UUIDs) and `status`, the API's names, each `.catch(undefined)`, so a stale or mistyped link opens the unfiltered log. The list (`attempt-log.tsx`) is `useVirtualizer` over a scroll region with fixed 96 px rows (the error on one line, its full text in the `title`), so no row is measured; one row past the loaded attempts reads "Loading more…" or "End of the delivery log", and its coming into view fetches the next page, as in TanStack's own infinite-scroll example. Each row shows the status, a "Replay" mark for a replay's attempt, the time, the endpoint's URL (its id for one not listed), the attempt number, the HTTP status, the latency, the event id and the error. The filter bar (`attempt-filters.tsx`) has native selects for the endpoint (by URL) and the status, and an event id field that changes the filter only once it is empty or a whole UUID, so editing an applied id keeps the log on that event until it is whole again; each change is a history entry, so Back undoes it, and "Clear filters" removes all three. A filtered log with no match says "No attempts match these filters". The navigation ("Endpoints", "Delivery log") sits in the root route under the app bar, since the app bar is outside the router; an endpoint's page links to its own log. The runtime gained `fixedViewport`, null in the browser, which tests set because jsdom has no layout; the harness gained `FakeAttemptApi` (per-tenant log, the three filters, keyset paging), `combine` to serve it with `FakeEndpointApi`, and `renderAt` returns its history. Checked by hand in Compose (tenant `t41-check`), which found the selects' labels laid over their default choice (MUI takes the empty value for an empty field); they are now always raised. Not handled: the log does not update live (Task 42); the cursor is not in the address, so a reload starts from the newest page; the production bundle is still one chunk (1,359 kB, 415 kB gzipped); the attempt log cannot be filtered by `replay_id`.
 
 **Acceptance Criteria:**
 
-- [ ] Large histories scroll without freezing
-- [ ] Filters narrow the log
+- [x] Large histories scroll without freezing
+- [x] Filters narrow the log
 
 ### Task 42: Dashboard: live "N new" pill ⬜
 
