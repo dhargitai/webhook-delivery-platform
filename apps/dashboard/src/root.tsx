@@ -67,7 +67,10 @@ export function Root({
     return createStore(
       sessions,
       sessions.load(Date.now()),
-      { connectLive, gatewayUrl: config.gatewayUrl },
+      {
+        live: { connectLive, gatewayUrl: config.gatewayUrl },
+        api: { fetch, apiUrl: config.apiUrl },
+      },
       () => queryClient.clear(),
     );
   });

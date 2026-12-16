@@ -11,7 +11,13 @@ function signedInStore() {
   const store = createStore(
     new SessionStorage(window.sessionStorage),
     { token: 'the-token', expiresAt: Date.now() + 60_000 },
-    { connectLive: live.connectLive, gatewayUrl: 'http://gateway.test' },
+    {
+      live: {
+        connectLive: live.connectLive,
+        gatewayUrl: 'http://gateway.test',
+      },
+      api: { fetch: globalThis.fetch, apiUrl: 'http://api.test' },
+    },
   );
   return { store, socket: live.open(), live };
 }
