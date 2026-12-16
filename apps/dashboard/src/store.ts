@@ -13,7 +13,12 @@ import type { SessionStorage } from './auth/session-storage.js';
  * cache instead. The session starts from what was stored, and every sign-in
  * and sign-out is written back.
  */
-export function createStore(sessions: SessionStorage, session: Session | null) {
+export function createStore(
+  sessions: SessionStorage,
+  session: Session | null,
+  /** Called after every sign-out, to drop what the user's session loaded. */
+  onSignedOut: () => void = () => {},
+) {
   const persistence = createListenerMiddleware();
   persistence.startListening({
     actionCreator: signedIn,
@@ -25,6 +30,7 @@ export function createStore(sessions: SessionStorage, session: Session | null) {
     actionCreator: signedOut,
     effect: () => {
       sessions.clear();
+      onSignedOut();
     },
   });
   return configureStore({
