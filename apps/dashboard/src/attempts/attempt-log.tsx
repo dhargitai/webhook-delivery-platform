@@ -7,13 +7,20 @@ import ListItem from '@mui/material/ListItem';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { type CSSProperties, useEffect, useMemo, useRef } from 'react';
+import {
+  type CSSProperties,
+  type RefObject,
+  useEffect,
+  useMemo,
+  useRef,
+} from 'react';
 import { useEndpoints } from '../endpoints/endpoint-queries.js';
 import { useRuntime } from '../runtime-context.js';
 import { AttemptFiltersBar } from './attempt-filters.js';
 import { useAttempts } from './attempt-queries.js';
 import { type AttemptSearch, filtersOf, isFiltered } from './attempt-search.js';
 import type { Attempt } from './attempts-api.js';
+import { NewAttemptsPill } from './new-attempts-pill.js';
 
 /**
  * Every row is this tall, so the list never measures one (jsdom could not,
@@ -32,7 +39,9 @@ interface AttemptLogProps {
 
 /** The tenant's delivery attempts under the address's filters, newest first. */
 export function AttemptLog({ search }: AttemptLogProps) {
-  const log = useAttempts(filtersOf(search));
+  const filters = useMemo(() => filtersOf(search), [search]);
+  const log = useAttempts(filters);
+  const scrollRef = useRef<HTMLDivElement>(null);
   const endpointUrls = useEndpointUrls();
   const attempts = useMemo(
     () => log.data?.pages.flatMap((page) => page.attempts) ?? [],
@@ -44,6 +53,15 @@ export function AttemptLog({ search }: AttemptLogProps) {
         Delivery log
       </Typography>
       <AttemptFiltersBar search={search} />
+      {log.isSuccess && (
+        <NewAttemptsPill
+          filters={filters}
+          loaded={attempts}
+          onShown={() => {
+            if (scrollRef.current !== null) scrollRef.current.scrollTop = 0;
+          }}
+        />
+      )}
       {log.isPending ? (
         <LinearProgress aria-label="Loading the delivery log" />
       ) : log.isError ? (
@@ -58,6 +76,7 @@ export function AttemptLog({ search }: AttemptLogProps) {
         </Typography>
       ) : (
         <VirtualAttemptList
+          scrollRef={scrollRef}
           attempts={attempts}
           endpointUrls={endpointUrls}
           hasNextPage={log.hasNextPage}
@@ -70,6 +89,8 @@ export function AttemptLog({ search }: AttemptLogProps) {
 }
 
 interface VirtualAttemptListProps {
+  /** The scrolling element, which the pill scrolls to the top. */
+  scrollRef: RefObject<HTMLDivElement | null>;
   attempts: Attempt[];
   endpointUrls: Map<string, string>;
   hasNextPage: boolean;
@@ -84,6 +105,7 @@ interface VirtualAttemptListProps {
  * loading or the log has ended, and its coming into view fetches the next page.
  */
 function VirtualAttemptList({
+  scrollRef,
   attempts,
   endpointUrls,
   hasNextPage,
@@ -91,7 +113,6 @@ function VirtualAttemptList({
   fetchNextPage,
 }: VirtualAttemptListProps) {
   const { fixedViewport } = useRuntime();
-  const scrollRef = useRef<HTMLDivElement>(null);
   const virtualizer = useVirtualizer({
     count: attempts.length + 1,
     getScrollElement: () => scrollRef.current,

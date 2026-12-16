@@ -2,56 +2,10 @@ import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Root } from '../root.js';
-import type { ConnectLive, LiveEvent, LiveSocket } from './live-connection.js';
+import { fakeConnectLive } from '../testing/dashboard-harness.js';
 
 const config = { apiUrl: 'http://api.test', gatewayUrl: 'http://gateway.test' };
 const SESSION_KEY = 'wdp.session';
-
-/** A socket the test drives, standing in for Socket.IO's client. */
-class FakeLiveSocket implements LiveSocket {
-  active = true;
-  closed = false;
-  private readonly listeners = new Map<LiveEvent, (() => void)[]>();
-
-  constructor(
-    readonly url: string,
-    readonly token: string,
-  ) {}
-
-  on(event: LiveEvent, listener: () => void): void {
-    this.listeners.set(event, [...(this.listeners.get(event) ?? []), listener]);
-  }
-
-  close(): void {
-    this.closed = true;
-    this.active = false;
-  }
-
-  /** Fires an event as the client would, with `active` as it would be then. */
-  fire(event: LiveEvent, { active = this.active } = {}): void {
-    this.active = active;
-    act(() => {
-      for (const listener of this.listeners.get(event) ?? []) listener();
-    });
-  }
-}
-
-/** Records every socket the dashboard opens. */
-function fakeConnectLive() {
-  const sockets: FakeLiveSocket[] = [];
-  const connectLive: ConnectLive = (url, token) => {
-    const socket = new FakeLiveSocket(url, token);
-    sockets.push(socket);
-    return socket;
-  };
-  /** The socket open now; fails if there is not exactly one. */
-  const open = () => {
-    const live = sockets.filter((socket) => !socket.closed);
-    expect(live).toHaveLength(1);
-    return live[0] as FakeLiveSocket;
-  };
-  return { connectLive, sockets, open };
-}
 
 const noFetch: typeof globalThis.fetch = () =>
   Promise.reject(new Error('no request expected'));
@@ -171,5 +125,37 @@ describe('the live connection indicator', () => {
     );
 
     expect(live.sockets).toHaveLength(0);
+  });
+
+  it('opens a fresh socket on signing in again, and shows it connecting', async () => {
+    storeSession('the-token', Date.now() + 60_000);
+    const live = fakeConnectLive();
+    const user = userEvent.setup();
+    const signInAnswer = () =>
+      new Response(
+        JSON.stringify({
+          access_token: 'the-next-token',
+          token_type: 'Bearer',
+          expires_in: 3600,
+        }),
+        { status: 201, headers: { 'content-type': 'application/json' } },
+      );
+    render(
+      <Root
+        config={config}
+        fetch={() => Promise.resolve(signInAnswer())}
+        connectLive={live.connectLive}
+      />,
+    );
+    live.open().fire('connect');
+    await user.click(screen.getByRole('button', { name: 'Sign out' }));
+
+    await user.type(screen.getByLabelText('Email'), 'admin@acme.local');
+    await user.type(screen.getByLabelText('Password'), 'hunter2');
+    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+
+    await screen.findByText(/^Live: /);
+    expect(live.open().token).toBe('the-next-token');
+    expect(status()).toBe('Live: connecting');
   });
 });

@@ -1,7 +1,13 @@
 import { QueryClient } from '@tanstack/react-query';
 import { createMemoryHistory } from '@tanstack/react-router';
-import { fireEvent, render, screen, within } from '@testing-library/react';
-import type { ConnectLive } from '../live/live-connection.js';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { expect } from 'vitest';
+import type { Attempt } from '../attempts/attempts-api.js';
+import type {
+  ConnectLive,
+  LiveEvent,
+  LiveSocket,
+} from '../live/live-connection.js';
 import { Root } from '../root.js';
 
 /** Test helpers for rendering the signed-in dashboard against a fake API. */
@@ -48,6 +54,64 @@ export const problem = (status: number, title: string, extra: object = {}) =>
       headers: { 'content-type': 'application/problem+json' },
     },
   );
+
+/** A socket the test drives, standing in for Socket.IO's client. */
+export class FakeLiveSocket implements LiveSocket {
+  active = true;
+  closed = false;
+  private readonly listeners = new Map<LiveEvent, (() => void)[]>();
+  private readonly attemptListeners: ((attempts: Attempt[]) => void)[] = [];
+
+  constructor(
+    readonly url: string,
+    readonly token: string,
+  ) {}
+
+  on(event: LiveEvent, listener: () => void): void {
+    this.listeners.set(event, [...(this.listeners.get(event) ?? []), listener]);
+  }
+
+  onAttempts(listener: (attempts: Attempt[]) => void): void {
+    this.attemptListeners.push(listener);
+  }
+
+  close(): void {
+    this.closed = true;
+    this.active = false;
+  }
+
+  /** Pushes a batch of attempts, as the gateway's `attempts` event would. */
+  push(attempts: Attempt[]): void {
+    act(() => {
+      for (const listener of this.attemptListeners) listener(attempts);
+    });
+  }
+
+  /** Fires an event as the client would, with `active` as it would be then. */
+  fire(event: LiveEvent, { active = this.active } = {}): void {
+    this.active = active;
+    act(() => {
+      for (const listener of this.listeners.get(event) ?? []) listener();
+    });
+  }
+}
+
+/** Records every socket the dashboard opens. */
+export function fakeConnectLive() {
+  const sockets: FakeLiveSocket[] = [];
+  const connectLive: ConnectLive = (url, token) => {
+    const socket = new FakeLiveSocket(url, token);
+    sockets.push(socket);
+    return socket;
+  };
+  /** The socket open now; fails if there is not exactly one. */
+  const open = () => {
+    const live = sockets.filter((socket) => !socket.closed);
+    expect(live).toHaveLength(1);
+    return live[0] as FakeLiveSocket;
+  };
+  return { connectLive, sockets, open };
+}
 
 export interface ApiRequest {
   method: string;
@@ -421,9 +485,28 @@ export async function scrollLogToBottom(): Promise<void> {
 
 export const END_OF_LOG = 'End of the delivery log';
 
+/** An attempt as the live feed hands it on, from the API's wire shape. */
+export function liveAttempt(wire: WireAttempt): Attempt {
+  return {
+    id: wire.id,
+    endpointId: wire.endpoint_id,
+    eventId: wire.event_id,
+    deliveryId: wire.delivery_id,
+    attemptNo: wire.attempt_no,
+    ts: new Date(wire.ts),
+    status: wire.status,
+    httpStatus: wire.http_status,
+    latencyMs: wire.latency_ms,
+    responseSnippet: wire.response_snippet,
+    error: wire.error,
+    replayId: wire.replay_id,
+  };
+}
+
 /** A live connection that never connects; these tests do not watch it. */
 const quietLive: ConnectLive = () => ({
   on: () => {},
+  onAttempts: () => {},
   active: true,
   close: () => {},
 });
@@ -432,13 +515,17 @@ const quietLive: ConnectLive = () => ({
  * The dashboard at `path`, against `fetch`, rendered as a test sees it, with
  * the history it navigates, so a test can read the address.
  */
-export function renderAt(path: string, fetch: typeof globalThis.fetch) {
+export function renderAt(
+  path: string,
+  fetch: typeof globalThis.fetch,
+  { connectLive = quietLive }: { connectLive?: ConnectLive } = {},
+) {
   const history = createMemoryHistory({ initialEntries: [path] });
   const rendered = render(
     <Root
       config={config}
       fetch={fetch}
-      connectLive={quietLive}
+      connectLive={connectLive}
       history={history}
       virtualizeGrids={false}
       fixedViewport={{ width: 1000, height: 600 }}

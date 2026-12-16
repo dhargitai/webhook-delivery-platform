@@ -1,7 +1,7 @@
 **Status:** Approved
 **Date:** 2026-12-16
 **Author:** David Hargitai
-**Version:** 1.41
+**Version:** 1.42
 **Source PRD:** PRD-v1.16
 
 # Implementation Tasks: Multi-tenant Webhook Delivery Platform
@@ -720,19 +720,19 @@ A virtualized, infinite-scroll log with filters by endpoint, status and event id
 - [x] Large histories scroll without freezing
 - [x] Filters narrow the log
 
-### Task 42: Dashboard: live "N new" pill ⬜
+### Task 42: Dashboard: live "N new" pill ✅
 
 **Original Story:** 12
 **Scope:** `dashboard`
 **Blocked by:** Tasks 37, 41
 
 **What to build:**
-New attempts appear live as a pill that preserves scroll position and prepends on click. The feed exists since Task 37: the gateway pushes `attempts` events, each an `AttemptView[]` (the items `GET /v1/attempts` returns), deduplicated against fetched pages by `id`.
+New attempts appear live as a pill that preserves scroll position and prepends on click. The feed exists since Task 37: the gateway pushes `attempts` events, each an `AttemptView[]` (the items `GET /v1/attempts` returns), deduplicated against fetched pages by `id`. Built as follows (decided with the user: the feed is read through a Redux-saga `eventChannel`, as the PRD names; a click prepends and scrolls to the top; the pill shows at the top of the log too, so nothing moves on its own; after a reconnect a click reloads the log from the API). `connectLive` gained `onAttempts`: each batch is parsed with the schema of `GET /v1/attempts` (`liveBatchSchema`), and one that does not parse is dropped with a warning. `redux-saga` (^1.6.0) now holds the gateway connection: `liveSaga` opens one socket per session with its token and cancels it on `signedOut` (which expiry dispatches too), and the connection's `eventChannel` closes the socket when it closes; `use-live-status.ts` is gone, and the shell reads the status from a `live` slice. The slice keeps the live attempts not yet shown (`pending`, `ts` in epoch ms so the state stays serializable), deduplicated by `id`, at most 1,000 (`MAX_PENDING`, the oldest by `ts` dropped and `overflowed` set), and a `gap` flag set by a connect that follows an earlier one in the same session; signing out resets it all. `NewAttemptsPill` (`attempts/new-attempts-pill.tsx`), above the log under the filter bar, counts the pending attempts that match the address's filters and are not in the loaded pages, and reads "N new", "1000+ new" once the buffer overflowed, or "Check for new attempts" after a gap with none pending; it shows over an empty log too, and arrivals move neither the rows nor the scroll position. A click puts the counted attempts, newest first by `ts` then `id`, at the top of the cached first page (`setQueryData` under `attemptsKey(filters)`; later pages keep their own cursors), removes only those from the buffer (`pendingShown`), and scrolls the log to the top; after a gap or an overflow it resets every cached log to its first page (`resetQueries(['attempts'])`) and empties the buffer (`liveCaughtUp`) instead. The harness gained `FakeLiveSocket` (with `push`), `fakeConnectLive`, `liveAttempt` and a `connectLive` option on `renderAt`. Checked by hand in Compose (tenant `t42-check`, events at 2/s to a receiver failing 30%, then a gateway restart mid-stream). Not handled: the first connect of a session is not a gap, so attempts made between the log's first fetch and that connect show only on a later refetch; a reload of the log drops what is pending for every filter, not just the one shown; the pill is not announced to screen readers as it changes.
 
 **Acceptance Criteria:**
 
-- [ ] The pill shows the count and clicking it prepends the new attempts
-- [ ] The scroll position is kept
+- [x] The pill shows the count and clicking it prepends the new attempts
+- [x] The scroll position is kept
 
 ### Task 43: Dashboard: replay and cancellable bulk replay ⬜
 

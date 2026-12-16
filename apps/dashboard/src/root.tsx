@@ -64,8 +64,11 @@ export function Root({
     // What one user's session loaded must never show in the next one's, even
     // for the moment their own requests take: the next user on this tab may
     // belong to another tenant.
-    return createStore(sessions, sessions.load(Date.now()), () =>
-      queryClient.clear(),
+    return createStore(
+      sessions,
+      sessions.load(Date.now()),
+      { connectLive, gatewayUrl: config.gatewayUrl },
+      () => queryClient.clear(),
     );
   });
   const [router] = useState(() =>
