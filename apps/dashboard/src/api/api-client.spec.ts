@@ -139,6 +139,45 @@ describe('createApiClient', () => {
     expect(error).toMatchObject({ status: 502, fieldErrors: [] });
   });
 
+  it('reads how long a 429 asks to wait from its Retry-After header', async () => {
+    const { client } = clientWith(() => {
+      const response = problem(429, { title: 'Too Many Requests' });
+      response.headers.set('retry-after', '7');
+      return response;
+    });
+
+    await expect(client.post('/events/x/replays', thing)).rejects.toMatchObject(
+      { status: 429, retryAfterSeconds: 7 },
+    );
+  });
+
+  it('leaves the wait unknown without a Retry-After header', async () => {
+    const { client } = clientWith(() =>
+      problem(429, { title: 'Too Many Requests' }),
+    );
+
+    const error = await client
+      .post('/events/x/replays', thing)
+      .catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(ApiError);
+    expect((error as ApiError).retryAfterSeconds).toBeUndefined();
+  });
+
+  it('leaves the wait unknown when Retry-After is not a whole number of seconds', async () => {
+    const { client } = clientWith(() => {
+      const response = problem(429, { title: 'Too Many Requests' });
+      response.headers.set('retry-after', 'soon');
+      return response;
+    });
+
+    const error = await client
+      .post('/events/x/replays', thing)
+      .catch((e: unknown) => e);
+
+    expect((error as ApiError).retryAfterSeconds).toBeUndefined();
+  });
+
   it('reports a 401 once, so the session can end, and still rejects', async () => {
     const { client, onUnauthorized } = clientWith(() =>
       problem(401, { title: 'Unauthorized' }),

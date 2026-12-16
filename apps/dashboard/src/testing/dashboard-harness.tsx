@@ -439,6 +439,69 @@ export class FakeAttemptApi {
   }
 }
 
+/** A replay the dashboard asked for, as `FakeReplayApi` recorded it. */
+export interface RecordedReplay {
+  tenantId: string | null;
+  eventId: string;
+  /** Absent for a whole event's replay, which sends no body. */
+  endpointId?: string;
+}
+
+/**
+ * `POST /v1/events/:event_id/replays` in memory. Every replay asked for is
+ * recorded, in order; `failNext` answers the next one with a given response
+ * instead, and `hold` keeps the answers pending until its release is called.
+ */
+export class FakeReplayApi {
+  readonly replays: RecordedReplay[] = [];
+  private readonly failures: Response[] = [];
+  private gate: Promise<void> | null = null;
+  private counter = 0;
+
+  failNext(response: Response): void {
+    this.failures.push(response);
+  }
+
+  /** Holds every answer from now on; the returned function lets them go. */
+  hold(): () => void {
+    let release = () => {};
+    this.gate = new Promise((resolve) => {
+      release = () => {
+        this.gate = null;
+        resolve();
+      };
+    });
+    return () => act(release);
+  }
+
+  /** Answers the replay route only, so it combines with other fakes. */
+  readonly handler: Handler = async (request) => {
+    const match = /^\/v1\/events\/([^/]+)\/replays$/.exec(request.path);
+    if (request.method !== 'POST' || match?.[1] === undefined) return undefined;
+    const body: unknown = request.body;
+    const endpointId =
+      typeof body === 'object' &&
+      body !== null &&
+      'endpoint_id' in body &&
+      typeof body.endpoint_id === 'string'
+        ? body.endpoint_id
+        : undefined;
+    this.replays.push({
+      tenantId: request.tenantId,
+      eventId: decodeURIComponent(match[1]),
+      ...(endpointId !== undefined && { endpointId }),
+    });
+    if (this.gate !== null) await this.gate;
+    const failure = this.failures.shift();
+    if (failure !== undefined) return failure;
+    if (request.tenantId === null) return problem(401, 'Unauthorized');
+    this.counter += 1;
+    return json(202, {
+      replay_id: `0193b5a2-7c1e-7a3b-9f00-f${String(this.counter).padStart(11, '0')}`,
+    });
+  };
+}
+
 /** One fetch for several fakes: the first that owns a request answers it. */
 export function combine(...fakes: { handler: Handler }[]) {
   return fakeApi(async (request) => {
@@ -456,11 +519,13 @@ export function tenantWithLog(tenantId = 'tenant-a') {
   const billing = endpoints.seed('https://hooks.acme.test/billing');
   const shipping = endpoints.seed('https://hooks.acme.test/shipping');
   const attempts = new FakeAttemptApi(tenantId);
+  const replays = new FakeReplayApi();
   return {
     attempts,
+    replays,
     billing,
     shipping,
-    fetch: combine(endpoints, attempts),
+    fetch: combine(endpoints, attempts, replays),
   };
 }
 

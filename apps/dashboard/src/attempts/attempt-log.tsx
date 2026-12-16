@@ -1,5 +1,6 @@
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
 import Chip from '@mui/material/Chip';
 import LinearProgress from '@mui/material/LinearProgress';
 import List from '@mui/material/List';
@@ -13,14 +14,26 @@ import {
   useEffect,
   useMemo,
   useRef,
+  useState,
 } from 'react';
 import { useEndpoints } from '../endpoints/endpoint-queries.js';
 import { useRuntime } from '../runtime-context.js';
 import { AttemptFiltersBar } from './attempt-filters.js';
-import { useAttempts } from './attempt-queries.js';
+import {
+  type ReplayRequest,
+  useAttempts,
+  useReplay,
+  useReplayPending,
+} from './attempt-queries.js';
 import { type AttemptSearch, filtersOf, isFiltered } from './attempt-search.js';
+import { BulkReplayControl } from './bulk-replay-control.js';
 import type { Attempt } from './attempts-api.js';
 import { NewAttemptsPill } from './new-attempts-pill.js';
+import {
+  ReplayFeedback,
+  type ReplayOutcome,
+  replayOutcome,
+} from './replay-feedback.js';
 
 /**
  * Every row is this tall, so the list never measures one (jsdom could not,
@@ -47,12 +60,22 @@ export function AttemptLog({ search }: AttemptLogProps) {
     () => log.data?.pages.flatMap((page) => page.attempts) ?? [],
     [log.data],
   );
+  const [outcome, setOutcome] = useState<ReplayOutcome | null>(null);
+  const replay = useReplay((error) => setOutcome(replayOutcome(error)));
   return (
     <Stack spacing={2}>
       <Typography variant="h5" component="h2">
         Delivery log
       </Typography>
       <AttemptFiltersBar search={search} />
+      <BulkReplayControl search={search} />
+      {search.event_id !== undefined && (
+        <ReplayButton
+          request={{ eventId: search.event_id }}
+          onReplay={replay.mutate}
+          label="Replay event"
+        />
+      )}
       {log.isSuccess && (
         <NewAttemptsPill
           filters={filters}
@@ -82,8 +105,10 @@ export function AttemptLog({ search }: AttemptLogProps) {
           hasNextPage={log.hasNextPage}
           isFetchingNextPage={log.isFetchingNextPage}
           fetchNextPage={log.fetchNextPage}
+          onReplay={replay.mutate}
         />
       )}
+      <ReplayFeedback outcome={outcome} onClose={() => setOutcome(null)} />
     </Stack>
   );
 }
@@ -96,6 +121,7 @@ interface VirtualAttemptListProps {
   hasNextPage: boolean;
   isFetchingNextPage: boolean;
   fetchNextPage: () => Promise<unknown>;
+  onReplay: (request: ReplayRequest) => void;
 }
 
 /**
@@ -111,6 +137,7 @@ function VirtualAttemptList({
   hasNextPage,
   isFetchingNextPage,
   fetchNextPage,
+  onReplay,
 }: VirtualAttemptListProps) {
   const { fixedViewport } = useRuntime();
   const virtualizer = useVirtualizer({
@@ -173,6 +200,7 @@ function VirtualAttemptList({
                   attempt={attempt}
                   endpointUrl={endpointUrls.get(attempt.endpointId)}
                   style={placed(item.start, item.size)}
+                  onReplay={onReplay}
                 />
               )
             );
@@ -213,9 +241,15 @@ interface AttemptRowProps {
   attempt: Attempt;
   endpointUrl: string | undefined;
   style: CSSProperties;
+  onReplay: (request: ReplayRequest) => void;
 }
 
-function AttemptRow({ attempt, endpointUrl, style }: AttemptRowProps) {
+function AttemptRow({
+  attempt,
+  endpointUrl,
+  style,
+  onReplay,
+}: AttemptRowProps) {
   return (
     <ListItem divider style={style} sx={{ overflow: 'hidden' }}>
       <Stack spacing={0.5} sx={{ width: '100%', minWidth: 0 }}>
@@ -237,6 +271,16 @@ function AttemptRow({ attempt, endpointUrl, style }: AttemptRowProps) {
             <Typography variant="body2">HTTP {attempt.httpStatus}</Typography>
           )}
           <Typography variant="body2">{attempt.latencyMs} ms</Typography>
+          {attempt.status === 'failure' && (
+            <ReplayButton
+              request={{
+                eventId: attempt.eventId,
+                endpointId: attempt.endpointId,
+              }}
+              onReplay={onReplay}
+              label="Replay delivery"
+            />
+          )}
         </Stack>
         <Typography variant="caption" color="text.secondary" noWrap>
           Event {attempt.eventId}
@@ -253,5 +297,30 @@ function AttemptRow({ attempt, endpointUrl, style }: AttemptRowProps) {
         )}
       </Stack>
     </ListItem>
+  );
+}
+
+interface ReplayButtonProps {
+  request: ReplayRequest;
+  onReplay: (request: ReplayRequest) => void;
+  label: string;
+}
+
+/**
+ * Asks for one replay. A replay is not idempotent, so the button stays
+ * disabled while its own replay is on its way, even across a row that
+ * scrolled out of view and back.
+ */
+function ReplayButton({ request, onReplay, label }: ReplayButtonProps) {
+  const pending = useReplayPending(request);
+  return (
+    <Button
+      size="small"
+      onClick={() => onReplay(request)}
+      disabled={pending}
+      sx={{ flexShrink: 0 }}
+    >
+      {label}
+    </Button>
   );
 }
