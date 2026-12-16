@@ -1,8 +1,14 @@
 import { type EventChannel, eventChannel, type Task } from 'redux-saga';
 import { call, cancel, fork, put, select, take } from 'redux-saga/effects';
 import { signedIn, signedOut } from '../auth/auth-slice.js';
+import type { Attempt } from '../attempts/attempts-api.js';
 import type { ConnectLive } from './live-connection.js';
-import { type LiveStatus, liveStatusChanged } from './live-slice.js';
+import {
+  attemptsArrived,
+  liveGapOpened,
+  type LiveStatus,
+  liveStatusChanged,
+} from './live-slice.js';
 
 export interface LiveSagaOptions {
   connectLive: ConnectLive;
@@ -10,7 +16,9 @@ export interface LiveSagaOptions {
 }
 
 /** What the gateway connection reports, as the saga takes it. */
-type LiveMessage = { kind: 'status'; status: LiveStatus };
+type LiveMessage =
+  | { kind: 'status'; status: LiveStatus }
+  | { kind: 'attempts'; attempts: Attempt[] };
 
 /**
  * Holds the gateway connection open for as long as a session lasts: one
@@ -50,9 +58,26 @@ function* liveConnection(
     gatewayUrl,
     token,
   );
+  // Once connected, a later connect is a reconnect after a gap.
+  let connectedBefore = false;
   try {
     while (true) {
       const message: LiveMessage = yield take(channel);
+      if (message.kind === 'attempts') {
+        yield put(
+          attemptsArrived(
+            message.attempts.map((attempt) => ({
+              ...attempt,
+              ts: attempt.ts.getTime(),
+            })),
+          ),
+        );
+        continue;
+      }
+      if (message.status === 'connected') {
+        if (connectedBefore) yield put(liveGapOpened());
+        connectedBefore = true;
+      }
       yield put(liveStatusChanged(message.status));
     }
   } finally {
@@ -77,6 +102,7 @@ function liveChannel(
     socket.on('connect_error', () =>
       status(socket.active ? 'disconnected' : 'refused'),
     );
+    socket.onAttempts((attempts) => emit({ kind: 'attempts', attempts }));
     return () => {
       socket.close();
     };

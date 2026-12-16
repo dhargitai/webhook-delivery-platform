@@ -80,6 +80,13 @@ export class FakeLiveSocket implements LiveSocket {
     this.active = false;
   }
 
+  /** Pushes a batch of attempts, as the gateway's `attempts` event would. */
+  push(attempts: Attempt[]): void {
+    act(() => {
+      for (const listener of this.attemptListeners) listener(attempts);
+    });
+  }
+
   /** Fires an event as the client would, with `active` as it would be then. */
   fire(event: LiveEvent, { active = this.active } = {}): void {
     this.active = active;
