@@ -22,7 +22,7 @@ export function configureApp(app: NestExpressApplication): void {
   // dashboard sends its token in Authorization, never in a cookie.
   app.enableCors({
     origin: [dashboardOrigin],
-    methods: ['GET', 'POST', 'PUT', 'DELETE'],
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
     allowedHeaders: ['Authorization', 'Content-Type', 'Idempotency-Key'],
     // A 429 carries Retry-After, which a script cannot read unless exposed.
     exposedHeaders: ['Retry-After'],

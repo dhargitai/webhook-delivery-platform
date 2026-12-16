@@ -45,13 +45,14 @@ describe('CORS for the dashboard (e2e)', () => {
   });
 
   it('allows the methods the dashboard uses', async () => {
-    const res = await preflight(dashboard, 'PUT', 'authorization');
+    const res = await preflight(dashboard, 'PATCH', 'authorization');
 
     const methods = String(res.headers['access-control-allow-methods']).split(
       ',',
     );
+    // PATCH changes an endpoint's description or status (Task 40).
     expect(methods).toEqual(
-      expect.arrayContaining(['GET', 'POST', 'PUT', 'DELETE']),
+      expect.arrayContaining(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']),
     );
   });
 
