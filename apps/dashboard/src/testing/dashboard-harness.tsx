@@ -143,6 +143,11 @@ export class FakeEndpointApi {
     return endpoint;
   }
 
+  /** Subscriptions the endpoint already has. */
+  subscribe(id: string, eventTypes: string[]): void {
+    this.subscriptions.set(id, [...eventTypes].sort());
+  }
+
   /** Deletes an endpoint as another tab or an API client would, unseen. */
   deleteElsewhere(id: string): void {
     const endpoints = this.endpointsOf(this.tenantId);

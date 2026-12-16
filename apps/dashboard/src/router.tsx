@@ -1,5 +1,4 @@
 import Container from '@mui/material/Container';
-import Typography from '@mui/material/Typography';
 import {
   createRootRoute,
   createRoute,
@@ -9,6 +8,7 @@ import {
   type RouterHistory,
 } from '@tanstack/react-router';
 import { EndpointList } from './endpoints/endpoint-list.js';
+import { EndpointPage } from './endpoints/endpoint-page.js';
 
 const rootRoute = createRootRoute({
   component: () => (
@@ -36,9 +36,10 @@ const endpointsRoute = createRoute({
 const endpointRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: 'endpoints/$id',
-  component: function EndpointPage() {
+  component: function EndpointRoute() {
     const { id } = endpointRoute.useParams();
-    return <Typography variant="h5">Endpoint {id}</Typography>;
+    // Keyed by id, so moving to another endpoint starts its editors afresh.
+    return <EndpointPage key={id} id={id} />;
   },
 });
 
