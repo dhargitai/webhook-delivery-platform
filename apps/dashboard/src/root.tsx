@@ -15,7 +15,7 @@ import {
   connectLive as socketIo,
 } from './live/live-connection.js';
 import { createAppRouter } from './router.js';
-import { RuntimeContext } from './runtime-context.js';
+import { RuntimeContext, type ViewportSize } from './runtime-context.js';
 import { createStore } from './store.js';
 
 interface RootProps {
@@ -28,6 +28,8 @@ interface RootProps {
   history?: RouterHistory;
   /** Tests turn it off: jsdom has no layout, so no row would be in view. */
   virtualizeGrids?: boolean;
+  /** Tests give one: jsdom has no layout to measure. */
+  fixedViewport?: ViewportSize | null;
   /** Defaults to one with TanStack Query's defaults; tests turn retries off. */
   queryClient?: QueryClient;
 }
@@ -46,6 +48,7 @@ export function Root({
   connectLive = socketIo,
   history,
   virtualizeGrids = true,
+  fixedViewport = null,
   queryClient: givenQueryClient,
 }: RootProps) {
   const [runtime] = useState(() => ({
@@ -53,6 +56,7 @@ export function Root({
     fetch,
     connectLive,
     virtualizeGrids,
+    fixedViewport,
   }));
   const [queryClient] = useState(() => givenQueryClient ?? new QueryClient());
   const [store] = useState(() => {

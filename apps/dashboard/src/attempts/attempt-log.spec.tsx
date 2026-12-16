@@ -1,4 +1,10 @@
-import { cleanup, screen, within } from '@testing-library/react';
+import {
+  cleanup,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
@@ -30,6 +36,21 @@ async function logRows(): Promise<HTMLElement[]> {
   const log = await screen.findByRole('list', { name: 'Delivery attempts' });
   return within(log).getAllByRole('listitem');
 }
+
+/**
+ * Scrolls the log to the bottom of what it has loaded, as a user would.
+ * jsdom has no layout, so the bottom is read from the height the list
+ * claims for its loaded rows; jsdom keeps the `scrollTop` it is given.
+ */
+async function scrollToBottom(): Promise<void> {
+  const region = await screen.findByRole('region', { name: 'Delivery log' });
+  const content = region.firstElementChild;
+  if (!(content instanceof HTMLElement)) throw new Error('no log content');
+  region.scrollTop = Number.parseFloat(content.style.height);
+  fireEvent.scroll(region);
+}
+
+const END_OF_LOG = 'End of the delivery log';
 
 describe('the delivery log', () => {
   beforeEach(() => {
@@ -160,5 +181,77 @@ describe('the delivery log', () => {
         'Could not load the delivery log. Reload the page to try again.',
       ),
     ).toBeDefined();
+  });
+
+  it('scrolls through a large history a page at a time, rendering only the rows in view', async () => {
+    const { attempts, fetch } = tenantApi();
+    const oldest = attempts.seed({
+      error: 'the oldest attempt',
+      status: 'failure',
+    });
+    for (let i = 1; i < 2000; i += 1) attempts.seed();
+    renderAt('/attempts', fetch);
+
+    // Until the user scrolls, the first page is all that is asked for.
+    await logRows();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(attempts.queries()).toHaveLength(1);
+
+    // Each scroll to the bottom brings the next page, until there is none.
+    await waitFor(
+      async () => {
+        await scrollToBottom();
+        expect(screen.getByText(END_OF_LOG)).toBeDefined();
+      },
+      { timeout: 20_000, interval: 50 },
+    );
+
+    const queries = attempts.queries();
+    expect(queries).toHaveLength(20);
+    // Each page continues where the one before it ended.
+    const pages = attempts.responses();
+    for (let i = 1; i < queries.length; i += 1) {
+      expect(queries[i]?.get('cursor')).toBe(pages[i - 1]?.next_cursor);
+    }
+    expect(queries[0]?.has('cursor')).toBe(false);
+    // 2,000 attempts are loaded, but only a window of them is in the DOM.
+    const rows = await logRows();
+    expect(rows.length).toBeLessThan(40);
+    expect(screen.getByText('the oldest attempt')).toBeDefined();
+    expect(oldest.id).toBe(pages.at(-1)?.data.at(-1)?.id);
+  }, 30_000);
+
+  it('asks for nothing more once the last page is in', async () => {
+    const { attempts, fetch } = tenantApi();
+    for (let i = 0; i < 150; i += 1) attempts.seed();
+    renderAt('/attempts', fetch);
+
+    await waitFor(async () => {
+      await scrollToBottom();
+      expect(screen.getByText(END_OF_LOG)).toBeDefined();
+    });
+    await scrollToBottom();
+    await scrollToBottom();
+
+    // Give a wrongly started fetch the time to be sent.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(attempts.queries()).toHaveLength(2);
+  });
+
+  it("marks a replay's attempts", async () => {
+    const { attempts, fetch } = tenantApi();
+    attempts.seed({ error: 'original', status: 'failure' });
+    attempts.seed({
+      error: 'replayed',
+      status: 'failure',
+      replay_id: '0193b5a2-7c1e-7a3b-9f00-0000000000a1',
+    });
+
+    renderAt('/attempts', fetch);
+
+    const [replayed, original] = await logRows();
+    expect(within(replayed as HTMLElement).getByText('replayed')).toBeDefined();
+    expect(within(replayed as HTMLElement).getByText('Replay')).toBeDefined();
+    expect(within(original as HTMLElement).queryByText('Replay')).toBeNull();
   });
 });

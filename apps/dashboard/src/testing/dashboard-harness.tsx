@@ -250,6 +250,12 @@ export interface WireAttempt {
   replay_id: string | null;
 }
 
+export interface AttemptPageBody {
+  data: WireAttempt[];
+  next_cursor: string | null;
+  has_more: boolean;
+}
+
 export const eventIdOf = (n: number) =>
   `0193b5a2-7c1e-7a3b-9f00-e${String(n).padStart(11, '0')}`;
 
@@ -266,6 +272,7 @@ const newestFirst = (a: WireAttempt, b: WireAttempt) =>
  */
 export class FakeAttemptApi {
   readonly requests: ApiRequest[] = [];
+  private readonly pages: AttemptPageBody[] = [];
   private readonly attempts = new Map<string, WireAttempt[]>();
   private readonly failures: Response[] = [];
   private counter = 0;
@@ -314,6 +321,11 @@ export class FakeAttemptApi {
     );
   }
 
+  /** The body of each page answered, in order. */
+  responses(): AttemptPageBody[] {
+    return [...this.pages];
+  }
+
   /** Answers `GET /v1/attempts` only, so it combines with other fakes. */
   readonly handler: Handler = (request) => {
     const url = new URL(request.path, config.apiUrl);
@@ -342,11 +354,13 @@ export class FakeAttemptApi {
     const limit = Number(query.get('limit') ?? 50);
     const data = log.slice(start, start + limit);
     const hasMore = start + limit < log.length;
-    return json(200, {
+    const page: AttemptPageBody = {
       data,
       next_cursor: hasMore ? (data.at(-1)?.id ?? null) : null,
       has_more: hasMore,
-    });
+    };
+    this.pages.push(page);
+    return json(200, page);
   };
 
   readonly fetch = fakeApi(this.handler);
@@ -388,6 +402,7 @@ export function renderAt(path: string, fetch: typeof globalThis.fetch) {
       connectLive={quietLive}
       history={createMemoryHistory({ initialEntries: [path] })}
       virtualizeGrids={false}
+      fixedViewport={{ width: 1000, height: 600 }}
       // A failed load shows at once instead of after three retries.
       queryClient={
         new QueryClient({ defaultOptions: { queries: { retry: false } } })
