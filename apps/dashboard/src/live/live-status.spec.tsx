@@ -22,6 +22,8 @@ class FakeLiveSocket implements LiveSocket {
     this.listeners.set(event, [...(this.listeners.get(event) ?? []), listener]);
   }
 
+  onAttempts(): void {}
+
   close(): void {
     this.closed = true;
     this.active = false;

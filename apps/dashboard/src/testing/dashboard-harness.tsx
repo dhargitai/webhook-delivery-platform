@@ -424,6 +424,7 @@ export const END_OF_LOG = 'End of the delivery log';
 /** A live connection that never connects; these tests do not watch it. */
 const quietLive: ConnectLive = () => ({
   on: () => {},
+  onAttempts: () => {},
   active: true,
   close: () => {},
 });

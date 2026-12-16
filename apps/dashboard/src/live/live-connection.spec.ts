@@ -4,7 +4,8 @@
 import { createServer, type Server as HttpServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { Server } from 'socket.io';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Attempt } from '../attempts/attempts-api.js';
 import {
   connectLive,
   type LiveEvent,
@@ -77,5 +78,78 @@ describe('connectLive, against a real Socket.IO server', () => {
 
     await left;
     expect(socket.active).toBe(false);
+  });
+
+  describe('attempt batches from the gateway', () => {
+    const wireAttempt = {
+      id: '665f1c2e9b1d4a0012345678',
+      endpoint_id: '0195a1b2-0000-7000-8000-000000000001',
+      event_id: '0195a1b2-0000-7000-8000-0000000000e1',
+      delivery_id: 'del-1',
+      attempt_no: 2,
+      ts: '2026-12-16T10:00:00.000Z',
+      status: 'failure',
+      http_status: 503,
+      latency_ms: 42,
+      response_snippet: 'busy',
+      error: 'http_error: HTTP 503',
+      replay_id: null,
+    };
+
+    /**
+     * Opens a socket, has the server emit `batches` to it, and returns what
+     * the listener received. An empty batch goes last as a marker: messages
+     * arrive in order, so once it is in, every batch before it is too.
+     */
+    const receive = async (...batches: unknown[]) => {
+      io.on('connection', (socket) => {
+        for (const batch of [...batches, []]) socket.emit('attempts', batch);
+      });
+      const socket = open('the-token');
+      const received: Attempt[][] = [];
+      socket.onAttempts((attempts) => received.push(attempts));
+      await vi.waitFor(() => expect(received.at(-1)).toEqual([]));
+      return received.slice(0, -1);
+    };
+
+    it('hands each batch on in camelCase, with ts as a Date', async () => {
+      const received = await receive([wireAttempt]);
+
+      expect(received).toEqual([
+        [
+          {
+            id: wireAttempt.id,
+            endpointId: wireAttempt.endpoint_id,
+            eventId: wireAttempt.event_id,
+            deliveryId: 'del-1',
+            attemptNo: 2,
+            ts: new Date('2026-12-16T10:00:00.000Z'),
+            status: 'failure',
+            httpStatus: 503,
+            latencyMs: 42,
+            responseSnippet: 'busy',
+            error: 'http_error: HTTP 503',
+            replayId: null,
+          },
+        ],
+      ]);
+    });
+
+    it('drops a malformed batch with a warning and keeps the next one', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      try {
+        const received = await receive(
+          [{ ...wireAttempt, ts: 'yesterday' }],
+          [wireAttempt],
+        );
+
+        expect(received.map((batch) => batch.map((a) => a.id))).toEqual([
+          [wireAttempt.id],
+        ]);
+        expect(warn).toHaveBeenCalledOnce();
+      } finally {
+        warn.mockRestore();
+      }
+    });
   });
 });

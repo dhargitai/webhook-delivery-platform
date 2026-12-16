@@ -68,6 +68,12 @@ const attemptSchema = z
     replayId: wire.replay_id,
   }));
 
+/**
+ * A batch of the live feed: the gateway pushes the same items as
+ * `GET /v1/attempts`, so they parse the same way.
+ */
+export const liveBatchSchema = z.array(attemptSchema);
+
 // `has_more` is not kept: the API sends a null `next_cursor` exactly when it
 // is false, and the cursor is what the next request needs.
 const attemptPageSchema = z
