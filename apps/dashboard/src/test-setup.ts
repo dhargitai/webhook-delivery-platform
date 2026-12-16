@@ -1,5 +1,7 @@
 import { configure } from '@testing-library/react';
 
-// A worker's first MUI render (styles, the Data Grid) can take longer than
-// Testing Library's default 1 s wait under a full parallel run.
-configure({ asyncUtilTimeout: 3000 });
+// A file's first MUI render (styles, the Data Grid) can take several seconds
+// under a full parallel run, far past Testing Library's default 1 s wait. A
+// query that succeeds returns as soon as it does, so passing tests are not
+// slowed; only a failure takes longer to report.
+configure({ asyncUtilTimeout: 10_000 });

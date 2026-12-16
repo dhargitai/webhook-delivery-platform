@@ -1,114 +1,16 @@
-import { QueryClient } from '@tanstack/react-query';
-import { createMemoryHistory } from '@tanstack/react-router';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { ConnectLive } from '../live/live-connection.js';
-import { Root } from '../root.js';
-
-const config = { apiUrl: 'http://api.test', gatewayUrl: 'http://gateway.test' };
-const SESSION_KEY = 'wdp.session';
-
-/** A token shaped like the API's; the dashboard only reads its payload. */
-function tokenFor(tenantId: string): string {
-  const part = (value: object) =>
-    btoa(JSON.stringify(value))
-      .replaceAll('+', '-')
-      .replaceAll('/', '_')
-      .replace(/=+$/, '');
-  return `${part({ alg: 'HS256', typ: 'JWT' })}.${part({ sub: 'user-1', tenant_id: tenantId })}.signature`;
-}
-
-function storeSession(tenantId: string): void {
-  window.sessionStorage.setItem(
-    SESSION_KEY,
-    JSON.stringify({
-      token: tokenFor(tenantId),
-      expiresAt: Date.now() + 60_000,
-    }),
-  );
-}
-
-const json = (status: number, body: unknown) =>
-  new Response(JSON.stringify(body), {
-    status,
-    headers: { 'content-type': 'application/json' },
-  });
-
-const problem = (status: number, title: string) =>
-  new Response(JSON.stringify({ type: 'about:blank', title, status }), {
-    status,
-    headers: { 'content-type': 'application/problem+json' },
-  });
-
-interface Request {
-  method: string;
-  path: string;
-  /** The tenant named by the bearer token's claim, if any. */
-  tenantId: string | null;
-}
-
-/**
- * A fetch that hands each request, with the tenant its token names, to
- * `handle`. A request the test did not expect answers 500.
- */
-function fakeApi(
-  handle: (request: Request) => Response | Promise<Response> | undefined,
-) {
-  const fetch: typeof globalThis.fetch = async (input, init) => {
-    if (typeof input !== 'string') throw new Error('expected a URL string');
-    const authorization = new Headers(init?.headers).get('authorization');
-    const token = authorization?.replace(/^Bearer /, '');
-    const payload = token?.split('.')[1];
-    const tenantId =
-      payload === undefined
-        ? null
-        : (JSON.parse(atob(payload.replaceAll('-', '+').replaceAll('_', '/')))
-            .tenant_id as string);
-    const response = await handle({
-      method: init?.method ?? 'GET',
-      path: input.replace(config.apiUrl, ''),
-      tenantId,
-    });
-    return response ?? problem(500, 'Internal Server Error');
-  };
-  return fetch;
-}
-
-const endpointOf = (
-  id: number,
-  url: string,
-  extra: { description?: string | null; status?: string } = {},
-) => ({
-  id: `0193b5a2-7c1e-7a3b-9f00-00000000000${id}`,
-  url,
-  description: extra.description ?? null,
-  status: extra.status ?? 'active',
-  created_at: '2026-12-16T09:00:00.000Z',
-});
-
-/** A live connection that never connects; these tests do not watch it. */
-const quietLive: ConnectLive = () => ({
-  on: () => {},
-  active: true,
-  close: () => {},
-});
-
-function renderAt(path: string, fetch: typeof globalThis.fetch) {
-  return render(
-    <Root
-      config={config}
-      fetch={fetch}
-      connectLive={quietLive}
-      history={createMemoryHistory({ initialEntries: [path] })}
-      virtualizeGrids={false}
-      // A failed load shows at once instead of after three retries.
-      queryClient={
-        new QueryClient({ defaultOptions: { queries: { retry: false } } })
-      }
-    />,
-  );
-}
+import {
+  endpointOf,
+  fakeApi,
+  json,
+  problem,
+  renderAt,
+  SESSION_KEY,
+  storeSession,
+  tokenFor,
+} from '../testing/dashboard-harness.js';
 
 describe('the endpoint list', () => {
   beforeEach(() => {

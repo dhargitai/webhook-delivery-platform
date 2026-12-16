@@ -5,6 +5,7 @@ import Typography from '@mui/material/Typography';
 import { DataGrid, type GridColDef } from '@mui/x-data-grid';
 import { Link } from '@tanstack/react-router';
 import { useRuntime } from '../runtime-context.js';
+import { CreateEndpoint } from './create-endpoint-dialog.js';
 import { useEndpoints } from './endpoint-queries.js';
 import type { Endpoint } from './endpoints-api.js';
 
@@ -46,9 +47,12 @@ export function EndpointList() {
   const endpoints = useEndpoints();
   return (
     <Stack spacing={2}>
-      <Typography variant="h5" component="h2">
-        Endpoints
-      </Typography>
+      <Stack direction="row" sx={{ justifyContent: 'space-between' }}>
+        <Typography variant="h5" component="h2">
+          Endpoints
+        </Typography>
+        <CreateEndpoint />
+      </Stack>
       {endpoints.isError ? (
         <Alert severity="error">
           Could not load the endpoints. Reload the page to try again.
