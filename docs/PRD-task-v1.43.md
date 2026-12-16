@@ -1,7 +1,7 @@
 **Status:** Approved
 **Date:** 2026-12-16
 **Author:** David Hargitai
-**Version:** 1.42
+**Version:** 1.43
 **Source PRD:** PRD-v1.16
 
 # Implementation Tasks: Multi-tenant Webhook Delivery Platform
@@ -734,19 +734,19 @@ New attempts appear live as a pill that preserves scroll position and prepends o
 - [x] The pill shows the count and clicking it prepends the new attempts
 - [x] The scroll position is kept
 
-### Task 43: Dashboard: replay and cancellable bulk replay ⬜
+### Task 43: Dashboard: replay and cancellable bulk replay ✅
 
 **Original Story:** 13, 14
 **Scope:** `dashboard`
 **Blocked by:** Tasks 32, 41
 
 **What to build:**
-A replay button per delivery or event, and a bulk replay driven by Redux-saga that can be cancelled.
+A replay button per delivery or event, and a bulk replay driven by Redux-saga that can be cancelled. Built on `POST /v1/events/:event_id/replays` (Task 32) with no API change, as follows (decided with the user: a bulk replay takes every delivery in the log under the address's endpoint and event filters whose latest attempt failed, a delivery still being retried included, with the confirm saying it may be delivered twice; at most 500 a run; one replay at a time, a `429` waited out for its `Retry-After` and the same delivery sent again, any other refusal ending the run with its reason; a cancel sends no further replay and lets one already sent finish; a "Replay" button on each failed row and "Replay event" while an event filter is set). `replayEvent(client, eventId, endpointId?)` (`attempts/replays-api.ts`) posts `{endpoint_id}` for one delivery and no body for a whole event, which then goes to its current subscribers; `ApiError` gained `retryAfterSeconds`, read from a `Retry-After` of whole seconds. Each failed row of the log has "Replay delivery" (not "Replay", which the chip of a replay's attempt already reads) for its event and endpoint, and "Replay event" shows under the filters while an event filter is set; both go through `useReplay`, whose outcome comes from the mutation's own options (TanStack Query calls `mutate`'s callbacks for the latest call only), into one snackbar the log owns, since a virtualized row is unmounted when it scrolls away: "Replay queued", the API's `detail` on a refusal, "Too many replays, try again in N s" on a `429`. A replay is not idempotent, so its button stays disabled while its own replay is on its way (`useReplayPending`, `useIsMutating` matched on the request, so it holds across a row scrolled out and back). Nothing is refetched: the replay's attempts arrive through the live pill (Task 42), marked "Replay". The bulk replay is a `bulkReplay` slice (`phase` idle, running, done, cancelled or failed, `replayed`, `capped`, `error`; reset on sign-out) and `bulkReplaySaga`, which `createStore` runs next to `liveSaga`, its options now `{ live, api: { fetch, apiUrl, wait? } }`. One run at a time (`takeLeading`), raced against `bulkReplayCancelled` and `signedOut`, so losing the race cancels the walk where it waits. The walk pages through `GET /v1/attempts` 200 at a time under the endpoint and event filters with every status, newest first; the first attempt met for a `delivery_id` is its latest, a replay's included (a replay keeps its delivery's id), and the delivery is replayed only if that attempt failed, so one that later succeeded is left alone. A `401` signs out. `BulkReplayControl`, under the filters, offers "Replay failed deliveries" (disabled under the "Succeeded" filter), confirms with the scope by endpoint URL and event, the limit and the risk to deliveries still retrying, then shows "N of at most 500 replayed" with "Cancel replay", and a summary that closing dismisses: done (and capped, "run it again for the rest"), cancelled after N replays, or stopped after N replays with the reason. The run lives in the store, so it goes on, and shows, across filter changes and pages. The harness gained `FakeReplayApi` (records each replay, `failNext`, `hold`), which `tenantWithLog` combines with the log. Checked by hand in Compose (tenant `t43-check`, one endpoint failing every request and one steady, 300 events). Not handled: a replay is not idempotent, so a bulk replay run twice replays everything twice; the limit is per run, with no resuming a cancelled run; a run's progress counts replays, not a total, which is not known before the walk ends; the mock receiver's behaviour is in its URL, which cannot change, so the hand check's replays failed again.
 
 **Acceptance Criteria:**
 
-- [ ] One click replays a failed delivery
-- [ ] Cancelling a bulk replay stops further replays
+- [x] One click replays a failed delivery
+- [x] Cancelling a bulk replay stops further replays
 
 ### Task 44: Dashboard: circuit status ⬜
 
