@@ -6,8 +6,7 @@ import Typography from '@mui/material/Typography';
 import type { ReactNode } from 'react';
 import { signedOut } from './auth/auth-slice.js';
 import { tenantIdOf } from './auth/token-claims.js';
-import { useLiveStatus } from './live/use-live-status.js';
-import { useAppDispatch } from './store.js';
+import { useAppDispatch, useAppSelector } from './store.js';
 
 interface ShellProps {
   token: string;
@@ -22,7 +21,7 @@ interface ShellProps {
 export function Shell({ token, children }: ShellProps) {
   const dispatch = useAppDispatch();
   const tenantId = tenantIdOf(token);
-  const live = useLiveStatus(token);
+  const live = useAppSelector((state) => state.live.status);
   return (
     <>
       <AppBar position="static">
