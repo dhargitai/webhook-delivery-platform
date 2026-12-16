@@ -1,7 +1,7 @@
 **Status:** Approved
-**Date:** 2026-12-15
+**Date:** 2026-12-16
 **Author:** David Hargitai
-**Version:** 1.39
+**Version:** 1.40
 **Source PRD:** PRD-v1.16
 
 # Implementation Tasks: Multi-tenant Webhook Delivery Platform
@@ -692,19 +692,19 @@ A minimal React app accessible in the development environment where a seeded use
 
 - [x] The app loads and a seeded user can log in
 
-### Task 40: Dashboard: endpoint and subscription CRUD ⬜
+### Task 40: Dashboard: endpoint and subscription CRUD ✅
 
 **Original Story:** 3
 **Scope:** `dashboard`, `api`
 **Blocked by:** Task 39
 
 **What to build:**
-Screens to create, list, edit and delete endpoints and subscriptions. Editing needs a new API update route for an endpoint's description and `status` (Task 4 has none), which could also set its rate override (Task 27).
+Screens to create, list, edit and delete endpoints and subscriptions. Editing needs a new API update route for an endpoint's description and `status` (Task 4 has none), which could also set its rate override (Task 27). Built as `PATCH /v1/endpoints/:id` (decided with the user: `description` and `status` only; the rate override stays set in Postgres, and the URL cannot change, so a new URL is a new endpoint), a strict Zod body that must set at least one field, a `null` description clearing it, answering the endpoint as `GET` gives it, `404` for another tenant's, by one `UPDATE … RETURNING` scoped by tenant (`EndpointsRepository.update`). It takes the dashboard token as well as an API key, and the API's CORS grant now includes `PATCH` (it listed only Task 39's methods, so every browser `PATCH` was refused at the preflight; found in the Compose check). Disabling needed no delivery code: the dispatcher's subscription lookup reads active endpoints only and the worker skips a queued job for a disabled one, and `test/delivery.e2e-spec.ts` proves the two together with the real apps (each alone has its own test). The dashboard (decided with the user: TanStack Router next to TanStack Query, and MUI with the MIT MUI X `DataGrid`) gained an API client (`createApiClient`: the token, a Zod schema per response, problem details as a typed `ApiError` with its field errors, a `401` ending the session), the endpoint calls and their query hooks (every key under `['endpoints']`, invalidated by each change), and code-based routes: `/` redirects to `/endpoints`, the list (URL linking to the endpoint, description, status, created, actions; loading, empty and error states), and `/endpoints/$id` (the description edited in place, the subscriptions as chips, added by the field or Enter and removed by Delete, saved as one `PUT` and shown back as the API keeps them, and "Endpoint not found" for a `404`). Creating opens a form whose refusals show on their field (a host that is not allowed included), then the signing secret, once, with Copy, in a dialog that closes only on "I've stored it". Disable, enable and delete (after a confirm) are row actions; a delete that finds the endpoint gone already counts as done. Signing out clears the query cache, so the next user on the same tab never sees the previous tenant's endpoints. The app bar sits outside the router, so it shows on the first render. `Root` gained `history`, `virtualizeGrids` and `queryClient` props for the tests, which share `src/testing/dashboard-harness.tsx` and its in-memory `FakeEndpointApi`; the dashboard's Vitest project waits up to 15 s per test and 10 s per query, since a file's first MUI render takes seconds under a full parallel run. Not handled: the production bundle is over 500 kB (MUI and the Data Grid), with no code-splitting yet; the subscriptions editor does not check event types itself (the API's `422` does); there is no list form of the circuit status yet (Task 44).
 
 **Acceptance Criteria:**
 
-- [ ] A user can manage endpoints and subscriptions without the API directly
-- [ ] Disabling an endpoint stops new deliveries to it
+- [x] A user can manage endpoints and subscriptions without the API directly
+- [x] Disabling an endpoint stops new deliveries to it
 
 ### Task 41: Dashboard: delivery log ⬜
 
