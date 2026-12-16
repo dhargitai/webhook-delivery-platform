@@ -16,6 +16,12 @@ export interface NewEndpoint {
   description: string | null;
 }
 
+/** What an update may change; a field left out is left as it is. */
+export interface EndpointChanges {
+  description?: string | null;
+  status?: EndpointStatus;
+}
+
 /** How a secret rotation went. */
 export type SecretRotation =
   /** The new secret is current; the old one signs until `previousExpiresAt`. */
@@ -58,6 +64,16 @@ export abstract class EndpointsRepository {
   abstract list(tenantId: string): Promise<Endpoint[]>;
 
   abstract find(tenantId: string, id: string): Promise<Endpoint | null>;
+
+  /**
+   * Applies the changes given, at least one, and returns the endpoint as it
+   * now is, or null when the endpoint does not exist.
+   */
+  abstract update(
+    tenantId: string,
+    id: string,
+    changes: EndpointChanges,
+  ): Promise<Endpoint | null>;
 
   /** Also removes the endpoint's subscriptions. False when there was nothing to delete. */
   abstract delete(tenantId: string, id: string): Promise<boolean>;

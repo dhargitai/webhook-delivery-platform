@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   createEndpointSchema,
   replaceSubscriptionsSchema,
+  updateEndpointSchema,
 } from './endpoint.schemas.js';
 
 describe('createEndpointSchema', () => {
@@ -100,5 +101,39 @@ describe('replaceSubscriptionsSchema', () => {
     { name: 'an unknown field', body: { event_types: [], extra: 1 } },
   ])('rejects $name', ({ body }) => {
     expect(replaceSubscriptionsSchema.safeParse(body).success).toBe(false);
+  });
+});
+
+describe('updateEndpointSchema', () => {
+  it.each([
+    { name: 'a status alone', body: { status: 'disabled' } },
+    { name: 'a description alone', body: { description: 'billing' } },
+    { name: 'a cleared description', body: { description: null } },
+    {
+      name: 'both fields',
+      body: { status: 'active', description: 'billing' },
+    },
+  ])('accepts $name, as given', ({ body }) => {
+    expect(updateEndpointSchema.parse(body)).toEqual(body);
+  });
+
+  it('leaves out a field that was not sent, so it is not changed', () => {
+    expect(
+      updateEndpointSchema.parse({ status: 'disabled' }),
+    ).not.toHaveProperty('description');
+  });
+
+  it.each([
+    { name: 'an empty body', body: {} },
+    { name: 'an unknown status', body: { status: 'paused' } },
+    {
+      name: 'a description longer than 500 characters',
+      body: { description: 'd'.repeat(501) },
+    },
+    // The URL and the secret cannot change: delete and recreate instead.
+    { name: 'a url', body: { url: 'https://hooks.acme.test/in' } },
+    { name: 'a secret', body: { status: 'active', secret: 'whsec_x' } },
+  ])('rejects $name', ({ body }) => {
+    expect(updateEndpointSchema.safeParse(body).success).toBe(false);
   });
 });

@@ -8,7 +8,7 @@ import {
   type TestApp,
 } from './support/test-app.js';
 
-type Method = 'get' | 'post' | 'put';
+type Method = 'get' | 'post' | 'put' | 'patch';
 
 /** The dashboard's routes accept its token and scope it to the token's tenant. */
 describe('the dashboard token on the API (e2e)', () => {
@@ -95,6 +95,16 @@ describe('the dashboard token on the API (e2e)', () => {
     expect(JSON.stringify(listed.body)).toContain(id);
     expect((await call('get', `/endpoints/${id}`, token)).status).toBe(200);
 
+    const updated = await call('patch', `/endpoints/${id}`, token, {
+      status: 'disabled',
+      description: 'paused by the dashboard',
+    });
+    expect(updated.status).toBe(200);
+    expect(updated.body).toMatchObject({
+      status: 'disabled',
+      description: 'paused by the dashboard',
+    });
+
     const circuit = await call('get', `/endpoints/${id}/circuit`, token);
     expect(circuit.status).toBe(200);
     expect(circuit.body).toMatchObject({ state: 'closed' });
@@ -158,6 +168,10 @@ describe('the dashboard token on the API (e2e)', () => {
     expect((await call('get', `/endpoints/${id}/circuit`, token)).status).toBe(
       404,
     );
+    expect(
+      (await call('patch', `/endpoints/${id}`, token, { status: 'disabled' }))
+        .status,
+    ).toBe(404);
   });
 
   it('refuses the token on event ingestion, which stays API-key only', async () => {

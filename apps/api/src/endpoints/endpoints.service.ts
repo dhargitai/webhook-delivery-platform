@@ -16,6 +16,7 @@ import {
 } from '@wdp/domain';
 import {
   type Endpoint,
+  type EndpointChanges,
   EndpointsRepository,
   type NewEndpoint,
 } from './endpoints.repository.js';
@@ -91,6 +92,22 @@ export class EndpointsService {
 
   async get(tenantId: string, id: string): Promise<Endpoint> {
     const endpoint = await this.endpoints.find(tenantId, id);
+    if (endpoint === null) {
+      throw new EndpointNotFoundError(id);
+    }
+    return endpoint;
+  }
+
+  /**
+   * Disabling takes effect for new events at once (the dispatcher fans out to
+   * active endpoints only), and a job already queued is skipped by the worker.
+   */
+  async update(
+    tenantId: string,
+    id: string,
+    changes: EndpointChanges,
+  ): Promise<Endpoint> {
+    const endpoint = await this.endpoints.update(tenantId, id, changes);
     if (endpoint === null) {
       throw new EndpointNotFoundError(id);
     }

@@ -19,6 +19,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { CircuitStatusReader } from './circuit-status.reader.js';
 import {
   type Endpoint,
+  type EndpointChanges,
   EndpointsRepository,
   type NewEndpoint,
   type SecretRotation,
@@ -89,6 +90,18 @@ class FakeEndpointsRepository extends EndpointsRepository {
   async find(tenantId: string, id: string): Promise<Endpoint | null> {
     const endpoint = this.endpoints.get(id);
     return endpoint?.tenantId === tenantId ? endpoint : null;
+  }
+
+  async update(
+    tenantId: string,
+    id: string,
+    changes: EndpointChanges,
+  ): Promise<Endpoint | null> {
+    const endpoint = await this.find(tenantId, id);
+    if (endpoint === null) return null;
+    const updated = { ...endpoint, ...changes };
+    this.endpoints.set(id, updated);
+    return updated;
   }
 
   async delete(tenantId: string, id: string): Promise<boolean> {
@@ -343,6 +356,11 @@ describe('EndpointsService', () => {
         act: (s: EndpointsService, id: string) =>
           s.rotateSecret('tenant-b', id),
       },
+      {
+        name: 'update',
+        act: (s: EndpointsService, id: string) =>
+          s.update('tenant-b', id, { status: 'disabled' }),
+      },
     ])(
       '$name throws not found and leaves the endpoint alone',
       async ({ act }) => {
@@ -367,6 +385,39 @@ describe('EndpointsService', () => {
     await expect(service.get('tenant-a', 'nope')).rejects.toBeInstanceOf(
       EndpointNotFoundError,
     );
+  });
+
+  describe('update', () => {
+    it('changes only the fields given and returns the endpoint', async () => {
+      const endpoint = (
+        await service.create('tenant-a', { ...input, description: 'billing' })
+      ).endpoint;
+
+      const updated = await service.update('tenant-a', endpoint.id, {
+        status: 'disabled',
+      });
+
+      expect(updated).toEqual({ ...endpoint, status: 'disabled' });
+      expect(await service.get('tenant-a', endpoint.id)).toEqual(updated);
+    });
+
+    it('clears the description when given null', async () => {
+      const endpoint = (
+        await service.create('tenant-a', { ...input, description: 'billing' })
+      ).endpoint;
+
+      const updated = await service.update('tenant-a', endpoint.id, {
+        description: null,
+      });
+
+      expect(updated).toEqual({ ...endpoint, description: null });
+    });
+
+    it('throws not found for an unknown endpoint id', async () => {
+      await expect(
+        service.update('tenant-a', 'nope', { status: 'active' }),
+      ).rejects.toBeInstanceOf(EndpointNotFoundError);
+    });
   });
 
   it('deletes an endpoint together with its subscriptions', async () => {
