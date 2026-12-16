@@ -17,6 +17,11 @@ export class ApiError extends Error {
   /** The domain failure's stable code, such as `URL_NOT_ALLOWED`. */
   readonly code: string | undefined;
   readonly fieldErrors: FieldError[];
+  /**
+   * How long a refusal such as a 429 asks the caller to wait, from its
+   * `Retry-After` header; undefined without one in whole seconds.
+   */
+  readonly retryAfterSeconds: number | undefined;
 
   constructor(problem: {
     status: number;
@@ -24,6 +29,7 @@ export class ApiError extends Error {
     detail?: string | undefined;
     code?: string | undefined;
     fieldErrors?: FieldError[] | undefined;
+    retryAfterSeconds?: number | undefined;
   }) {
     super(problem.detail ?? problem.title);
     this.name = 'ApiError';
@@ -32,6 +38,7 @@ export class ApiError extends Error {
     this.detail = problem.detail;
     this.code = problem.code;
     this.fieldErrors = problem.fieldErrors ?? [];
+    this.retryAfterSeconds = problem.retryAfterSeconds;
   }
 }
 
@@ -115,6 +122,7 @@ async function toApiError(response: Response): Promise<ApiError> {
   const fallback = {
     status: response.status,
     title: response.statusText || `HTTP ${response.status}`,
+    retryAfterSeconds: retryAfterSeconds(response.headers),
   };
   const text = await response.text();
   let parsed: unknown;
@@ -129,10 +137,22 @@ async function toApiError(response: Response): Promise<ApiError> {
     return new ApiError(fallback);
   }
   return new ApiError({
-    status: response.status,
+    ...fallback,
     title: problem.data.title,
     detail: problem.data.detail,
     code: problem.data.code,
     fieldErrors: problem.data.errors,
   });
+}
+
+/**
+ * The API sends `Retry-After` as delay-seconds. The HTTP-date form is not
+ * read: the API never sends it, and it would need a clock in step with the
+ * API's.
+ */
+function retryAfterSeconds(headers: Headers): number | undefined {
+  const value = headers.get('retry-after');
+  return value !== null && /^\d+$/.test(value.trim())
+    ? Number(value.trim())
+    : undefined;
 }
