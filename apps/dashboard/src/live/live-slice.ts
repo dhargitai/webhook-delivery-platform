@@ -60,6 +60,17 @@ export const liveSlice = createSlice({
     liveGapOpened(state) {
       state.gap = true;
     },
+    /** These attempts are in the log now; others stay for other filters. */
+    pendingShown(state, action: PayloadAction<string[]>) {
+      const shown = new Set(action.payload);
+      state.pending = state.pending.filter((attempt) => !shown.has(attempt.id));
+    },
+    /** The log was reloaded from the API, which has everything pending. */
+    liveCaughtUp(state) {
+      state.pending = [];
+      state.overflowed = false;
+      state.gap = false;
+    },
   },
   // Nothing one user's session received may show in the next one's.
   extraReducers: (builder) => {
@@ -67,5 +78,10 @@ export const liveSlice = createSlice({
   },
 });
 
-export const { liveStatusChanged, attemptsArrived, liveGapOpened } =
-  liveSlice.actions;
+export const {
+  liveStatusChanged,
+  attemptsArrived,
+  liveGapOpened,
+  pendingShown,
+  liveCaughtUp,
+} = liveSlice.actions;

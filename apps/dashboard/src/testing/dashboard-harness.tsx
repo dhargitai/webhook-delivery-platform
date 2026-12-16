@@ -485,6 +485,24 @@ export async function scrollLogToBottom(): Promise<void> {
 
 export const END_OF_LOG = 'End of the delivery log';
 
+/** An attempt as the live feed hands it on, from the API's wire shape. */
+export function liveAttempt(wire: WireAttempt): Attempt {
+  return {
+    id: wire.id,
+    endpointId: wire.endpoint_id,
+    eventId: wire.event_id,
+    deliveryId: wire.delivery_id,
+    attemptNo: wire.attempt_no,
+    ts: new Date(wire.ts),
+    status: wire.status,
+    httpStatus: wire.http_status,
+    latencyMs: wire.latency_ms,
+    responseSnippet: wire.response_snippet,
+    error: wire.error,
+    replayId: wire.replay_id,
+  };
+}
+
 /** A live connection that never connects; these tests do not watch it. */
 const quietLive: ConnectLive = () => ({
   on: () => {},
@@ -497,13 +515,17 @@ const quietLive: ConnectLive = () => ({
  * The dashboard at `path`, against `fetch`, rendered as a test sees it, with
  * the history it navigates, so a test can read the address.
  */
-export function renderAt(path: string, fetch: typeof globalThis.fetch) {
+export function renderAt(
+  path: string,
+  fetch: typeof globalThis.fetch,
+  { connectLive = quietLive }: { connectLive?: ConnectLive } = {},
+) {
   const history = createMemoryHistory({ initialEntries: [path] });
   const rendered = render(
     <Root
       config={config}
       fetch={fetch}
-      connectLive={quietLive}
+      connectLive={connectLive}
       history={history}
       virtualizeGrids={false}
       fixedViewport={{ width: 1000, height: 600 }}
