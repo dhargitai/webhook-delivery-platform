@@ -26,6 +26,7 @@ import {
   useReplayPending,
 } from './attempt-queries.js';
 import { type AttemptSearch, filtersOf, isFiltered } from './attempt-search.js';
+import { BulkReplayControl } from './bulk-replay-control.js';
 import type { Attempt } from './attempts-api.js';
 import { NewAttemptsPill } from './new-attempts-pill.js';
 import {
@@ -67,6 +68,7 @@ export function AttemptLog({ search }: AttemptLogProps) {
         Delivery log
       </Typography>
       <AttemptFiltersBar search={search} />
+      <BulkReplayControl search={search} />
       {search.event_id !== undefined && (
         <ReplayButton
           request={{ eventId: search.event_id }}
