@@ -13,5 +13,9 @@ export default defineConfig({
     name: 'dashboard',
     environment: 'jsdom',
     include: ['src/**/*.spec.{ts,tsx}'],
+    setupFiles: ['src/test-setup.ts'],
+    // A file's first MUI render (style injection, the Data Grid's layout) can
+    // take several seconds on a loaded machine; a passing test waits no longer.
+    testTimeout: 15_000,
   },
 });

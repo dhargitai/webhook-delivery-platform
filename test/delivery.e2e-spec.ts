@@ -202,7 +202,7 @@ describe('first delivery (e2e)', () => {
   }
 
   const call = (
-    method: 'post' | 'put',
+    method: 'post' | 'put' | 'patch',
     path: string,
     key: string,
     body: object,
@@ -470,6 +470,43 @@ describe('first delivery (e2e)', () => {
     // Leave time for a wrong delivery to show up.
     await new Promise((resolve) => setTimeout(resolve, 500));
     expect(to('/other')).toHaveLength(0);
+  });
+
+  it('stops delivering to an endpoint once it is disabled, and resumes once it is enabled again', async () => {
+    const { tenantId, key } = await seedTenant();
+    const paused = await registerEndpoint(key, '/paused', ['invoice.paid']);
+    await registerEndpoint(key, '/kept', ['invoice.paid']);
+    const setStatus = async (status: 'active' | 'disabled') => {
+      const res = await call('patch', `/endpoints/${paused.id}`, key, {
+        status,
+      });
+      expect(res.status).toBe(200);
+    };
+
+    await setStatus('disabled');
+    const whileDisabled = await postEvent(key, 'invoice.paid');
+
+    await eventually(() => expect(to('/kept')).toHaveLength(1));
+    // Leave time for a wrong delivery to show up.
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(to('/paused')).toHaveLength(0);
+    // Not a failed delivery either: no attempt was made at all.
+    expect(
+      await attempts.countDocuments({
+        tenant_id: tenantId,
+        event_id: whileDisabled,
+        endpoint_id: paused.id,
+      }),
+    ).toBe(0);
+
+    await setStatus('active');
+    const afterEnabled = await postEvent(key, 'invoice.paid');
+
+    await eventually(() => expect(to('/kept')).toHaveLength(2));
+    await eventually(() => expect(to('/paused')).toHaveLength(1));
+    expect(JSON.parse((to('/paused')[0] as Received).body)).toMatchObject({
+      id: afterEnabled,
+    });
   });
 
   it('retries a failing receiver until it recovers, then stops', async () => {

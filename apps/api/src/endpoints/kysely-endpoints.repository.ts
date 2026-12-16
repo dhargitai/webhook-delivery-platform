@@ -4,6 +4,7 @@ import { type Kysely, sql } from 'kysely';
 import { DATABASE } from '@wdp/common';
 import {
   type Endpoint,
+  type EndpointChanges,
   EndpointsRepository,
   type NewEndpoint,
   type SecretRotation,
@@ -132,6 +133,28 @@ export class KyselyEndpointsRepository extends EndpointsRepository {
       .selectAll()
       .where('tenant_id', '=', tenantId)
       .where('id', '=', id)
+      .executeTakeFirst();
+    return row ? toEndpoint(row) : null;
+  }
+
+  async update(
+    tenantId: string,
+    id: string,
+    changes: EndpointChanges,
+  ): Promise<Endpoint | null> {
+    // Only the columns given are set; `description: null` is a change too,
+    // so the test is for a key that is present, not for a truthy value.
+    const row = await this.db
+      .updateTable('endpoints')
+      .set({
+        ...(changes.description !== undefined && {
+          description: changes.description,
+        }),
+        ...(changes.status !== undefined && { status: changes.status }),
+      })
+      .where('tenant_id', '=', tenantId)
+      .where('id', '=', id)
+      .returningAll()
       .executeTakeFirst();
     return row ? toEndpoint(row) : null;
   }

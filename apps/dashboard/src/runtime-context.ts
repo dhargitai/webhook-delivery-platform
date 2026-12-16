@@ -7,6 +7,11 @@ export interface Runtime {
   config: DashboardConfig;
   fetch: typeof globalThis.fetch;
   connectLive: ConnectLive;
+  /**
+   * Whether data grids render only the rows in view. Off in tests only:
+   * jsdom has no layout, so a virtualized grid would render no rows at all.
+   */
+  virtualizeGrids: boolean;
 }
 
 export const RuntimeContext = createContext<Runtime | null>(null);

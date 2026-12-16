@@ -314,6 +314,79 @@ describe('KyselyEndpointsRepository (real Postgres)', () => {
     });
   });
 
+  describe('update', () => {
+    /** Every stored column of the endpoint's row, the sealed secret included. */
+    const storedRow = (id: string) =>
+      db
+        .selectFrom('endpoints')
+        .selectAll()
+        .where('id', '=', id)
+        .executeTakeFirstOrThrow();
+
+    it('sets only the given columns and returns the endpoint', async () => {
+      const tenantId = await createTenant();
+      const endpoint = await repo.create(
+        tenantId,
+        randomUUID(),
+        { url: 'https://hooks.acme.test/in', description: 'billing' },
+        aSealedSecret(),
+      );
+      const before = await storedRow(endpoint.id);
+
+      const updated = await repo.update(tenantId, endpoint.id, {
+        status: 'disabled',
+      });
+
+      expect(updated).toEqual({ ...endpoint, status: 'disabled' });
+      expect(await storedRow(endpoint.id)).toEqual({
+        ...before,
+        status: 'disabled',
+      });
+    });
+
+    it('clears the description when given null', async () => {
+      const tenantId = await createTenant();
+      const endpoint = await repo.create(
+        tenantId,
+        randomUUID(),
+        { url: 'https://hooks.acme.test/in', description: 'billing' },
+        aSealedSecret(),
+      );
+
+      const updated = await repo.update(tenantId, endpoint.id, {
+        description: null,
+        status: 'disabled',
+      });
+
+      expect(updated).toEqual({
+        ...endpoint,
+        description: null,
+        status: 'disabled',
+      });
+    });
+
+    it("reports null for an unknown id or another tenant's endpoint, and changes nothing", async () => {
+      const owner = await createTenant();
+      const other = await createTenant();
+      const endpoint = await repo.create(
+        owner,
+        randomUUID(),
+        input,
+        aSealedSecret(),
+      );
+      const before = await storedRow(endpoint.id);
+
+      expect(
+        await repo.update(other, endpoint.id, { status: 'disabled' }),
+      ).toBeNull();
+      expect(
+        await repo.update(owner, randomUUID(), { status: 'disabled' }),
+      ).toBeNull();
+
+      expect(await storedRow(endpoint.id)).toEqual(before);
+    });
+  });
+
   describe('delete', () => {
     it('removes the endpoint and its subscriptions', async () => {
       const tenantId = await createTenant();

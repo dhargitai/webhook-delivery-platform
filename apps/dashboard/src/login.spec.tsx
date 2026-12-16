@@ -95,7 +95,11 @@ describe('signing in to the dashboard', () => {
     expect(
       await screen.findByText('Signed in to tenant tenant-a'),
     ).toBeDefined();
-    expect(calls).toEqual([
+    // The shell then loads its first screen; the sign-in is the one call
+    // to the token route.
+    expect(
+      calls.filter((call) => call.url === 'http://api.test/v1/auth/tokens'),
+    ).toEqual([
       {
         url: 'http://api.test/v1/auth/tokens',
         method: 'POST',

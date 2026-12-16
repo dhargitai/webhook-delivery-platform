@@ -36,6 +36,23 @@ export type CreateEndpointBody = z.output<
   ReturnType<typeof createEndpointSchema>
 >;
 
+/**
+ * A partial update. Only the description and the status can change: the URL
+ * and the secret are part of what a receiver trusts, so changing them means
+ * a new endpoint (or a secret rotation). A field left out is left alone, and
+ * a `null` description clears it.
+ */
+export const updateEndpointSchema = z
+  .strictObject({
+    description: z.string().max(500).nullable().optional(),
+    status: z.enum(['active', 'disabled']).optional(),
+  })
+  .refine((body) => Object.keys(body).length > 0, {
+    message: 'Give at least one of description and status',
+  });
+
+export type UpdateEndpointBody = z.output<typeof updateEndpointSchema>;
+
 export const replaceSubscriptionsSchema = z.strictObject({
   event_types: z.array(z.string().min(1).max(255)).max(50),
 });

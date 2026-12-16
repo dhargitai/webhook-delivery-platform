@@ -19,7 +19,7 @@ describe('endpoints and subscriptions (e2e)', () => {
   });
 
   const call = (
-    method: 'get' | 'post' | 'put' | 'delete',
+    method: 'get' | 'post' | 'put' | 'patch' | 'delete',
     path: string,
     key: string | null,
     body?: object,
@@ -267,6 +267,69 @@ describe('endpoints and subscriptions (e2e)', () => {
     ).toEqual({ event_types: ['c'] });
   });
 
+  describe('update', () => {
+    it('changes the status and the description, and a later read shows it', async () => {
+      const { key } = await t.seedTenant();
+      const created = await call('post', '/endpoints', key, {
+        url: 'https://hooks.acme.test/in',
+        description: 'billing',
+      });
+      const id = String(created.body.id);
+
+      const disabled = await call('patch', `/endpoints/${id}`, key, {
+        status: 'disabled',
+      });
+      expect(disabled.status).toBe(200);
+      const { secret: _secret, ...endpoint } = created.body as Record<
+        string,
+        unknown
+      >;
+      expect(disabled.body).toEqual({ ...endpoint, status: 'disabled' });
+
+      const cleared = await call('patch', `/endpoints/${id}`, key, {
+        description: null,
+      });
+      expect(cleared.status).toBe(200);
+      expect(cleared.body).toMatchObject({
+        description: null,
+        status: 'disabled',
+      });
+
+      const fetched = await call('get', `/endpoints/${id}`, key);
+      expect(fetched.body).toEqual(cleared.body);
+    });
+
+    it.each([
+      { name: 'an empty body', body: {} },
+      { name: 'an unknown status', body: { status: 'paused' } },
+      { name: 'a new url', body: { url: 'https://other.acme.test/in' } },
+    ])('answers 422 for $name, and changes nothing', async ({ body }) => {
+      const { key } = await t.seedTenant();
+      const { id } = await createEndpoint(key);
+      const before = await call('get', `/endpoints/${id}`, key);
+
+      const res = await call('patch', `/endpoints/${id}`, key, body);
+
+      expect(res.status).toBe(422);
+      expect(res.headers['content-type']).toMatch(PROBLEM_JSON);
+      expect((await call('get', `/endpoints/${id}`, key)).body).toEqual(
+        before.body,
+      );
+    });
+
+    it('answers 400 for an id that is not a UUID and 404 for an unknown one', async () => {
+      const { key } = await t.seedTenant();
+      const body = { status: 'disabled' };
+
+      expect(
+        (await call('patch', '/endpoints/not-a-uuid', key, body)).status,
+      ).toBe(400);
+      expect(
+        (await call('patch', `/endpoints/${randomUUID()}`, key, body)).status,
+      ).toBe(404);
+    });
+  });
+
   describe('tenant isolation', () => {
     it("answers 404 for every route on another tenant's endpoint", async () => {
       const owner = await t.seedTenant();
@@ -284,15 +347,18 @@ describe('endpoints and subscriptions (e2e)', () => {
         call('put', `/endpoints/${id}/subscriptions`, intruder.key, {
           event_types: ['hijacked'],
         }),
+        call('patch', `/endpoints/${id}`, intruder.key, {
+          status: 'disabled',
+        }),
       ]);
 
       for (const res of attempts) {
         expect(res.status).toBe(404);
         expect(res.headers['content-type']).toMatch(PROBLEM_JSON);
       }
-      expect((await call('get', `/endpoints/${id}`, owner.key)).status).toBe(
-        200,
-      );
+      const owned = await call('get', `/endpoints/${id}`, owner.key);
+      expect(owned.status).toBe(200);
+      expect(owned.body.status).toBe('active');
       expect(
         (await call('get', `/endpoints/${id}/subscriptions`, owner.key)).body,
       ).toEqual({ event_types: ['invoice.paid'] });
@@ -416,12 +482,13 @@ describe('endpoints and subscriptions (e2e)', () => {
       call('get', '/endpoints', null),
       call('get', `/endpoints/${id}`, null),
       call('delete', `/endpoints/${id}`, null),
+      call('patch', `/endpoints/${id}`, null, { status: 'disabled' }),
       call('put', `/endpoints/${id}/subscriptions`, null, { event_types: [] }),
       call('get', `/endpoints/${id}/subscriptions`, null),
     ]);
 
     expect(responses.map((r) => r.status)).toEqual([
-      401, 401, 401, 401, 401, 401,
+      401, 401, 401, 401, 401, 401, 401,
     ]);
   });
 });

@@ -6,6 +6,7 @@ import {
   HttpCode,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Put,
 } from '@nestjs/common';
@@ -15,6 +16,8 @@ import {
   type CreateEndpointBody,
   type ReplaceSubscriptionsBody,
   replaceSubscriptionsSchema,
+  type UpdateEndpointBody,
+  updateEndpointSchema,
 } from './endpoint.schemas.js';
 import {
   type CircuitStatusResponse,
@@ -61,6 +64,16 @@ export class EndpointsController {
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<EndpointResponse> {
     return toEndpointResponse(await this.endpoints.get(tenantId, id));
+  }
+
+  /** Changes the description or the status; the URL and secret cannot change. */
+  @Patch(':id')
+  async update(
+    @CurrentTenant() tenantId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(updateEndpointSchema)) body: UpdateEndpointBody,
+  ): Promise<EndpointResponse> {
+    return toEndpointResponse(await this.endpoints.update(tenantId, id, body));
   }
 
   @Delete(':id')
