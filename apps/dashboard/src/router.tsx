@@ -1,18 +1,38 @@
 import Container from '@mui/material/Container';
+import Stack from '@mui/material/Stack';
 import {
   createRootRoute,
   createRoute,
   createRouter,
+  Link,
   Outlet,
   redirect,
   type RouterHistory,
 } from '@tanstack/react-router';
+import { AttemptLog } from './attempts/attempt-log.js';
+import { attemptSearchSchema, filtersOf } from './attempts/attempt-search.js';
 import { EndpointList } from './endpoints/endpoint-list.js';
 import { EndpointPage } from './endpoints/endpoint-page.js';
 
+// The navigation sits here, inside the router, rather than in the shell's
+// app bar: the shell is outside the router, so a link there has no router.
 const rootRoute = createRootRoute({
   component: () => (
     <Container component="main" maxWidth="lg" sx={{ py: 3 }}>
+      <Stack
+        component="nav"
+        aria-label="Main"
+        direction="row"
+        spacing={3}
+        sx={{ mb: 3 }}
+      >
+        <Link to="/endpoints" activeProps={{ style: { fontWeight: 'bold' } }}>
+          Endpoints
+        </Link>
+        <Link to="/attempts" activeProps={{ style: { fontWeight: 'bold' } }}>
+          Delivery log
+        </Link>
+      </Stack>
       <Outlet />
     </Container>
   ),
@@ -43,10 +63,21 @@ const endpointRoute = createRoute({
   },
 });
 
+const attemptsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: 'attempts',
+  validateSearch: attemptSearchSchema,
+  component: function AttemptsRoute() {
+    const search = attemptsRoute.useSearch();
+    return <AttemptLog filters={filtersOf(search)} />;
+  },
+});
+
 const routeTree = rootRoute.addChildren([
   indexRoute,
   endpointsRoute,
   endpointRoute,
+  attemptsRoute,
 ]);
 
 /** The signed-in dashboard's routes, on the history given (memory in tests). */
