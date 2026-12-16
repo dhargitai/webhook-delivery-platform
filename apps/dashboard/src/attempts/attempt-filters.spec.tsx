@@ -198,4 +198,19 @@ describe('the delivery log filters', () => {
     ).toBeDefined();
     expect(screen.queryByText('No delivery attempts yet')).toBeNull();
   });
+
+  it("keeps each select's label clear of its default choice", async () => {
+    const { attempts, fetch } = tenantWithLog();
+    attempts.seed();
+
+    renderAt('/attempts', fetch);
+    await logRows();
+
+    // The default choice ("All endpoints", "Any status") has an empty value,
+    // which MUI takes as an empty field and lays the label over it.
+    for (const name of ['Endpoint', 'Status']) {
+      const label = screen.getByText(name, { selector: 'label' });
+      expect(label.getAttribute('data-shrink')).toBe('true');
+    }
+  });
 });

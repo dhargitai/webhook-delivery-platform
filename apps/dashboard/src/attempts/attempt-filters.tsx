@@ -39,7 +39,7 @@ export function AttemptFiltersBar({ search }: AttemptFiltersBarProps) {
         onChange={(event: ChangeEvent<HTMLInputElement>) =>
           void setFilter({ status: statusOf(event.target.value) })
         }
-        slotProps={{ select: { native: true } }}
+        slotProps={nativeSelect}
       >
         <option value="">Any status</option>
         <option value="success">Succeeded</option>
@@ -58,6 +58,15 @@ export function AttemptFiltersBar({ search }: AttemptFiltersBarProps) {
     </Stack>
   );
 }
+
+/**
+ * A native select, its label always raised: its default choice has an empty
+ * value, which MUI takes for an empty field and would lay the label over.
+ */
+const nativeSelect = {
+  select: { native: true },
+  inputLabel: { shrink: true },
+} as const;
 
 function statusOf(value: string): AttemptSearch['status'] {
   return value === 'success' || value === 'failure' ? value : undefined;
@@ -86,7 +95,7 @@ function EndpointFilter({ value, onChange }: FilterProps) {
       onChange={(event: ChangeEvent<HTMLInputElement>) =>
         onChange(event.target.value === '' ? undefined : event.target.value)
       }
-      slotProps={{ select: { native: true } }}
+      slotProps={nativeSelect}
       sx={{ minWidth: 280 }}
     >
       <option value="">All endpoints</option>
