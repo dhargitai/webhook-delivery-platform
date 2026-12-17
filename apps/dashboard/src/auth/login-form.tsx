@@ -1,3 +1,11 @@
+import Alert from '@mui/material/Alert';
+import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
+import CircularProgress from '@mui/material/CircularProgress';
+import Paper from '@mui/material/Paper';
+import Stack from '@mui/material/Stack';
+import TextField from '@mui/material/TextField';
+import Typography from '@mui/material/Typography';
 import { useMutation } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
 import { useRuntime } from '../runtime-context.js';
@@ -29,40 +37,81 @@ export function LoginForm() {
   }
 
   return (
-    <main>
-      <h1>Sign in</h1>
-      <form onSubmit={submit}>
-        <label>
-          Email
-          <input
+    <Box
+      component="main"
+      sx={{
+        minHeight: '100dvh',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        bgcolor: 'grey.100',
+        px: 2,
+      }}
+    >
+      <Paper
+        variant="outlined"
+        sx={{ width: '100%', maxWidth: 400, p: { xs: 3, sm: 4 } }}
+      >
+        <Stack component="form" onSubmit={submit} spacing={2.5}>
+          <Box>
+            <Typography
+              variant="overline"
+              color="primary"
+              sx={{ fontWeight: 600, lineHeight: 1.5 }}
+            >
+              Webhook Delivery Platform
+            </Typography>
+            <Typography variant="h5" component="h1">
+              Sign in
+            </Typography>
+            <Typography variant="body2" color="text.secondary">
+              Sign in to your tenant&apos;s dashboard
+            </Typography>
+          </Box>
+          <TextField
+            label="Email"
             type="email"
             autoComplete="username"
-            required
+            autoFocus
+            fullWidth
             value={email}
             onChange={(event) => setEmail(event.target.value)}
+            // Required by the browser, without the label's asterisk: every
+            // field is required, so the mark would tell nothing apart.
+            slotProps={{ htmlInput: { required: true } }}
           />
-        </label>
-        <label>
-          Password
-          <input
+          <TextField
+            label="Password"
             type="password"
             autoComplete="current-password"
-            required
+            fullWidth
             value={password}
             onChange={(event) => setPassword(event.target.value)}
+            slotProps={{ htmlInput: { required: true } }}
           />
-        </label>
-        <button type="submit" disabled={login.isPending}>
-          Sign in
-        </button>
-        {login.isError && (
-          <p role="alert">
-            {login.error instanceof InvalidCredentialsError
-              ? 'Invalid email or password'
-              : 'Sign-in failed, try again'}
-          </p>
-        )}
-      </form>
-    </main>
+          {login.isError && (
+            <Alert severity="error">
+              {login.error instanceof InvalidCredentialsError
+                ? 'Invalid email or password'
+                : 'Sign-in failed, try again'}
+            </Alert>
+          )}
+          <Button
+            type="submit"
+            variant="contained"
+            size="large"
+            fullWidth
+            disabled={login.isPending}
+            startIcon={
+              login.isPending ? (
+                <CircularProgress size={18} color="inherit" aria-hidden />
+              ) : undefined
+            }
+          >
+            {login.isPending ? 'Signing in…' : 'Sign in'}
+          </Button>
+        </Stack>
+      </Paper>
+    </Box>
   );
 }
