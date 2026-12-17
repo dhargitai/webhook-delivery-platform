@@ -44,9 +44,26 @@ export class CircuitDeferralBudget {
     return {
       kind: 'failed',
       failure: 'circuit_open',
-      error: `circuit reopens in ${seconds(outcome.retryAfterMs, Math.ceil)}, past the ${seconds(Math.max(leftMs, 0), Math.floor)} left of the ${seconds(this.budgetMs, Math.floor)} deferral budget`,
+      error: this.reason(leftMs, outcome.retryAfterMs),
       latencyMs: 0,
     };
+  }
+
+  /**
+   * Why the attempt counts as failed, for a person reading the attempt log:
+   * the whole limit is too short for the reopening, or what is left of it is,
+   * or it is spent (when the reopening, often now, explains nothing).
+   */
+  private reason(leftMs: number, retryAfterMs: number): string {
+    const limit = seconds(this.budgetMs, Math.floor);
+    if (leftMs <= 0) {
+      return `this attempt used up its ${limit} wait limit while the circuit was open, so it counts as failed`;
+    }
+    const reopens = `circuit reopens in ${seconds(retryAfterMs, Math.ceil)}`;
+    if (leftMs >= this.budgetMs) {
+      return `${reopens}, longer than the ${limit} an attempt may wait, so it counts as failed`;
+    }
+    return `${reopens}, but this attempt had only ${seconds(leftMs, Math.floor)} left of its ${limit} wait limit, so it counts as failed`;
   }
 }
 

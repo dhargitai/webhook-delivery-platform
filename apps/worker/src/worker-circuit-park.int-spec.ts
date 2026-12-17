@@ -269,7 +269,7 @@ describe('parking until an open circuit can reopen, in the worker (real Postgres
             status: 'failure',
             error: expect.stringMatching(
               new RegExp(
-                `^circuit_open: circuit reopens in \\d+ s, past the ${CIRCUIT_DEFERRAL_BUDGET_MS / 1_000} s left of the ${CIRCUIT_DEFERRAL_BUDGET_MS / 1_000} s deferral budget$`,
+                `^circuit_open: circuit reopens in \\d+ s, longer than the ${CIRCUIT_DEFERRAL_BUDGET_MS / 1_000} s an attempt may wait, so it counts as failed$`,
               ),
             ),
           }),
