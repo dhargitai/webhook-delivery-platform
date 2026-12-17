@@ -78,6 +78,44 @@ describe('signing in to the dashboard', () => {
     vi.useRealTimers();
   });
 
+  it('names the product above the sign-in heading', () => {
+    render(
+      <Root config={config} fetch={fakeFetch(() => json(500, {})).fetch} />,
+    );
+
+    const product = screen.getByText('Webhook Delivery Platform');
+    const heading = screen.getByRole('heading', { name: 'Sign in' });
+    expect(
+      product.compareDocumentPosition(heading) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it('says it is signing in, and takes no second click, while the API answers', async () => {
+    const { fetch, calls } = fakeFetch(() => new Promise<Response>(() => {}));
+    const user = userEvent.setup();
+    render(<Root config={config} fetch={fetch} />);
+
+    await signIn(user);
+
+    const pending = await screen.findByRole('button', { name: 'Signing in…' });
+    expect(pending.hasAttribute('disabled')).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Sign in' })).toBeNull();
+    expect(calls).toHaveLength(1);
+  });
+
+  it('shows a refused sign-in as an alert', async () => {
+    const { fetch } = fakeFetch(() => problem(401, 'Unauthorized'));
+    const user = userEvent.setup();
+    render(<Root config={config} fetch={fetch} />);
+
+    await signIn(user);
+
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Invalid email or password',
+    );
+  });
+
   it('exchanges the email and password for a token and opens the shell', async () => {
     const token = tokenFor('tenant-a');
     const { fetch, calls } = fakeFetch(() =>

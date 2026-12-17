@@ -213,4 +213,51 @@ describe('the delivery log filters', () => {
       expect(label.getAttribute('data-shrink')).toBe('true');
     }
   });
+
+  describe('on a phone', () => {
+    const PHONE = 375;
+    const toggle = (name: RegExp | string) =>
+      screen.getByRole('button', { name });
+
+    it('keeps the filters folded until asked for, then filters as on a wide screen', async () => {
+      const user = userEvent.setup();
+      const { attempts, fetch } = tenantWithLog();
+      attempts.seed({ status: 'failure', error: 'failed' });
+      attempts.seed({ status: 'success', error: 'delivered' });
+      const { history } = renderAt('/attempts', fetch, {
+        viewportWidth: PHONE,
+      });
+      expect(await rowErrors()).toEqual(['delivered', 'failed']);
+
+      expect(screen.queryByLabelText('Status')).toBeNull();
+      expect(toggle('Filters').getAttribute('aria-expanded')).toBe('false');
+
+      await user.click(toggle('Filters'));
+      expect(toggle('Filters').getAttribute('aria-expanded')).toBe('true');
+      await user.selectOptions(screen.getByLabelText('Status'), 'Failed');
+
+      await waitFor(async () => {
+        expect(await rowErrors()).toEqual(['failed']);
+      });
+      expect(addressFilters(history)).toEqual({ status: 'failure' });
+      expect(toggle('Filters (1)')).toBeDefined();
+    });
+
+    it('counts the filters the address holds, down to none once cleared', async () => {
+      const user = userEvent.setup();
+      const { attempts, billing, fetch } = tenantWithLog();
+      attempts.seed({ endpoint_id: billing.id, status: 'failure' });
+      renderAt(`/attempts?endpoint_id=${billing.id}&status=failure`, fetch, {
+        viewportWidth: PHONE,
+      });
+      await logRows();
+
+      await user.click(toggle('Filters (2)'));
+      await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+
+      await waitFor(() => {
+        expect(toggle(/^Filters/).textContent).toBe('Filters');
+      });
+    });
+  });
 });

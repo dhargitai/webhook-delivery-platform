@@ -39,7 +39,12 @@ export function BulkReplayControl({ search }: BulkReplayControlProps) {
     return (
       <Stack spacing={1}>
         <LinearProgress aria-label="Replaying failed deliveries" />
-        <Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>
+        <Stack
+          direction="row"
+          spacing={2}
+          useFlexGap
+          sx={{ alignItems: 'center', flexWrap: 'wrap' }}
+        >
           <Typography variant="body2">
             {run.replayed} of at most {MAX_BULK_REPLAYS} replayed
           </Typography>

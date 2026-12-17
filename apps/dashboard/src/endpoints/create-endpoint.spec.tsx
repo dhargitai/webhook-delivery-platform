@@ -1,5 +1,6 @@
 import { cleanup, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { dialogClasses } from '@mui/material/Dialog';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   FakeEndpointApi,
@@ -208,5 +209,32 @@ describe('creating an endpoint', () => {
       /could not create the endpoint/i,
     );
     expect(screen.getByRole('dialog', { name: 'New endpoint' })).toBe(form);
+  });
+
+  describe('on a phone', () => {
+    // jsdom has no layout: the class is what makes MUI's dialog fill the screen.
+    const fillsTheScreen = (dialog: HTMLElement) =>
+      dialog.classList.contains(dialogClasses.paperFullScreen);
+
+    it('takes the whole screen for the form and for the secret', async () => {
+      const user = userEvent.setup();
+      renderAt('/endpoints', api.fetch, { viewportWidth: 375 });
+
+      const form = await openForm(user);
+      expect(fillsTheScreen(form)).toBe(true);
+      await fillAndCreate(user, form, { url: 'https://hooks.acme.test/in' });
+
+      const secret = await screen.findByRole('dialog', {
+        name: 'Signing secret',
+      });
+      expect(fillsTheScreen(secret)).toBe(true);
+    });
+
+    it('stays a centered dialog on a wide screen', async () => {
+      const user = userEvent.setup();
+      renderAt('/endpoints', api.fetch, { viewportWidth: 1280 });
+
+      expect(fillsTheScreen(await openForm(user))).toBe(false);
+    });
   });
 });

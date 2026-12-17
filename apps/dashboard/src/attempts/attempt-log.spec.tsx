@@ -11,6 +11,7 @@ import {
   storeSession,
   tenantWithLog,
 } from '../testing/dashboard-harness.js';
+import { COMPACT_ROW_HEIGHT } from './attempt-log.js';
 
 /** The text of `element`'s cell in `column`. */
 function cell(element: HTMLElement, column: string): string | null {
@@ -247,5 +248,71 @@ describe('the delivery log', () => {
     expect(within(replayed as HTMLElement).getByText('replayed')).toBeDefined();
     expect(within(replayed as HTMLElement).getByText('Replay')).toBeDefined();
     expect(within(original as HTMLElement).queryByText('Replay')).toBeNull();
+  });
+
+  describe('on a phone', () => {
+    const PHONE = 375;
+
+    it('stacks each row under no column header, the replay on its error line', async () => {
+      const { attempts, shipping, fetch } = tenantWithLog();
+      attempts.seed({
+        endpoint_id: shipping.id,
+        status: 'failure',
+        http_status: 503,
+        latency_ms: 12,
+        error: 'http_error: HTTP 503',
+        attempt_no: 2,
+      });
+      renderAt('/attempts', fetch, { viewportWidth: PHONE });
+      const [row] = await logRows();
+      if (row === undefined) throw new Error('expected a row');
+
+      expect(
+        screen.queryByRole('group', { name: 'Delivery log columns' }),
+      ).toBeNull();
+      const failed = within(row);
+      expect(
+        failed.getByText('https://hooks.acme.test/shipping'),
+      ).toBeDefined();
+      expect(failed.getByText('Attempt 2 · HTTP 503 · 12 ms')).toBeDefined();
+      expect(failed.getByText('http_error: HTTP 503')).toBeDefined();
+      expect(
+        failed.getByRole('button', { name: 'Replay delivery' }),
+      ).toBeDefined();
+    });
+
+    it('leaves the HTTP status out of the summary when there is none', async () => {
+      const { attempts, fetch } = tenantWithLog();
+      attempts.seed({
+        status: 'failure',
+        http_status: null,
+        latency_ms: 0,
+        error: 'circuit_open: the circuit is open',
+        attempt_no: 3,
+      });
+      renderAt('/attempts', fetch, { viewportWidth: PHONE });
+      const [row] = await logRows();
+      if (row === undefined) throw new Error('expected a row');
+
+      expect(within(row).getByText('Attempt 3 · 0 ms')).toBeDefined();
+    });
+
+    it('places the rows at the taller height their stacked lines take', async () => {
+      const { attempts, fetch } = tenantWithLog();
+      attempts.seed();
+      attempts.seed();
+      renderAt('/attempts', fetch, { viewportWidth: PHONE });
+      const [first, second] = await logRows();
+      if (first === undefined || second === undefined) {
+        throw new Error('expected two rows');
+      }
+
+      // The rows are never measured, so a row taller than the height the
+      // list gives it would overlap the next one.
+      expect(first.style.height).toBe(`${COMPACT_ROW_HEIGHT}px`);
+      expect(second.style.transform).toBe(
+        `translateY(${COMPACT_ROW_HEIGHT}px)`,
+      );
+    });
   });
 });

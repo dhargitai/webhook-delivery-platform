@@ -18,6 +18,7 @@ import {
   useState,
 } from 'react';
 import { useEndpoints } from '../endpoints/endpoint-queries.js';
+import { useCompact } from '../layout/use-compact.js';
 import { useRuntime } from '../runtime-context.js';
 import { AttemptFiltersBar } from './attempt-filters.js';
 import {
@@ -42,6 +43,12 @@ import {
  * user scrolls). The error stays on one line for that reason.
  */
 const ROW_HEIGHT = 96;
+
+/**
+ * A row's fixed height on a phone, where its fields stack on five lines
+ * instead of sharing one row under the column header.
+ */
+export const COMPACT_ROW_HEIGHT = 152;
 
 /** Rows rendered beyond each edge of the viewport, so a scroll shows no gap. */
 const OVERSCAN = 5;
@@ -202,16 +209,23 @@ function VirtualAttemptList({
   onReplay,
 }: VirtualAttemptListProps) {
   const { fixedViewport } = useRuntime();
+  const compact = useCompact();
+  const rowHeight = compact ? COMPACT_ROW_HEIGHT : ROW_HEIGHT;
   const virtualizer = useVirtualizer({
     count: attempts.length + 1,
     getScrollElement: () => scrollRef.current,
-    estimateSize: () => ROW_HEIGHT,
+    estimateSize: () => rowHeight,
     overscan: OVERSCAN,
     ...(fixedViewport !== null && {
       initialRect: fixedViewport,
       observeElementRect: (_instance, onRect) => onRect(fixedViewport),
     }),
   });
+  // The screen crossed the phone width (a rotation, a resized window): the
+  // rows placed at the old height are placed again at the new one.
+  useEffect(() => {
+    virtualizer.measure();
+  }, [virtualizer, rowHeight]);
   const items = virtualizer.getVirtualItems();
   const lastIndex = items.at(-1)?.index;
 
@@ -244,7 +258,7 @@ function VirtualAttemptList({
   const endRow = items.find((item) => item.index === attempts.length);
   return (
     <Box>
-      <ColumnHeader />
+      {!compact && <ColumnHeader />}
       <Box
         ref={scrollRef}
         role="region"
@@ -265,6 +279,7 @@ function VirtualAttemptList({
                     key={attempt.id}
                     attempt={attempt}
                     endpointUrl={endpointUrls.get(attempt.endpointId)}
+                    compact={compact}
                     style={placed(item.start, item.size)}
                     onReplay={onReplay}
                   />
@@ -307,6 +322,8 @@ function useEndpointUrls(): Map<string, string> {
 interface AttemptRowProps {
   attempt: Attempt;
   endpointUrl: string | undefined;
+  /** Stacks the fields on a phone instead of laying them out in columns. */
+  compact: boolean;
   style: CSSProperties;
   onReplay: (request: ReplayRequest) => void;
 }
@@ -314,24 +331,26 @@ interface AttemptRowProps {
 function AttemptRow({
   attempt,
   endpointUrl,
+  compact,
   style,
   onReplay,
 }: AttemptRowProps) {
+  if (compact) {
+    return (
+      <CompactAttemptRow
+        attempt={attempt}
+        endpointUrl={endpointUrl}
+        style={style}
+        onReplay={onReplay}
+      />
+    );
+  }
   return (
     <ListItem divider style={style} sx={{ overflow: 'hidden' }}>
       <Stack spacing={0.5} sx={{ width: '100%', minWidth: 0 }}>
         <Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>
           <Cell column="status">
-            <Stack direction="row" spacing={1}>
-              <Chip
-                size="small"
-                label={attempt.status}
-                color={attempt.status === 'success' ? 'success' : 'error'}
-              />
-              {attempt.replayId !== null && (
-                <Chip size="small" variant="outlined" label="Replay" />
-              )}
-            </Stack>
+            <StatusChips attempt={attempt} />
           </Cell>
           <Cell column="time">
             <Typography variant="body2">
@@ -355,16 +374,7 @@ function AttemptRow({
             <Typography variant="body2">{attempt.latencyMs} ms</Typography>
           </Cell>
           <Cell column="actions">
-            {attempt.status === 'failure' && (
-              <ReplayButton
-                request={{
-                  eventId: attempt.eventId,
-                  endpointId: attempt.endpointId,
-                }}
-                onReplay={onReplay}
-                label="Replay delivery"
-              />
-            )}
+            <ReplayDeliveryButton attempt={attempt} onReplay={onReplay} />
           </Cell>
         </Stack>
         <Typography variant="caption" color="text.secondary" noWrap>
@@ -382,6 +392,104 @@ function AttemptRow({
         )}
       </Stack>
     </ListItem>
+  );
+}
+
+/**
+ * A phone's row: the fields a wide row lays out in columns, stacked. Every
+ * line is one line long, so the row keeps its fixed height.
+ */
+function CompactAttemptRow({
+  attempt,
+  endpointUrl,
+  style,
+  onReplay,
+}: Omit<AttemptRowProps, 'compact'>) {
+  return (
+    <ListItem divider style={style} sx={{ overflow: 'hidden' }}>
+      <Stack spacing={0.5} sx={{ width: '100%', minWidth: 0 }}>
+        <Stack
+          direction="row"
+          spacing={1}
+          sx={{ alignItems: 'center', justifyContent: 'space-between' }}
+        >
+          <StatusChips attempt={attempt} />
+          <Typography variant="body2" noWrap>
+            {attempt.ts.toLocaleString()}
+          </Typography>
+        </Stack>
+        <Typography variant="body2" noWrap>
+          {endpointUrl ?? attempt.endpointId}
+        </Typography>
+        <Typography variant="body2" color="text.secondary" noWrap>
+          {summaryOf(attempt)}
+        </Typography>
+        <Typography variant="caption" color="text.secondary" noWrap>
+          Event {attempt.eventId}
+        </Typography>
+        <Stack
+          direction="row"
+          spacing={1}
+          sx={{ alignItems: 'center', minHeight: 30 }}
+        >
+          <Typography
+            variant="body2"
+            color="error"
+            noWrap
+            title={attempt.error ?? undefined}
+            sx={{ flexGrow: 1, minWidth: 0 }}
+          >
+            {attempt.error}
+          </Typography>
+          <ReplayDeliveryButton attempt={attempt} onReplay={onReplay} />
+        </Stack>
+      </Stack>
+    </ListItem>
+  );
+}
+
+/** "Attempt 2 · HTTP 503 · 12 ms", without the HTTP part when there is none. */
+function summaryOf(attempt: Attempt): string {
+  return [
+    `Attempt ${attempt.attemptNo}`,
+    attempt.httpStatus === null ? null : `HTTP ${attempt.httpStatus}`,
+    `${attempt.latencyMs} ms`,
+  ]
+    .filter((part) => part !== null)
+    .join(' · ');
+}
+
+/** The attempt's status, and whether it came from a replay. */
+function StatusChips({ attempt }: { attempt: Attempt }) {
+  return (
+    <Stack direction="row" spacing={1}>
+      <Chip
+        size="small"
+        label={attempt.status}
+        color={attempt.status === 'success' ? 'success' : 'error'}
+      />
+      {attempt.replayId !== null && (
+        <Chip size="small" variant="outlined" label="Replay" />
+      )}
+    </Stack>
+  );
+}
+
+/** Replays a failed attempt's delivery; a success has nothing to replay. */
+function ReplayDeliveryButton({
+  attempt,
+  onReplay,
+}: {
+  attempt: Attempt;
+  onReplay: (request: ReplayRequest) => void;
+}) {
+  if (attempt.status !== 'failure') return null;
+  return (
+    <ReplayButton
+      request={{ eventId: attempt.eventId, endpointId: attempt.endpointId }}
+      onReplay={onReplay}
+      label="Replay delivery"
+    />
   );
 }
 

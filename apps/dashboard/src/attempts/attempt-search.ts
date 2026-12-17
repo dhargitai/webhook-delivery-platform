@@ -37,3 +37,10 @@ export function isFiltered(search: AttemptSearch): boolean {
     search.status !== undefined
   );
 }
+
+/** How many filters the address sets, for a control that only counts them. */
+export function filterCount(search: AttemptSearch): number {
+  return [search.endpoint_id, search.event_id, search.status].filter(
+    (value) => value !== undefined,
+  ).length;
+}
