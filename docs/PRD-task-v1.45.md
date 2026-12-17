@@ -1,7 +1,7 @@
 **Status:** Approved
 **Date:** 2026-12-17
 **Author:** David Hargitai
-**Version:** 1.44
+**Version:** 1.45
 **Source PRD:** PRD-v1.17
 
 # Implementation Tasks: Multi-tenant Webhook Delivery Platform
@@ -761,19 +761,19 @@ Show each endpoint's circuit status. Built on `GET /v1/endpoints/:id/circuit` (T
 
 - [x] The status is visible and updates as the circuit changes
 
-### Task 45: Fault-injection correctness run ⬜
+### Task 45: Fault-injection correctness run ✅
 
 **Original Story:** PRD success criterion
 **Scope:** tests
 **Blocked by:** Tasks 20, 21, 24, 27, 47
 
 **What to build:**
-Run at least 10,000 events through fault injection (killed workers and a failing receiver) and assert the counts.
+Run at least 10,000 events through fault injection (killed workers and a failing receiver) and assert the counts. Built as follows (decided with the user: only workers are stopped, so the relay and dispatcher run undisturbed; 10 stops, one every 15 s, alternating between two workers, every third a `SIGTERM` and the rest `SIGKILL`; `TIME_SCALE` 1000 so all 8 attempts fit in minutes; the recorded run is the proof, with no toy-scale e2e spec). The ops `fault-run` command (`docker compose run --rm fault-run --label <name>`, a `tools`-profile service) seeds fresh tenants through the load test's `planScenario` and `setUpScenario` with no noisy traffic and every endpoint failing 30% of requests (under the breaker's trip rate), sends 3 tenants at 30 events/s for 150 s at fan-out 2 (13,500 events, 27,000 deliveries), waits until every expected delivery has a success or a failed last attempt (`MAX_ATTEMPTS`) and the stop log says `done`, then judges the run (`buildFaultReport`) and deletes its endpoints. The host script `docs/load-tests/2026-12-17-fault/run.sh <label>` brings the stack up with two workers at test speed, makes the stops by container id (`docker compose kill` would hit both replicas), and writes each to `./.fault-run/stops.log` as `<from> <to> <signal>`, the time it issued the stop and the time the command returned, which the command reads mounted at `/fault`; the container gets no Docker socket. The report keys a delivery by `(event_id, endpoint_id)` and counts as lost an expected delivery with no successful attempt and no dead letter, as unexpected an attempt for a delivery the run never expected, and as a repeat a delivery that logged some attempt number twice, judged by its lowest repeated number (a kill between a retry's confirm and the ack forks a delivery, so later numbers repeat as a consequence). A repeat is documented, the PRD's at-least-once redelivery, only if a `SIGKILL` (never a `SIGTERM`, whose worker finishes and acks what it holds) explains it: during an attempt, when the kill window falls between the two copies no later than 15 s (the HTTP timeout plus slack) after the first started; or between attempts, when it falls between the delivery's last logged attempt before the repeated one (for attempt 1, the event's acceptance, from its UUIDv7) and the second copy, a worker killed after publishing a park and before acking it. The verdict fails on any lost delivery, unexpected attempt or unexplained repeat, on fewer than 10,000 accepted events, and on a send that still fails after 3 tries: each event goes out with an `Idempotency-Key` and a failed send is resent under it, so an event the API took before the connection broke comes back with its `event_id` instead of being an event the run does not know. The attempts are read with `readFaultAttempts` (every attempt number; `called` false only for a `circuit_open` failure) and the shared DLQ with `readDeadLetters`, which fetches every message unacked and requeues them all, so the queue ends as it was; both have int-specs against real MongoDB and RabbitMQ. Receiver hits are reported next to logged calls, not judged: a call cut short by a kill is never logged, and the mock receiver tracks only 1,000 `webhook-id`s. Runs of 2026-12-17 (`docs/load-tests/2026-12-17-fault/`): run 1 failed on 79 repeats that sat 1 to 2 s before each logged `SIGKILL`, because `docker kill` returns seconds after the worker is dead (hence the stop window), and on 29 failed sends with no API error (hence the resends); run 2 failed on one repeat forked by a kill while its retry was being parked for a busy endpoint, 20 s before either copy ran (hence the between-attempts explanation); run 3 passed: 13,500 events accepted with none failed or resent, 27,000 deliveries, 26,998 succeeded and 2 dead-lettered after 8 failures, none lost, none unexpected, and 20 repeats, each from an attempt cut by one of the 7 `SIGKILL`s. Not handled: the stops follow a fixed pattern, not random times; a between-attempts repeat is excused by any kill in its gap, so a real double dispatch in that gap would be too (the report counts the two kinds apart); the relay and dispatcher are not stopped; the run leaves its tenants in the database and the stack at test speed with two workers.
 
 **Acceptance Criteria:**
 
-- [ ] Zero lost events
-- [ ] Zero duplicate dispatches, apart from documented at-least-once repeats
+- [x] Zero lost events
+- [x] Zero duplicate dispatches, apart from documented at-least-once repeats
 
 ### Task 46: Scripted three-scene demo and results ⬜
 
