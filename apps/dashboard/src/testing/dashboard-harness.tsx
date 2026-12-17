@@ -9,6 +9,7 @@ import type {
   LiveSocket,
 } from '../live/live-connection.js';
 import { Root } from '../root.js';
+import { setViewportWidth } from './viewport.js';
 
 /** Test helpers for rendering the signed-in dashboard against a fake API. */
 
@@ -607,8 +608,16 @@ const quietLive: ConnectLive = () => ({
 export function renderAt(
   path: string,
   fetch: typeof globalThis.fetch,
-  { connectLive = quietLive }: { connectLive?: ConnectLive } = {},
+  {
+    connectLive = quietLive,
+    viewportWidth,
+  }: {
+    connectLive?: ConnectLive;
+    /** A width in px for `useMediaQuery`; without one, the wide layout. */
+    viewportWidth?: number;
+  } = {},
 ) {
+  if (viewportWidth !== undefined) setViewportWidth(viewportWidth);
   const history = createMemoryHistory({ initialEntries: [path] });
   const rendered = render(
     <Root
