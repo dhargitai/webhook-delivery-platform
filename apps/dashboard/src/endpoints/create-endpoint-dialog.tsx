@@ -10,6 +10,7 @@ import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import { type FormEvent, useState } from 'react';
 import { ApiError } from '../api/api-client.js';
+import { useCompact } from '../layout/use-compact.js';
 import { useCreateEndpoint } from './endpoint-queries.js';
 
 /**
@@ -66,6 +67,8 @@ interface CreateEndpointFormProps {
 }
 
 function CreateEndpointForm({ onCancel, onCreated }: CreateEndpointFormProps) {
+  // A phone gives the form, and the long secret, the whole screen.
+  const compact = useCompact();
   const [url, setUrl] = useState('');
   const [description, setDescription] = useState('');
   const create = useCreateEndpoint();
@@ -85,6 +88,7 @@ function CreateEndpointForm({ onCancel, onCreated }: CreateEndpointFormProps) {
       onClose={onCancel}
       fullWidth
       maxWidth="sm"
+      fullScreen={compact}
       aria-labelledby="new-endpoint-title"
     >
       <form onSubmit={submit} noValidate>
@@ -136,6 +140,7 @@ type CopyState = 'idle' | 'copied' | 'refused';
  * a slip of the hand.
  */
 function SecretDialog({ secret, onStored }: SecretDialogProps) {
+  const compact = useCompact();
   const [copy, setCopy] = useState<CopyState>('idle');
 
   function copyToClipboard() {
@@ -147,7 +152,13 @@ function SecretDialog({ secret, onStored }: SecretDialogProps) {
 
   return (
     // No onClose: neither Escape nor a click outside can close it.
-    <Dialog open fullWidth maxWidth="sm" aria-labelledby="signing-secret-title">
+    <Dialog
+      open
+      fullWidth
+      maxWidth="sm"
+      fullScreen={compact}
+      aria-labelledby="signing-secret-title"
+    >
       <DialogTitle id="signing-secret-title">Signing secret</DialogTitle>
       <DialogContent>
         <Stack spacing={2}>

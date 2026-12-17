@@ -52,7 +52,12 @@ export function EndpointPage({ id }: EndpointPageProps) {
         <Typography variant="h5" component="h2" sx={{ wordBreak: 'break-all' }}>
           {endpoint.data.url}
         </Typography>
-        <Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>
+        <Stack
+          direction="row"
+          spacing={2}
+          useFlexGap
+          sx={{ alignItems: 'center', flexWrap: 'wrap' }}
+        >
           <Chip
             size="small"
             label={endpoint.data.status}
@@ -110,9 +115,15 @@ function DescriptionEditor({ endpoint }: { endpoint: Endpoint }) {
         Description
       </Typography>
       {draft === null ? (
-        <Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>
+        <Stack
+          direction="row"
+          spacing={2}
+          useFlexGap
+          sx={{ alignItems: 'center', flexWrap: 'wrap' }}
+        >
           <Typography
             color={endpoint.description ? undefined : 'text.secondary'}
+            sx={{ overflowWrap: 'anywhere' }}
           >
             {endpoint.description ?? 'No description'}
           </Typography>
