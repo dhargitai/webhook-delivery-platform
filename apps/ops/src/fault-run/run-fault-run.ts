@@ -13,6 +13,7 @@ import {
 } from '../load-test/setup.js';
 import { readDeadLetters } from './dead-letters.js';
 import { readFaultAttempts } from './fault-attempts.js';
+import { sendWithRetries } from './send-with-retries.js';
 import {
   buildFaultReport,
   type FaultDelivery,
@@ -26,6 +27,8 @@ const CRASH_WINDOW_MS = 15_000;
 const SETTLE_POLL_MS = 2_000;
 /** As in the load test: past this many seconds of unanswered sends, drop. */
 const OUTSTANDING_SECONDS = 4;
+/** How often one event is sent, under one `Idempotency-Key`, before it counts as failed. */
+const SEND_TRIES = 3;
 
 export interface FaultRunDeps {
   db: Kysely<Database>;
@@ -97,7 +100,14 @@ async function loadAndJudge(
   const hitsBefore = await deps.receiverHits();
   const startedAt = new Date();
   const expected: FaultDelivery[] = [];
-  const ingest = { accepted: 0, rateLimited: 0, failed: 0 };
+  const failureReasons: Record<string, number> = {};
+  const ingest = {
+    accepted: 0,
+    rateLimited: 0,
+    failed: 0,
+    resent: 0,
+    failureReasons,
+  };
 
   deps.log(`load started at ${startedAt.toISOString()}`);
   const results = await Promise.all(
@@ -110,7 +120,18 @@ async function loadAndJudge(
         clock,
         send: async (index) => {
           const type = eventTypeFor(tenant.plan, index);
-          const result = await api.sendEvent(tenant.apiKey, type);
+          // Unique per tenant and run, which is the scope the API keys it by.
+          const { result, failures } = await sendWithRetries(
+            (key) => api.sendEvent(tenant.apiKey, type, key),
+            `fault-${options.label}-${index}`,
+            SEND_TRIES,
+          );
+          for (const reason of failures) {
+            ingest.failureReasons[reason] =
+              (ingest.failureReasons[reason] ?? 0) + 1;
+          }
+          ingest.resent +=
+            result.kind === 'failed' ? failures.length - 1 : failures.length;
           if (result.kind === 'accepted') {
             ingest.accepted += 1;
             for (const endpoint of endpointsByType.get(type) ?? []) {
@@ -130,7 +151,7 @@ async function loadAndJudge(
   );
   const dropped = results.reduce((n, r) => n + r.dropped, 0);
   deps.log(
-    `load done: ${ingest.accepted} accepted, ${ingest.failed} failed, ${dropped} dropped; waiting for ${expected.length} deliveries to settle`,
+    `load done: ${ingest.accepted} accepted, ${ingest.resent} resent, ${ingest.failed} failed, ${dropped} dropped; waiting for ${expected.length} deliveries to settle`,
   );
 
   const tenantIds = prepared.victims.map((t) => t.tenantId);

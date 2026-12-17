@@ -13,6 +13,7 @@ interface Seen {
   url: string;
   authorization: string | undefined;
   contentType: string | undefined;
+  idempotencyKey: string | undefined;
   body: unknown;
 }
 
@@ -37,6 +38,7 @@ async function fakeApi(
         url: req.url ?? '',
         authorization: req.headers.authorization,
         contentType: req.headers['content-type'],
+        idempotencyKey: req.headers['idempotency-key'] as string | undefined,
         body: text === '' ? undefined : (JSON.parse(text) as unknown),
       };
       seen.push(entry);
@@ -203,6 +205,20 @@ describe('LoadApiClient', () => {
       kind: 'failed',
       reason: expect.stringMatching(/ECONNREFUSED/),
     });
+  });
+
+  it('sends the Idempotency-Key it is given, and none without one', async () => {
+    const { api, client } = await setUp((_req, res) =>
+      json(res, 202, { event_id: 'evt' }),
+    );
+
+    await client.sendEvent('whk_key', 'load.t0', 'run-1-v1-42');
+    await client.sendEvent('whk_key', 'load.t0');
+
+    expect(api.seen.map((s) => s.idempotencyKey)).toEqual([
+      'run-1-v1-42',
+      undefined,
+    ]);
   });
 
   it('keeps connections alive across sends', async () => {

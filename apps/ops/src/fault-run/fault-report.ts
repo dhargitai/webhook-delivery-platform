@@ -1,3 +1,4 @@
+import { uuidV7Millis } from '@wdp/core';
 import { deliveryKey } from '../load-test/early-attempts.js';
 
 /** Task 45's floor: a correctness claim needs at least this many events. */
@@ -25,9 +26,14 @@ export interface DeadLetter extends FaultDelivery {
   reason: string;
 }
 
-/** A worker the run stopped, as the host script logged it. */
+/**
+ * A worker the run stopped, as the host script logged it: when it issued the
+ * stop and when the command returned. The signal lands somewhere in between,
+ * and `docker kill` can take seconds to return after it has.
+ */
 export interface WorkerStop {
-  at: Date;
+  from: Date;
+  to: Date;
   signal: 'SIGKILL' | 'SIGTERM';
 }
 
@@ -36,8 +42,12 @@ export interface FaultReportInput {
   ingest: {
     accepted: number;
     rateLimited: number;
-    /** Sends answered with neither `202` nor `429`, or not answered. */
+    /** Sends still answered with neither `202` nor `429` after every try. */
     failed: number;
+    /** Sends made again, with the same `Idempotency-Key`, after a failure. */
+    resent: number;
+    /** Why sends failed, every try counted. */
+    failureReasons: Record<string, number>;
   };
   expected: readonly FaultDelivery[];
   /** Every attempt the run's tenants made, of every attempt number. */
@@ -66,7 +76,9 @@ export interface FaultReport {
   accepted: number;
   rateLimited: number;
   failedSends: number;
-  stops: { at: string; signal: WorkerStop['signal'] }[];
+  resentSends: number;
+  sendFailureReasons: Record<string, number>;
+  stops: { from: string; to: string; signal: WorkerStop['signal'] }[];
   expectedDeliveries: number;
   /** Expected deliveries with at least one successful attempt. */
   delivered: number;
@@ -76,6 +88,13 @@ export interface FaultReport {
   duplicates: {
     /** Repeats a `SIGKILL` explains: the PRD's at-least-once redelivery. */
     documented: number;
+    /** Of those, the kill landed while the first copy's attempt ran. */
+    duringAttempt: number;
+    /**
+     * The kill landed between attempts, while a worker held the job unlogged
+     * (a park it had published but not acked), so both copies came later.
+     */
+    betweenAttempts: number;
     undocumented: number;
     undocumentedSample: DuplicateSample[];
   };
@@ -113,7 +132,8 @@ export function buildFaultReport(input: FaultReportInput): FaultReport {
   }
 
   const unexpected: FaultDelivery[] = [];
-  let documented = 0;
+  let duringAttempt = 0;
+  let betweenAttempts = 0;
   const undocumented: DuplicateSample[] = [];
   for (const [key, attempts] of byDelivery) {
     if (!expectedKeys.has(key)) {
@@ -123,9 +143,15 @@ export function buildFaultReport(input: FaultReportInput): FaultReport {
     }
     const repeat = firstRepeat(attempts);
     if (repeat === null) continue;
-    if (explainedByKill(repeat, input.stops, input.crashWindowMs)) {
-      documented += 1;
-    } else {
+    const explanation = explainByKill(
+      repeat,
+      forkWindowStart(repeat.first, attempts),
+      input.stops,
+      input.crashWindowMs,
+    );
+    if (explanation === 'during_attempt') duringAttempt += 1;
+    else if (explanation === 'between_attempts') betweenAttempts += 1;
+    else {
       undocumented.push({
         ...pick(repeat.first),
         attemptNo: repeat.first.attemptNo,
@@ -167,8 +193,11 @@ export function buildFaultReport(input: FaultReportInput): FaultReport {
     accepted: input.ingest.accepted,
     rateLimited: input.ingest.rateLimited,
     failedSends: input.ingest.failed,
+    resentSends: input.ingest.resent,
+    sendFailureReasons: input.ingest.failureReasons,
     stops: input.stops.map((s) => ({
-      at: s.at.toISOString(),
+      from: s.from.toISOString(),
+      to: s.to.toISOString(),
       signal: s.signal,
     })),
     expectedDeliveries: input.expected.length,
@@ -183,7 +212,9 @@ export function buildFaultReport(input: FaultReportInput): FaultReport {
       sample: unexpected.slice(0, SAMPLE_SIZE),
     },
     duplicates: {
-      documented,
+      documented: duringAttempt + betweenAttempts,
+      duringAttempt,
+      betweenAttempts,
       undocumented: undocumented.length,
       undocumentedSample: undocumented.slice(0, SAMPLE_SIZE),
     },
@@ -240,24 +271,58 @@ function firstRepeat(attempts: readonly FaultAttempt[]): Repeat | null {
 }
 
 /**
- * A worker that dies holding an unacked job loses it to redelivery, so the
- * attempt it had started runs again. Only a `SIGKILL` can do that: on a
- * `SIGTERM` the worker finishes and acks what it holds.
+ * When the job that forked could first have been in a worker's hands: the
+ * delivery's last logged attempt before the repeated one, or for a first
+ * attempt the event's acceptance, the time in its UUIDv7 id. Null when
+ * neither is known, which leaves only the during-attempt explanation.
  */
-function explainedByKill(
+function forkWindowStart(
+  first: FaultAttempt,
+  attempts: readonly FaultAttempt[],
+): number | null {
+  const earlier = attempts
+    .filter((a) => a.attemptNo < first.attemptNo)
+    .map((a) => a.ts.getTime());
+  if (earlier.length > 0) return Math.max(...earlier);
+  if (first.attemptNo !== 1) return null;
+  try {
+    return uuidV7Millis(first.eventId);
+  } catch {
+    // Not a UUIDv7: no acceptance time to bound the fork by.
+    return null;
+  }
+}
+
+/**
+ * A worker that dies holding an unacked job loses it to redelivery, so the
+ * delivery runs twice. Only a `SIGKILL` can do that: on a `SIGTERM` the
+ * worker finishes and acks what it holds. The kill landed at some moment of
+ * its window. If one such moment falls between the two copies, no later than
+ * a crash window after the first, the kill cut the first copy's attempt.
+ * Otherwise, if one falls between the fork window's start and the second
+ * copy, it cut the job between attempts: published as a park, not yet acked.
+ */
+function explainByKill(
   { first, second }: Repeat,
+  forkStart: number | null,
   stops: readonly WorkerStop[],
   crashWindowMs: number,
-): boolean {
-  return stops.some((stop) => {
-    if (stop.signal !== 'SIGKILL') return false;
-    const killAt = stop.at.getTime();
-    return (
-      first.ts.getTime() <= killAt &&
-      killAt <= second.ts.getTime() &&
-      killAt - first.ts.getTime() <= crashWindowMs
-    );
-  });
+): 'during_attempt' | 'between_attempts' | null {
+  const kills = stops.filter((stop) => stop.signal === 'SIGKILL');
+  const firstAt = first.ts.getTime();
+  const secondAt = second.ts.getTime();
+  const during = kills.some(
+    ({ from, to }) =>
+      firstAt <= to.getTime() &&
+      from.getTime() <= secondAt &&
+      from.getTime() - firstAt <= crashWindowMs,
+  );
+  if (during) return 'during_attempt';
+  if (forkStart === null) return null;
+  const between = kills.some(
+    ({ from, to }) => forkStart <= to.getTime() && from.getTime() <= secondAt,
+  );
+  return between ? 'between_attempts' : null;
 }
 
 function pick({ eventId, endpointId }: FaultDelivery): FaultDelivery {

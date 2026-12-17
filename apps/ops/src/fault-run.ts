@@ -80,13 +80,13 @@ function summary(report: FaultReport): string {
   const kills = report.stops.filter((s) => s.signal === 'SIGKILL').length;
   return [
     '',
-    `accepted events       ${report.accepted}`,
+    `accepted events       ${report.accepted} (${report.resentSends} resent, ${report.failedSends} failed)`,
     `expected deliveries   ${report.expectedDeliveries}`,
     `delivered             ${report.delivered}`,
     `dead-lettered         ${report.deadLettered.count}`,
     `lost                  ${report.lost.count}`,
     `unexpected            ${report.unexpected.count}`,
-    `repeats, documented   ${report.duplicates.documented}`,
+    `repeats, documented   ${report.duplicates.documented} (${report.duplicates.duringAttempt} during an attempt, ${report.duplicates.betweenAttempts} between attempts)`,
     `repeats, undocumented ${report.duplicates.undocumented}`,
     `worker stops          ${report.stops.length} (${kills} SIGKILL)`,
     `receiver hits         ${report.receiver.hits} (logged calls ${report.receiver.loggedCalls})`,

@@ -30,12 +30,15 @@ const attempt = (
   ...overrides,
 });
 
-const sigkill = (ms: number): WorkerStop => ({
-  at: at(ms),
+/** A stop issued at `ms` whose command returned at `untilMs`. */
+const sigkill = (ms: number, untilMs = ms): WorkerStop => ({
+  from: at(ms),
+  to: at(untilMs),
   signal: 'SIGKILL',
 });
-const sigterm = (ms: number): WorkerStop => ({
-  at: at(ms),
+const sigterm = (ms: number, untilMs = ms): WorkerStop => ({
+  from: at(ms),
+  to: at(untilMs),
   signal: 'SIGTERM',
 });
 
@@ -45,7 +48,13 @@ function cleanInput(
 ): FaultReportInput {
   return {
     run: { label: 'test', startedAt: at(0), durationSeconds: 150 },
-    ingest: { accepted: 10_000, rateLimited: 0, failed: 0 },
+    ingest: {
+      accepted: 10_000,
+      rateLimited: 0,
+      failed: 0,
+      resent: 0,
+      failureReasons: {},
+    },
     expected: [delivery(1), delivery(2)],
     attempts: [attempt(1, 100), attempt(2, 200)],
     deadLetters: [],
@@ -66,6 +75,8 @@ describe('buildFaultReport', () => {
     expect(report.lost.count).toBe(0);
     expect(report.duplicates).toEqual({
       documented: 0,
+      duringAttempt: 0,
+      betweenAttempts: 0,
       undocumented: 0,
       undocumentedSample: [],
     });
@@ -155,9 +166,123 @@ describe('buildFaultReport', () => {
 
     expect(report.duplicates).toEqual({
       documented: 1,
+      duringAttempt: 1,
+      betweenAttempts: 0,
       undocumented: 0,
       undocumentedSample: [],
     });
+    expect(report.verdict.pass).toBe(true);
+  });
+
+  it('documents a repeat forked by a SIGKILL while the job was parked between two attempts', () => {
+    // Attempt 1 failed at 0.1 s and its retry was parked (busy endpoint) in a
+    // worker killed between publishing the park and acking: the original
+    // and the parked copy both come round, long after the kill, and neither
+    // park is logged.
+    const report = buildFaultReport(
+      cleanInput({
+        attempts: [
+          attempt(1, 100, { status: 'failure' }),
+          attempt(1, 30_000, { attemptNo: 2 }),
+          attempt(1, 30_200, { attemptNo: 2 }),
+          attempt(2, 200),
+        ],
+        stops: [sigkill(3_000, 4_000)],
+      }),
+    );
+
+    expect(report.duplicates).toMatchObject({
+      documented: 1,
+      duringAttempt: 0,
+      betweenAttempts: 1,
+      undocumented: 0,
+    });
+    expect(report.verdict.pass).toBe(true);
+  });
+
+  it('does not excuse a repeat by a SIGKILL that came before the attempt it repeats the retry of', () => {
+    const report = buildFaultReport(
+      cleanInput({
+        attempts: [
+          attempt(1, 1_000, { status: 'failure' }),
+          attempt(1, 30_000, { attemptNo: 2 }),
+          attempt(1, 30_200, { attemptNo: 2 }),
+          attempt(2, 200),
+        ],
+        stops: [sigkill(300, 900)],
+      }),
+    );
+
+    expect(report.duplicates.undocumented).toBe(1);
+    expect(report.verdict.pass).toBe(false);
+  });
+
+  // A UUIDv7 made at T0, as the API makes every event_id at acceptance.
+  const acceptedAtT0 = `${T0.toString(16)
+    .padStart(12, '0')
+    .replace(/^(.{8})(.{4})$/, '$1-$2')}-7000-8000-000000000001`;
+
+  it("documents a first attempt forked after the event's acceptance, read from its UUIDv7 id", () => {
+    const forked = { eventId: acceptedAtT0, endpointId: 'ep-1' };
+    const report = buildFaultReport(
+      cleanInput({
+        expected: [forked, delivery(2)],
+        attempts: [
+          { ...attempt(1, 30_000), ...forked },
+          { ...attempt(1, 30_100), ...forked },
+          attempt(2, 200),
+        ],
+        stops: [sigkill(2_000, 3_000)],
+      }),
+    );
+
+    expect(report.duplicates).toMatchObject({
+      betweenAttempts: 1,
+      undocumented: 0,
+    });
+  });
+
+  it("does not excuse a first attempt's repeat by a SIGKILL before the event was accepted", () => {
+    const forked = { eventId: acceptedAtT0, endpointId: 'ep-1' };
+    const report = buildFaultReport(
+      cleanInput({
+        expected: [forked, delivery(2)],
+        attempts: [
+          { ...attempt(1, 30_000), ...forked },
+          { ...attempt(1, 30_100), ...forked },
+          attempt(2, 200),
+        ],
+        stops: [sigkill(-3_000, -1_000)],
+      }),
+    );
+
+    expect(report.duplicates.undocumented).toBe(1);
+  });
+
+  it('documents a repeat whose SIGKILL landed while the kill command ran, though it returned after both copies', () => {
+    // `docker kill` can take seconds to return: the worker is already dead
+    // and its jobs redelivered before the stop log has its end time.
+    const report = buildFaultReport(
+      cleanInput({
+        attempts: [attempt(1, 100), attempt(1, 1_500), attempt(2, 200)],
+        stops: [sigkill(1_000, 3_000)],
+      }),
+    );
+
+    expect(report.duplicates.documented).toBe(1);
+    expect(report.duplicates.undocumented).toBe(0);
+    expect(report.verdict.pass).toBe(true);
+  });
+
+  it('documents a repeat whose first copy started after the kill command was issued, but before the signal landed', () => {
+    const report = buildFaultReport(
+      cleanInput({
+        attempts: [attempt(1, 1_500), attempt(1, 2_500), attempt(2, 200)],
+        stops: [sigkill(1_000, 3_000)],
+      }),
+    );
+
+    expect(report.duplicates.documented).toBe(1);
     expect(report.verdict.pass).toBe(true);
   });
 
@@ -184,7 +309,7 @@ describe('buildFaultReport', () => {
 
   it.each([
     ['with no stop at all', []],
-    ['around a SIGTERM, which finishes its jobs', [sigterm(1_000)]],
+    ['around a SIGTERM, which finishes its jobs', [sigterm(1_000, 4_000)]],
     ['when the SIGKILL came before the first copy', [sigkill(50)]],
     [
       'when the SIGKILL came after both copies',
@@ -224,7 +349,15 @@ describe('buildFaultReport', () => {
 
   it('fails a run with fewer than 10,000 accepted events', () => {
     const report = buildFaultReport(
-      cleanInput({ ingest: { accepted: 9_999, rateLimited: 0, failed: 0 } }),
+      cleanInput({
+        ingest: {
+          accepted: 9_999,
+          rateLimited: 0,
+          failed: 0,
+          resent: 0,
+          failureReasons: {},
+        },
+      }),
     );
 
     expect(report.verdict.pass).toBe(false);
@@ -235,13 +368,42 @@ describe('buildFaultReport', () => {
 
   it('invalidates a run with a failed send, whose event may have been accepted', () => {
     const report = buildFaultReport(
-      cleanInput({ ingest: { accepted: 10_000, rateLimited: 0, failed: 1 } }),
+      cleanInput({
+        ingest: {
+          accepted: 10_000,
+          rateLimited: 0,
+          failed: 1,
+          resent: 3,
+          failureReasons: { 'socket hang up': 1 },
+        },
+      }),
     );
 
     expect(report.verdict.pass).toBe(false);
     expect(report.verdict.reasons).toContain(
       '1 sends failed, so their events may be accepted but not expected',
     );
+  });
+
+  it('reports the resent sends and why sends failed, without failing a run whose resends all landed', () => {
+    const report = buildFaultReport(
+      cleanInput({
+        ingest: {
+          accepted: 10_000,
+          rateLimited: 0,
+          failed: 0,
+          resent: 29,
+          failureReasons: { 'socket hang up': 27, ECONNRESET: 2 },
+        },
+      }),
+    );
+
+    expect(report.resentSends).toBe(29);
+    expect(report.sendFailureReasons).toEqual({
+      'socket hang up': 27,
+      ECONNRESET: 2,
+    });
+    expect(report.verdict.pass).toBe(true);
   });
 
   it('reports the receiver hits next to the logged calls, without judging them', () => {
@@ -262,12 +424,20 @@ describe('buildFaultReport', () => {
 
   it('keeps the stops in the report, for reading the run back', () => {
     const report = buildFaultReport(
-      cleanInput({ stops: [sigkill(1_000), sigterm(2_000)] }),
+      cleanInput({ stops: [sigkill(1_000, 1_800), sigterm(2_000, 9_000)] }),
     );
 
     expect(report.stops).toEqual([
-      { at: at(1_000).toISOString(), signal: 'SIGKILL' },
-      { at: at(2_000).toISOString(), signal: 'SIGTERM' },
+      {
+        from: at(1_000).toISOString(),
+        to: at(1_800).toISOString(),
+        signal: 'SIGKILL',
+      },
+      {
+        from: at(2_000).toISOString(),
+        to: at(9_000).toISOString(),
+        signal: 'SIGTERM',
+      },
     ]);
   });
 });

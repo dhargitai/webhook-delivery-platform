@@ -15,8 +15,9 @@ function isSignal(value: string): value is WorkerStop['signal'] {
 }
 
 /**
- * Reads the stop log the host script appends to: one `<ISO time> <signal>`
- * line per worker it stopped, then `done`. A bad line throws, naming it: a
+ * Reads the stop log the host script appends to: one `<from> <to> <signal>`
+ * line per worker it stopped, the ISO times it issued the stop and its command
+ * returned, then `done`. A bad line throws, naming it: a
  * stop the report misses would turn an explained repeat into a failed run.
  */
 export function parseStops(text: string): StopLog {
@@ -32,15 +33,19 @@ export function parseStops(text: string): StopLog {
       done = true;
       continue;
     }
-    const [time, signal, ...rest] = line.split(/\s+/);
-    const at = new Date(time ?? '');
-    if (Number.isNaN(at.getTime())) {
-      throw new Error(`${where} does not start with an ISO time`);
+    const [fromText, toText, signal, ...rest] = line.split(/\s+/);
+    const from = new Date(fromText ?? '');
+    const to = new Date(toText ?? '');
+    if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime())) {
+      throw new Error(`${where} does not start with two ISO times`);
+    }
+    if (to < from) {
+      throw new Error(`${where} returns before it was issued`);
     }
     if (signal === undefined || !isSignal(signal) || rest.length > 0) {
       throw new Error(`${where} does not end with SIGKILL or SIGTERM`);
     }
-    stops.push({ at, signal });
+    stops.push({ from, to, signal });
   }
   return { stops, done };
 }
