@@ -1,4 +1,4 @@
-import { act, cleanup, screen } from '@testing-library/react';
+import { act, cleanup, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   FakeEndpointApi,
@@ -141,5 +141,87 @@ describe("the endpoint page's circuit", () => {
 
     expect(screen.getByRole('heading', { name: URL })).toBeDefined();
     expect(circuit()).toBeNull();
+  });
+});
+
+describe("the endpoint list's circuits", () => {
+  const OTHER = 'https://hooks.acme.test/shipping';
+  let api: FakeEndpointApi;
+  let billing: string;
+  let shipping: string;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    window.sessionStorage.clear();
+    storeSession('tenant-a');
+    api = new FakeEndpointApi('tenant-a');
+    billing = api.seed(URL).id;
+    shipping = api.seed(OTHER).id;
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
+
+  /** The circuit chip in the row of the endpoint at `url`. */
+  function circuitOf(url: string): string | null {
+    const row = screen
+      .getAllByRole('row')
+      .find((r) => within(r).queryByRole('link', { name: url }) !== null);
+    if (row === undefined) throw new Error(`no row for ${url}`);
+    return within(row).queryByText(/^Circuit /)?.textContent ?? null;
+  }
+
+  /** Lets the list load until every row shows its circuit. */
+  async function settleList(): Promise<void> {
+    for (let i = 0; i < 100; i += 1) {
+      if (screen.queryAllByText(/^Circuit /).length === 2) return;
+      await advance(10);
+    }
+  }
+
+  it("shows each endpoint's own circuit in its row", async () => {
+    api.setCircuit(shipping, {
+      state: 'open',
+      level: 0,
+      open_until: inSeconds(30),
+    });
+    renderAt('/endpoints', api.fetch);
+    await settleList();
+
+    expect(circuitOf(URL)).toBe('Circuit closed');
+    expect(circuitOf(OTHER)).toBe('Circuit open, reopens in 30 s');
+  });
+
+  it('follows a circuit as it changes, every 15 s, without a reload', async () => {
+    renderAt('/endpoints', api.fetch);
+    await settleList();
+    expect(circuitOf(URL)).toBe('Circuit closed');
+
+    api.setCircuit(billing, {
+      state: 'open',
+      level: 0,
+      open_until: inSeconds(60),
+    });
+    await advance(14_000);
+    expect(circuitOf(URL)).toBe('Circuit closed');
+    await advance(1_100);
+    expect(circuitOf(URL)).toMatch(/^Circuit open, reopens in/);
+  });
+
+  it("asks only about the tenant's listed endpoints", async () => {
+    renderAt('/endpoints', api.fetch);
+    await settleList();
+
+    const asked = api.requests
+      .filter((r) => r.path.endsWith('/circuit'))
+      .map((r) => r.path);
+    expect(new Set(asked)).toEqual(
+      new Set([
+        `/v1/endpoints/${billing}/circuit`,
+        `/v1/endpoints/${shipping}/circuit`,
+      ]),
+    );
   });
 });

@@ -7,6 +7,12 @@ import type { Circuit } from './endpoints-api.js';
 /** How often the endpoint's own page reads its circuit again. */
 export const CIRCUIT_POLL_PAGE_MS = 5_000;
 
+/**
+ * How often the list reads each endpoint's circuit again: less often than the
+ * page, since it is one request per endpoint (there is no list form).
+ */
+export const CIRCUIT_POLL_LIST_MS = 15_000;
+
 interface CircuitChipProps {
   endpointId: string;
   pollMs: number;
