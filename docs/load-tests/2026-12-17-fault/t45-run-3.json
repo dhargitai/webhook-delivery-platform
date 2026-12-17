@@ -1,0 +1,95 @@
+{
+  "run": {
+    "label": "t45-run-3",
+    "startedAt": "2026-12-17T17:29:32.068Z",
+    "durationSeconds": 150
+  },
+  "accepted": 13500,
+  "rateLimited": 0,
+  "failedSends": 0,
+  "resentSends": 0,
+  "sendFailureReasons": {},
+  "stops": [
+    {
+      "from": "2026-12-17T17:29:46.106Z",
+      "to": "2026-12-17T17:29:48.298Z",
+      "signal": "SIGKILL"
+    },
+    {
+      "from": "2026-12-17T17:30:11.819Z",
+      "to": "2026-12-17T17:30:13.755Z",
+      "signal": "SIGKILL"
+    },
+    {
+      "from": "2026-12-17T17:30:35.888Z",
+      "to": "2026-12-17T17:30:37.696Z",
+      "signal": "SIGTERM"
+    },
+    {
+      "from": "2026-12-17T17:30:59.253Z",
+      "to": "2026-12-17T17:31:00.106Z",
+      "signal": "SIGKILL"
+    },
+    {
+      "from": "2026-12-17T17:31:22.088Z",
+      "to": "2026-12-17T17:31:23.097Z",
+      "signal": "SIGKILL"
+    },
+    {
+      "from": "2026-12-17T17:31:44.448Z",
+      "to": "2026-12-17T17:31:45.675Z",
+      "signal": "SIGTERM"
+    },
+    {
+      "from": "2026-12-17T17:32:07.280Z",
+      "to": "2026-12-17T17:32:08.326Z",
+      "signal": "SIGKILL"
+    },
+    {
+      "from": "2026-12-17T17:32:30.350Z",
+      "to": "2026-12-17T17:32:30.912Z",
+      "signal": "SIGKILL"
+    },
+    {
+      "from": "2026-12-17T17:32:52.613Z",
+      "to": "2026-12-17T17:32:53.160Z",
+      "signal": "SIGTERM"
+    },
+    {
+      "from": "2026-12-17T17:33:14.100Z",
+      "to": "2026-12-17T17:33:14.642Z",
+      "signal": "SIGKILL"
+    }
+  ],
+  "expectedDeliveries": 27000,
+  "delivered": 26998,
+  "deadLettered": {
+    "count": 2,
+    "reasons": {
+      "http_error: HTTP 500": 2
+    }
+  },
+  "lost": {
+    "count": 0,
+    "sample": []
+  },
+  "unexpected": {
+    "count": 0,
+    "sample": []
+  },
+  "duplicates": {
+    "documented": 20,
+    "duringAttempt": 20,
+    "betweenAttempts": 0,
+    "undocumented": 0,
+    "undocumentedSample": []
+  },
+  "receiver": {
+    "hits": 38915,
+    "loggedCalls": 38885
+  },
+  "verdict": {
+    "pass": true,
+    "reasons": []
+  }
+}

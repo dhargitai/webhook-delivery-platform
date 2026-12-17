@@ -1,0 +1,155 @@
+{
+  "run": {
+    "label": "t45-run-1",
+    "startedAt": "2026-12-17T16:38:15.624Z",
+    "durationSeconds": 150
+  },
+  "accepted": 13471,
+  "rateLimited": 0,
+  "failedSends": 29,
+  "stops": [
+    {
+      "at": "2026-12-17T16:38:28.527Z",
+      "signal": "SIGKILL"
+    },
+    {
+      "at": "2026-12-17T16:38:51.287Z",
+      "signal": "SIGKILL"
+    },
+    {
+      "at": "2026-12-17T16:39:17.579Z",
+      "signal": "SIGTERM"
+    },
+    {
+      "at": "2026-12-17T16:39:54.395Z",
+      "signal": "SIGKILL"
+    },
+    {
+      "at": "2026-12-17T16:40:31.677Z",
+      "signal": "SIGKILL"
+    },
+    {
+      "at": "2026-12-17T16:40:59.769Z",
+      "signal": "SIGTERM"
+    },
+    {
+      "at": "2026-12-17T16:41:27.979Z",
+      "signal": "SIGKILL"
+    },
+    {
+      "at": "2026-12-17T16:41:51.452Z",
+      "signal": "SIGKILL"
+    },
+    {
+      "at": "2026-12-17T16:42:12.767Z",
+      "signal": "SIGTERM"
+    },
+    {
+      "at": "2026-12-17T16:42:34.504Z",
+      "signal": "SIGKILL"
+    }
+  ],
+  "expectedDeliveries": 26942,
+  "delivered": 26940,
+  "deadLettered": {
+    "count": 2,
+    "reasons": {
+      "http_error: HTTP 500": 2
+    }
+  },
+  "lost": {
+    "count": 0,
+    "sample": []
+  },
+  "unexpected": {
+    "count": 0,
+    "sample": []
+  },
+  "duplicates": {
+    "documented": 0,
+    "undocumented": 79,
+    "undocumentedSample": [
+      {
+        "eventId": "01a284de-da41-759f-80a7-6210516bb751",
+        "endpointId": "a7b561f9-18cb-40ce-b907-580e0f51d281",
+        "attemptNo": 1,
+        "firstAt": "2026-12-17T16:38:49.560Z",
+        "secondAt": "2026-12-17T16:38:50.304Z"
+      },
+      {
+        "eventId": "01a284e0-6704-73e2-9aec-7afbcc1b79c3",
+        "endpointId": "28883763-d16d-4eb8-8326-44acc61fd122",
+        "attemptNo": 1,
+        "firstAt": "2026-12-17T16:40:28.858Z",
+        "secondAt": "2026-12-17T16:40:29.812Z"
+      },
+      {
+        "eventId": "01a284df-7321-70e1-9956-be60b09a29d0",
+        "endpointId": "a7b561f9-18cb-40ce-b907-580e0f51d281",
+        "attemptNo": 2,
+        "firstAt": "2026-12-17T16:41:25.353Z",
+        "secondAt": "2026-12-17T16:41:25.661Z"
+      },
+      {
+        "eventId": "01a284de-e37b-71d8-bd0d-744cfa1b86ed",
+        "endpointId": "3495d11f-f143-40cf-a86d-58c66163823e",
+        "attemptNo": 1,
+        "firstAt": "2026-12-17T16:38:49.589Z",
+        "secondAt": "2026-12-17T16:38:50.261Z"
+      },
+      {
+        "eventId": "01a284df-adf7-76eb-bab7-967ed871da51",
+        "endpointId": "a7b561f9-18cb-40ce-b907-580e0f51d281",
+        "attemptNo": 1,
+        "firstAt": "2026-12-17T16:39:53.024Z",
+        "secondAt": "2026-12-17T16:39:53.345Z"
+      },
+      {
+        "eventId": "01a284e0-66d4-7531-91d5-75ba303410ba",
+        "endpointId": "3900165f-4108-47c5-81ac-f09ee68a6a51",
+        "attemptNo": 1,
+        "firstAt": "2026-12-17T16:40:28.858Z",
+        "secondAt": "2026-12-17T16:40:29.813Z"
+      },
+      {
+        "eventId": "01a284e0-6704-73e2-9aec-7afbcc1b79c3",
+        "endpointId": "3495d11f-f143-40cf-a86d-58c66163823e",
+        "attemptNo": 1,
+        "firstAt": "2026-12-17T16:40:28.857Z",
+        "secondAt": "2026-12-17T16:40:29.812Z"
+      },
+      {
+        "eventId": "01a284df-aec6-7793-b6db-0752a1af18b1",
+        "endpointId": "a7b561f9-18cb-40ce-b907-580e0f51d281",
+        "attemptNo": 1,
+        "firstAt": "2026-12-17T16:39:53.104Z",
+        "secondAt": "2026-12-17T16:39:53.360Z"
+      },
+      {
+        "eventId": "01a284df-ae7a-723f-9736-c50dccde3d9a",
+        "endpointId": "a7b561f9-18cb-40ce-b907-580e0f51d281",
+        "attemptNo": 1,
+        "firstAt": "2026-12-17T16:39:53.105Z",
+        "secondAt": "2026-12-17T16:39:53.360Z"
+      },
+      {
+        "eventId": "01a284df-20dc-775a-9fea-126cd68b5a46",
+        "endpointId": "3495d11f-f143-40cf-a86d-58c66163823e",
+        "attemptNo": 2,
+        "firstAt": "2026-12-17T16:39:53.076Z",
+        "secondAt": "2026-12-17T16:39:53.320Z"
+      }
+    ]
+  },
+  "receiver": {
+    "hits": 38272,
+    "loggedCalls": 38210
+  },
+  "verdict": {
+    "pass": false,
+    "reasons": [
+      "29 sends failed, so their events may be accepted but not expected",
+      "79 deliveries repeated with no worker crash to explain it"
+    ]
+  }
+}
