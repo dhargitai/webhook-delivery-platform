@@ -1,10 +1,18 @@
+import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
+import Collapse from '@mui/material/Collapse';
 import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
 import { useNavigate } from '@tanstack/react-router';
-import { type ChangeEvent, useState } from 'react';
+import { type ChangeEvent, useId, useState } from 'react';
 import { useEndpoints } from '../endpoints/endpoint-queries.js';
-import { type AttemptSearch, isFiltered, isId } from './attempt-search.js';
+import { useCompact } from '../layout/use-compact.js';
+import {
+  type AttemptSearch,
+  filterCount,
+  isFiltered,
+  isId,
+} from './attempt-search.js';
 
 interface AttemptFiltersBarProps {
   /** The filters the address holds: the one source of truth. */
@@ -16,15 +24,47 @@ interface AttemptFiltersBarProps {
  * history entry each, so Back undoes it), and the log follows the address.
  */
 export function AttemptFiltersBar({ search }: AttemptFiltersBarProps) {
+  const compact = useCompact();
+  const [open, setOpen] = useState(false);
+  const panelId = useId();
+  if (!compact) return <FilterFields search={search} />;
+  // On a phone the fields would push the log below the fold, so they wait
+  // behind a toggle, which counts the filters the address holds.
+  const count = filterCount(search);
+  return (
+    <Stack spacing={1}>
+      <Button
+        variant="outlined"
+        aria-expanded={open}
+        aria-controls={panelId}
+        onClick={() => setOpen((wasOpen) => !wasOpen)}
+        sx={{ alignSelf: 'flex-start' }}
+      >
+        {count === 0 ? 'Filters' : `Filters (${count})`}
+      </Button>
+      <Collapse in={open} unmountOnExit>
+        <Box id={panelId} sx={{ pt: 1 }}>
+          <FilterFields search={search} />
+        </Box>
+      </Collapse>
+    </Stack>
+  );
+}
+
+/** The fields themselves: a wrapping row, stacked full width on a phone. */
+function FilterFields({ search }: AttemptFiltersBarProps) {
   const navigate = useNavigate({ from: '/attempts' });
   const setFilter = (change: Partial<AttemptSearch>) =>
     navigate({ search: (previous) => ({ ...previous, ...change }) });
 
   return (
     <Stack
-      direction="row"
+      direction={{ xs: 'column', sm: 'row' }}
       spacing={2}
-      sx={{ alignItems: 'flex-start', flexWrap: 'wrap' }}
+      // A gap, not the margins `spacing` gives by default, which would also
+      // indent a field that wrapped onto the next line.
+      useFlexGap
+      sx={{ alignItems: { xs: 'stretch', sm: 'flex-start' }, flexWrap: 'wrap' }}
     >
       <EndpointFilter
         value={search.endpoint_id}
@@ -52,6 +92,7 @@ export function AttemptFiltersBar({ search }: AttemptFiltersBarProps) {
       <Button
         disabled={!isFiltered(search)}
         onClick={() => void navigate({ search: {} })}
+        sx={{ alignSelf: { xs: 'flex-start', sm: 'auto' } }}
       >
         Clear filters
       </Button>
@@ -96,7 +137,7 @@ function EndpointFilter({ value, onChange }: FilterProps) {
         onChange(event.target.value === '' ? undefined : event.target.value)
       }
       slotProps={nativeSelect}
-      sx={{ minWidth: 280 }}
+      sx={{ minWidth: { sm: 280 } }}
     >
       <option value="">All endpoints</option>
       {listed.map((endpoint) => (
@@ -138,7 +179,7 @@ function EventIdFilter({ value, onChange }: FilterProps) {
       }}
       error={!isWhole}
       helperText={isWhole ? undefined : 'Enter a whole event id'}
-      sx={{ minWidth: 340 }}
+      sx={{ minWidth: { sm: 340 } }}
     />
   );
 }
