@@ -44,8 +44,19 @@ export class CircuitDeferralBudget {
     return {
       kind: 'failed',
       failure: 'circuit_open',
-      error: `circuit reopens in ${outcome.retryAfterMs} ms, past the ${Math.max(leftMs, 0)} ms left of the ${this.budgetMs} ms deferral budget`,
+      error: `circuit reopens in ${seconds(outcome.retryAfterMs, Math.ceil)}, past the ${seconds(Math.max(leftMs, 0), Math.floor)} left of the ${seconds(this.budgetMs, Math.floor)} deferral budget`,
       latencyMs: 0,
     };
   }
+}
+
+/**
+ * `ms` in seconds for a person to read in the attempt log: whole seconds from
+ * 10 s up, tenths below (so a short budget does not read as none), rounded by
+ * `round`. The reopening rounds up and the time left down, so the first never
+ * reads as within the second.
+ */
+function seconds(ms: number, round: (x: number) => number): string {
+  const value = ms >= 10_000 ? round(ms / 1_000) : round(ms / 100) / 10;
+  return `${value} s`;
 }

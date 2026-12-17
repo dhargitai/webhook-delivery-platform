@@ -47,7 +47,7 @@ const RETRY_MIN_DELAY_MS = 20;
 const CIRCUIT_DEFERRAL_BUDGET_MS = 100;
 const REASON = expect.stringMatching(
   new RegExp(
-    `^circuit_open: circuit reopens in \\d+ ms, past the ${CIRCUIT_DEFERRAL_BUDGET_MS} ms left of the ${CIRCUIT_DEFERRAL_BUDGET_MS} ms deferral budget$`,
+    `^circuit_open: circuit reopens in \\d+ s, past the ${CIRCUIT_DEFERRAL_BUDGET_MS / 1_000} s left of the ${CIRCUIT_DEFERRAL_BUDGET_MS / 1_000} s deferral budget$`,
   ),
 );
 
