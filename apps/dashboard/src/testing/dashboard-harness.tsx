@@ -166,6 +166,17 @@ export interface WireEndpoint {
   created_at: string;
 }
 
+/** `GET /v1/endpoints/:id/circuit` as the API answers it. */
+export type WireCircuit =
+  | { state: 'closed'; level: 0; open_until: null }
+  | { state: 'open' | 'half_open'; level: number; open_until: string };
+
+const closedCircuit: WireCircuit = {
+  state: 'closed',
+  level: 0,
+  open_until: null,
+};
+
 export const endpointOf = (
   id: number,
   url: string,
@@ -187,6 +198,7 @@ export class FakeEndpointApi {
   readonly requests: ApiRequest[] = [];
   private readonly endpoints = new Map<string, WireEndpoint[]>();
   private readonly subscriptions = new Map<string, string[]>();
+  private readonly circuits = new Map<string, WireCircuit>();
   private readonly failures: {
     method: string;
     path: string;
@@ -210,6 +222,11 @@ export class FakeEndpointApi {
   /** Subscriptions the endpoint already has. */
   subscribe(id: string, eventTypes: string[]): void {
     this.subscriptions.set(id, [...eventTypes].sort());
+  }
+
+  /** The endpoint's circuit from now on; closed until this is called. */
+  setCircuit(id: string, circuit: WireCircuit): void {
+    this.circuits.set(id, circuit);
   }
 
   /** Deletes an endpoint as another tab or an API client would, unseen. */
@@ -263,10 +280,17 @@ export class FakeEndpointApi {
       endpoints.push(endpoint);
       return json(201, { ...endpoint, secret: `whsec_secret${this.counter}` });
     }
-    const match = /^\/v1\/endpoints\/([^/]+)(\/subscriptions)?$/.exec(path);
+    const match = /^\/v1\/endpoints\/([^/]+)(\/subscriptions|\/circuit)?$/.exec(
+      path,
+    );
     const endpoint = endpoints.find((e) => e.id === match?.[1]);
     if (match === null || endpoint === undefined) {
       return problem(404, 'Not Found');
+    }
+    if (match[2] === '/circuit') {
+      return method === 'GET'
+        ? json(200, this.circuits.get(endpoint.id) ?? closedCircuit)
+        : undefined;
     }
     if (match[2] !== undefined) {
       if (method === 'PUT') {

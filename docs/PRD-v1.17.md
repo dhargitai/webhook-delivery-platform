@@ -1,7 +1,7 @@
 **Status:** Approved
-**Date:** 2026-12-14
+**Date:** 2026-12-17
 **Author:** David Hargitai
-**Version:** 1.16
+**Version:** 1.17
 
 # PRD: Multi-tenant Webhook Delivery Platform (Portfolio Project 05, MVP slice)
 
@@ -378,7 +378,7 @@ Checkmarks show what is built (✅) and what is not yet (⬜). The per-task stat
 
 **Deliverables**
 
-- ⬜ React dashboard: endpoints and subscriptions, virtualized infinite delivery log with filters, live updates ("N new" pill), replay and cancellable bulk replay (Redux-saga)
+- ✅ React dashboard: endpoints and subscriptions, virtualized infinite delivery log with filters, live updates ("N new" pill), replay and cancellable bulk replay (Redux-saga)
 - ✅ Dashboard gateway with per-tenant bindings and RxJS batching
 - ✅ Prometheus metrics, structured logs with correlation ids
 - ⬜ README with architecture, decisions, scale-up table, measured results, and the demo script; optional GitLab CI and k3s notes as the next step

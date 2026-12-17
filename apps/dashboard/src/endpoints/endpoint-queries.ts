@@ -12,6 +12,7 @@ import {
   createEndpoint,
   deleteEndpoint,
   type EndpointChanges,
+  getCircuit,
   getEndpoint,
   listEndpoints,
   listSubscriptions,
@@ -67,6 +68,24 @@ export function useSubscriptions(id: string) {
   return useQuery({
     queryKey: [...endpointsKey, id, 'subscriptions'],
     queryFn: () => listSubscriptions(client, id),
+  });
+}
+
+/**
+ * The endpoint's circuit, read again every `intervalMs` while the tab is
+ * visible (TanStack Query pauses an interval in a hidden tab by default),
+ * since nothing pushes circuit changes. Under `['endpoints']`, so a change to
+ * the endpoint reads it again at once.
+ */
+export function useCircuit(id: string, intervalMs: number) {
+  const client = useApiClient();
+  return useQuery({
+    queryKey: [...endpointsKey, id, 'circuit'],
+    queryFn: () => getCircuit(client, id),
+    refetchInterval: intervalMs,
+    // The next poll is the retry: retrying with backoff would keep a 503
+    // from showing as unknown for seconds.
+    retry: false,
   });
 }
 

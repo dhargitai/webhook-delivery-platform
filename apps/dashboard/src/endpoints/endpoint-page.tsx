@@ -10,6 +10,7 @@ import Typography from '@mui/material/Typography';
 import { Link } from '@tanstack/react-router';
 import { type FormEvent, useState } from 'react';
 import { ApiError } from '../api/api-client.js';
+import { CIRCUIT_POLL_PAGE_MS, CircuitChip } from './circuit-chip.js';
 import {
   useEndpoint,
   useReplaceSubscriptions,
@@ -57,6 +58,7 @@ export function EndpointPage({ id }: EndpointPageProps) {
             label={endpoint.data.status}
             color={endpoint.data.status === 'active' ? 'success' : 'default'}
           />
+          <CircuitChip endpointId={id} pollMs={CIRCUIT_POLL_PAGE_MS} />
           <Typography variant="body2" color="text.secondary">
             Created {endpoint.data.createdAt.toLocaleString()}
           </Typography>

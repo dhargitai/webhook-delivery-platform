@@ -12,6 +12,13 @@ import {
   tenantWithLog,
 } from '../testing/dashboard-harness.js';
 
+/** The text of `element`'s cell in `column`. */
+function cell(element: HTMLElement, column: string): string | null {
+  const found = element.querySelector(`[data-column="${column}"]`);
+  if (found === null) throw new Error(`no ${column} cell`);
+  return found.textContent;
+}
+
 describe('the delivery log', () => {
   beforeEach(() => {
     window.sessionStorage.clear();
@@ -43,17 +50,44 @@ describe('the delivery log', () => {
       throw new Error('expected two rows');
     }
     const failed = within(newest);
-    expect(failed.getByText('https://hooks.acme.test/shipping')).toBeDefined();
-    expect(failed.getByText('failure')).toBeDefined();
-    expect(failed.getByText('HTTP 503')).toBeDefined();
+    expect(cell(newest, 'endpoint')).toBe('https://hooks.acme.test/shipping');
+    expect(cell(newest, 'status')).toBe('failure');
+    expect(cell(newest, 'http')).toBe('503');
+    expect(cell(newest, 'attempt')).toBe('2');
     expect(failed.getByText('http_error: HTTP 503')).toBeDefined();
-    expect(failed.getByText('Attempt 2')).toBeDefined();
-    const delivered = within(oldest);
+    expect(cell(oldest, 'endpoint')).toBe('https://hooks.acme.test/billing');
+    expect(cell(oldest, 'status')).toBe('success');
+    expect(cell(oldest, 'http')).toBe('200');
+  });
+
+  it('names its columns in a header that stays put above the scrolled log', async () => {
+    const { attempts, fetch } = tenantWithLog();
+    attempts.seed({
+      status: 'failure',
+      http_status: null,
+      latency_ms: 0,
+      error: 'circuit_open: the circuit is open',
+      attempt_no: 3,
+    });
+    renderAt('/attempts', fetch);
+    const [row] = await logRows();
+    if (row === undefined) throw new Error('expected a row');
+
+    const header = screen.getByRole('group', { name: 'Delivery log columns' });
     expect(
-      delivered.getByText('https://hooks.acme.test/billing'),
-    ).toBeDefined();
-    expect(delivered.getByText('success')).toBeDefined();
-    expect(delivered.getByText('HTTP 200')).toBeDefined();
+      screen.getByRole('region', { name: 'Delivery log' }).contains(header),
+    ).toBe(false);
+    expect(header.textContent).toBe('StatusTimeEndpointAttemptHTTPLatency');
+    // Each header cell names the cell of the same column in a row, which
+    // keeps its place when an attempt has no HTTP status.
+    for (const [column, label, value] of [
+      ['attempt', 'Attempt', '3'],
+      ['http', 'HTTP', ''],
+      ['latency', 'Latency', '0 ms'],
+    ] as const) {
+      expect(cell(header, column)).toBe(label);
+      expect(cell(row, column)).toBe(value);
+    }
   });
 
   it("never shows another tenant's attempts", async () => {

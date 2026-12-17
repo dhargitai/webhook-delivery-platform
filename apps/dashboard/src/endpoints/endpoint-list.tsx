@@ -5,6 +5,7 @@ import Typography from '@mui/material/Typography';
 import { DataGrid, type GridColDef } from '@mui/x-data-grid';
 import { Link } from '@tanstack/react-router';
 import { useRuntime } from '../runtime-context.js';
+import { CIRCUIT_POLL_LIST_MS, CircuitChip } from './circuit-chip.js';
 import { CreateEndpoint } from './create-endpoint-dialog.js';
 import { EndpointActions } from './endpoint-actions.js';
 import { useEndpoints } from './endpoint-queries.js';
@@ -32,6 +33,16 @@ const columns: GridColDef<Endpoint>[] = [
         label={row.status}
         color={row.status === 'active' ? 'success' : 'default'}
       />
+    ),
+  },
+  {
+    field: 'circuit',
+    headerName: 'Circuit',
+    width: 240,
+    sortable: false,
+    filterable: false,
+    renderCell: ({ row }) => (
+      <CircuitChip endpointId={row.id} pollMs={CIRCUIT_POLL_LIST_MS} />
     ),
   },
   {

@@ -3,6 +3,7 @@ import { createApiClient } from '../api/api-client.js';
 import {
   createEndpoint,
   deleteEndpoint,
+  getCircuit,
   getEndpoint,
   listEndpoints,
   listSubscriptions,
@@ -154,5 +155,70 @@ describe('endpoints API', () => {
         body: { event_types: ['invoice.paid', 'invoice.failed'] },
       },
     ]);
+  });
+
+  describe('circuit', () => {
+    it('reads a closed circuit as its state alone', async () => {
+      const { client, calls } = apiAnswering(200, {
+        state: 'closed',
+        level: 0,
+        open_until: null,
+      });
+
+      expect(await getCircuit(client, ID)).toEqual({ state: 'closed' });
+      expect(calls).toEqual([
+        { path: `/v1/endpoints/${ID}/circuit`, method: 'GET', body: undefined },
+      ]);
+    });
+
+    it('reads an open circuit with its level and when it can reopen', async () => {
+      const { client } = apiAnswering(200, {
+        state: 'open',
+        level: 2,
+        open_until: '2026-12-17T10:00:30.000Z',
+      });
+
+      expect(await getCircuit(client, ID)).toEqual({
+        state: 'open',
+        level: 2,
+        openUntil: new Date('2026-12-17T10:00:30.000Z'),
+      });
+    });
+
+    it('keeps a half-open circuit half-open', async () => {
+      const { client } = apiAnswering(200, {
+        state: 'half_open',
+        level: 1,
+        open_until: '2026-12-17T09:59:00.000Z',
+      });
+
+      expect(await getCircuit(client, ID)).toEqual({
+        state: 'half_open',
+        level: 1,
+        openUntil: new Date('2026-12-17T09:59:00.000Z'),
+      });
+    });
+
+    it('refuses an open circuit with no reopening time', async () => {
+      const { client } = apiAnswering(200, {
+        state: 'open',
+        level: 0,
+        open_until: null,
+      });
+
+      await expect(getCircuit(client, ID)).rejects.toThrow();
+    });
+
+    it('encodes the endpoint id in the path', async () => {
+      const { client, calls } = apiAnswering(200, {
+        state: 'closed',
+        level: 0,
+        open_until: null,
+      });
+
+      await getCircuit(client, 'a/b');
+
+      expect(calls[0]?.path).toBe('/v1/endpoints/a%2Fb/circuit');
+    });
   });
 });

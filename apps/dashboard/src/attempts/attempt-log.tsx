@@ -10,6 +10,7 @@ import Typography from '@mui/material/Typography';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import {
   type CSSProperties,
+  type ReactNode,
   type RefObject,
   useEffect,
   useMemo,
@@ -125,6 +126,67 @@ interface VirtualAttemptListProps {
 }
 
 /**
+ * The columns of a row's first line, in order. Every row gives each its cell
+ * at a fixed width (the endpoint takes what is left), even an empty one, so
+ * the header above the log lines up with every row.
+ */
+const COLUMNS = [
+  { key: 'status', label: 'Status', width: 150 },
+  { key: 'time', label: 'Time', width: 190 },
+  { key: 'endpoint', label: 'Endpoint', width: undefined },
+  { key: 'attempt', label: 'Attempt', width: 64 },
+  { key: 'http', label: 'HTTP', width: 48 },
+  { key: 'latency', label: 'Latency', width: 72 },
+  { key: 'actions', label: '', width: 150 },
+] as const;
+
+type ColumnKey = (typeof COLUMNS)[number]['key'];
+
+/** A row's or the header's cell in `column`, at the column's width. */
+function Cell({
+  column,
+  children,
+}: {
+  column: ColumnKey;
+  children?: ReactNode;
+}) {
+  const width = COLUMNS.find((c) => c.key === column)?.width;
+  return (
+    <Box
+      data-column={column}
+      sx={
+        width === undefined
+          ? { flexGrow: 1, minWidth: 0 }
+          : { width, flexShrink: 0 }
+      }
+    >
+      {children}
+    </Box>
+  );
+}
+
+/** Names the columns, above the scrolling region, so it stays in view. */
+function ColumnHeader() {
+  return (
+    <Stack
+      role="group"
+      aria-label="Delivery log columns"
+      direction="row"
+      spacing={2}
+      sx={{ px: 2, pb: 0.5, borderBottom: 1, borderColor: 'divider' }}
+    >
+      {COLUMNS.map((column) => (
+        <Cell key={column.key} column={column.key}>
+          <Typography variant="caption" color="text.secondary">
+            {column.label}
+          </Typography>
+        </Cell>
+      ))}
+    </Stack>
+  );
+}
+
+/**
  * The loaded attempts, of which only the rows in view (and the overscan) are
  * in the DOM, so a history of any length scrolls as lightly as a short one.
  * One more row than there are attempts follows them: it says whether more is
@@ -181,46 +243,51 @@ function VirtualAttemptList({
   });
   const endRow = items.find((item) => item.index === attempts.length);
   return (
-    <Box
-      ref={scrollRef}
-      role="region"
-      aria-label="Delivery log"
-      // Focusable, so the log scrolls from the keyboard too.
-      tabIndex={0}
-      sx={{ height: '70vh', overflow: 'auto' }}
-    >
-      <div style={{ position: 'relative', height: virtualizer.getTotalSize() }}>
-        <List aria-label="Delivery attempts" disablePadding>
-          {items.map((item) => {
-            const attempt = attempts[item.index];
-            return (
-              attempt !== undefined && (
-                <AttemptRow
-                  key={attempt.id}
-                  attempt={attempt}
-                  endpointUrl={endpointUrls.get(attempt.endpointId)}
-                  style={placed(item.start, item.size)}
-                  onReplay={onReplay}
-                />
-              )
-            );
-          })}
-        </List>
-        {endRow !== undefined && (
-          <Typography
-            role="status"
-            color="text.secondary"
-            style={placed(endRow.start, endRow.size)}
-            sx={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            {hasNextPage ? 'Loading more…' : 'End of the delivery log'}
-          </Typography>
-        )}
-      </div>
+    <Box>
+      <ColumnHeader />
+      <Box
+        ref={scrollRef}
+        role="region"
+        aria-label="Delivery log"
+        // Focusable, so the log scrolls from the keyboard too.
+        tabIndex={0}
+        sx={{ height: '70vh', overflow: 'auto' }}
+      >
+        <div
+          style={{ position: 'relative', height: virtualizer.getTotalSize() }}
+        >
+          <List aria-label="Delivery attempts" disablePadding>
+            {items.map((item) => {
+              const attempt = attempts[item.index];
+              return (
+                attempt !== undefined && (
+                  <AttemptRow
+                    key={attempt.id}
+                    attempt={attempt}
+                    endpointUrl={endpointUrls.get(attempt.endpointId)}
+                    style={placed(item.start, item.size)}
+                    onReplay={onReplay}
+                  />
+                )
+              );
+            })}
+          </List>
+          {endRow !== undefined && (
+            <Typography
+              role="status"
+              color="text.secondary"
+              style={placed(endRow.start, endRow.size)}
+              sx={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              {hasNextPage ? 'Loading more…' : 'End of the delivery log'}
+            </Typography>
+          )}
+        </div>
+      </Box>
     </Box>
   );
 }
@@ -254,33 +321,51 @@ function AttemptRow({
     <ListItem divider style={style} sx={{ overflow: 'hidden' }}>
       <Stack spacing={0.5} sx={{ width: '100%', minWidth: 0 }}>
         <Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>
-          <Chip
-            size="small"
-            label={attempt.status}
-            color={attempt.status === 'success' ? 'success' : 'error'}
-          />
-          {attempt.replayId !== null && (
-            <Chip size="small" variant="outlined" label="Replay" />
-          )}
-          <Typography variant="body2">{attempt.ts.toLocaleString()}</Typography>
-          <Typography variant="body2" noWrap sx={{ flexGrow: 1 }}>
-            {endpointUrl ?? attempt.endpointId}
-          </Typography>
-          <Typography variant="body2">Attempt {attempt.attemptNo}</Typography>
-          {attempt.httpStatus !== null && (
-            <Typography variant="body2">HTTP {attempt.httpStatus}</Typography>
-          )}
-          <Typography variant="body2">{attempt.latencyMs} ms</Typography>
-          {attempt.status === 'failure' && (
-            <ReplayButton
-              request={{
-                eventId: attempt.eventId,
-                endpointId: attempt.endpointId,
-              }}
-              onReplay={onReplay}
-              label="Replay delivery"
-            />
-          )}
+          <Cell column="status">
+            <Stack direction="row" spacing={1}>
+              <Chip
+                size="small"
+                label={attempt.status}
+                color={attempt.status === 'success' ? 'success' : 'error'}
+              />
+              {attempt.replayId !== null && (
+                <Chip size="small" variant="outlined" label="Replay" />
+              )}
+            </Stack>
+          </Cell>
+          <Cell column="time">
+            <Typography variant="body2">
+              {attempt.ts.toLocaleString()}
+            </Typography>
+          </Cell>
+          <Cell column="endpoint">
+            <Typography variant="body2" noWrap>
+              {endpointUrl ?? attempt.endpointId}
+            </Typography>
+          </Cell>
+          <Cell column="attempt">
+            <Typography variant="body2">{attempt.attemptNo}</Typography>
+          </Cell>
+          <Cell column="http">
+            {attempt.httpStatus !== null && (
+              <Typography variant="body2">{attempt.httpStatus}</Typography>
+            )}
+          </Cell>
+          <Cell column="latency">
+            <Typography variant="body2">{attempt.latencyMs} ms</Typography>
+          </Cell>
+          <Cell column="actions">
+            {attempt.status === 'failure' && (
+              <ReplayButton
+                request={{
+                  eventId: attempt.eventId,
+                  endpointId: attempt.endpointId,
+                }}
+                onReplay={onReplay}
+                label="Replay delivery"
+              />
+            )}
+          </Cell>
         </Stack>
         <Typography variant="caption" color="text.secondary" noWrap>
           Event {attempt.eventId}

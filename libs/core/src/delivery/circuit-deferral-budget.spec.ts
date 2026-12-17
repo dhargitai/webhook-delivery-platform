@@ -54,13 +54,45 @@ describe('CircuitDeferralBudget', () => {
     },
   );
 
+  // In seconds, which a person reads more easily than milliseconds: the
+  // reopening rounded up and the budget left rounded down, so the first never
+  // reads as within the second, with a tenth of a second below 10 s. An
+  // attempt that has not waited yet fails because the reopening is beyond the
+  // whole limit, not because little of it is left, and says so.
   it.each([
-    { deferredMs: undefined, retryAfterMs: BUDGET_MS + 1, left: BUDGET_MS },
-    { deferredMs: undefined, retryAfterMs: 600_000, left: BUDGET_MS },
-    { deferredMs: 30_000, retryAfterMs: 10_001, left: 10_000 },
+    {
+      deferredMs: undefined,
+      retryAfterMs: BUDGET_MS + 1,
+      error:
+        'circuit reopens in 41 s, longer than the 40 s an attempt may wait, so it counts as failed',
+    },
+    {
+      deferredMs: 0,
+      retryAfterMs: 561_000,
+      error:
+        'circuit reopens in 561 s, longer than the 40 s an attempt may wait, so it counts as failed',
+    },
+    {
+      deferredMs: 30_000,
+      retryAfterMs: 136_867,
+      error:
+        'circuit reopens in 137 s, but this attempt had only 10 s left of its 40 s wait limit, so it counts as failed',
+    },
+    {
+      deferredMs: 30_000,
+      retryAfterMs: 10_001,
+      error:
+        'circuit reopens in 11 s, but this attempt had only 10 s left of its 40 s wait limit, so it counts as failed',
+    },
+    {
+      deferredMs: 39_850,
+      retryAfterMs: 1_210,
+      error:
+        'circuit reopens in 1.3 s, but this attempt had only 0.1 s left of its 40 s wait limit, so it counts as failed',
+    },
   ])(
     'counts the attempt as failed at once when the circuit reopens past the budget left (parked $deferredMs ms, reopens in $retryAfterMs ms)',
-    async ({ deferredMs, retryAfterMs, left }) => {
+    async ({ deferredMs, retryAfterMs, error }) => {
       const outcome = await budgetOver(circuitOpen(retryAfterMs)).attempt({
         ...job,
         deferredMs,
@@ -69,12 +101,14 @@ describe('CircuitDeferralBudget', () => {
       expect(outcome).toEqual<AttemptOutcome>({
         kind: 'failed',
         failure: 'circuit_open',
-        error: `circuit reopens in ${retryAfterMs} ms, past the ${left} ms left of the ${BUDGET_MS} ms deferral budget`,
+        error,
         latencyMs: 0,
       });
     },
   );
 
+  // Once the limit is spent the reopening explains nothing (it may be now),
+  // so the reason leaves it out.
   it.each([BUDGET_MS, BUDGET_MS + 5_000])(
     'counts the attempt as failed once its budget is spent, even when the circuit can be probed now (parked %s ms)',
     async (deferredMs) => {
@@ -83,9 +117,12 @@ describe('CircuitDeferralBudget', () => {
         deferredMs,
       });
 
-      expect(outcome).toMatchObject({
+      expect(outcome).toEqual<AttemptOutcome>({
         kind: 'failed',
         failure: 'circuit_open',
+        error:
+          'this attempt used up its 40 s wait limit while the circuit was open, so it counts as failed',
+        latencyMs: 0,
       });
     },
   );

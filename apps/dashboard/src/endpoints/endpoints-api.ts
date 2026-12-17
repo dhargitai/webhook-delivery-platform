@@ -23,6 +23,14 @@ export interface EndpointChanges {
   status?: EndpointStatus;
 }
 
+/**
+ * An endpoint's circuit breaker. Open and half-open carry the cooldown level
+ * and when the cooldown ends (`openUntil`, already past for half-open).
+ */
+export type Circuit =
+  | { state: 'closed' }
+  | { state: 'open' | 'half_open'; level: number; openUntil: Date };
+
 /** A new endpoint with its signing secret, which the API shows only once. */
 export interface CreatedEndpoint {
   endpoint: Endpoint;
@@ -57,6 +65,27 @@ const endpointListSchema = z.object({ data: z.array(endpointSchema) });
 
 const subscriptionsSchema = z.object({ event_types: z.array(z.string()) });
 
+// Each state with its own fields, so an open circuit without a reopening time
+// is refused rather than shown with none.
+const circuitSchema = z
+  .discriminatedUnion('state', [
+    z.object({ state: z.literal('closed') }),
+    z.object({
+      state: z.enum(['open', 'half_open']),
+      level: z.number().int().nonnegative(),
+      open_until: z.iso.datetime(),
+    }),
+  ])
+  .transform((wire): Circuit =>
+    wire.state === 'closed'
+      ? { state: 'closed' }
+      : {
+          state: wire.state,
+          level: wire.level,
+          openUntil: new Date(wire.open_until),
+        },
+  );
+
 const endpointPath = (id: string) => `/endpoints/${encodeURIComponent(id)}`;
 
 export async function listEndpoints(client: ApiClient): Promise<Endpoint[]> {
@@ -84,6 +113,10 @@ export function updateEndpoint(
 
 export function deleteEndpoint(client: ApiClient, id: string): Promise<void> {
   return client.delete(endpointPath(id));
+}
+
+export function getCircuit(client: ApiClient, id: string): Promise<Circuit> {
+  return client.get(`${endpointPath(id)}/circuit`, circuitSchema);
 }
 
 /** Sorted, as the API keeps the set. */
