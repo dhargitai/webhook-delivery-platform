@@ -1,0 +1,103 @@
+{
+  "run": {
+    "label": "t45-run-2",
+    "startedAt": "2026-12-17T17:07:00.228Z",
+    "durationSeconds": 150
+  },
+  "accepted": 13500,
+  "rateLimited": 0,
+  "failedSends": 0,
+  "resentSends": 0,
+  "sendFailureReasons": {},
+  "stops": [
+    {
+      "from": "2026-12-17T17:07:17.621Z",
+      "to": "2026-12-17T17:07:18.534Z",
+      "signal": "SIGKILL"
+    },
+    {
+      "from": "2026-12-17T17:07:39.951Z",
+      "to": "2026-12-17T17:07:40.922Z",
+      "signal": "SIGKILL"
+    },
+    {
+      "from": "2026-12-17T17:08:02.562Z",
+      "to": "2026-12-17T17:08:03.974Z",
+      "signal": "SIGTERM"
+    },
+    {
+      "from": "2026-12-17T17:08:26.563Z",
+      "to": "2026-12-17T17:08:28.252Z",
+      "signal": "SIGKILL"
+    },
+    {
+      "from": "2026-12-17T17:08:49.884Z",
+      "to": "2026-12-17T17:08:51.757Z",
+      "signal": "SIGKILL"
+    },
+    {
+      "from": "2026-12-17T17:09:13.673Z",
+      "to": "2026-12-17T17:09:15.641Z",
+      "signal": "SIGTERM"
+    },
+    {
+      "from": "2026-12-17T17:09:38.770Z",
+      "to": "2026-12-17T17:09:40.219Z",
+      "signal": "SIGKILL"
+    },
+    {
+      "from": "2026-12-17T17:10:07.587Z",
+      "to": "2026-12-17T17:10:08.478Z",
+      "signal": "SIGKILL"
+    },
+    {
+      "from": "2026-12-17T17:10:29.366Z",
+      "to": "2026-12-17T17:10:29.786Z",
+      "signal": "SIGTERM"
+    },
+    {
+      "from": "2026-12-17T17:10:50.968Z",
+      "to": "2026-12-17T17:10:51.779Z",
+      "signal": "SIGKILL"
+    }
+  ],
+  "expectedDeliveries": 27000,
+  "delivered": 26995,
+  "deadLettered": {
+    "count": 5,
+    "reasons": {
+      "http_error: HTTP 500": 5
+    }
+  },
+  "lost": {
+    "count": 0,
+    "sample": []
+  },
+  "unexpected": {
+    "count": 0,
+    "sample": []
+  },
+  "duplicates": {
+    "documented": 5,
+    "undocumented": 1,
+    "undocumentedSample": [
+      {
+        "eventId": "01a284f9-f3dc-768b-b3a9-72a5222336cc",
+        "endpointId": "738faa59-b538-4cee-a078-919627c936e3",
+        "attemptNo": 2,
+        "firstAt": "2026-12-17T17:08:48.556Z",
+        "secondAt": "2026-12-17T17:08:48.725Z"
+      }
+    ]
+  },
+  "receiver": {
+    "hits": 38540,
+    "loggedCalls": 38515
+  },
+  "verdict": {
+    "pass": false,
+    "reasons": [
+      "1 deliveries repeated with no worker crash to explain it"
+    ]
+  }
+}

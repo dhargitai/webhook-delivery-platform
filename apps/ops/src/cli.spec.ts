@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   describeError,
+  parseFaultRunArgs,
   parseLoadTestArgs,
   parseSeedArgs,
   readDatabaseUrl,
   readKek,
+  readFaultRunEnv,
   readLoadTestEnv,
 } from './cli.js';
 
@@ -221,6 +223,103 @@ describe('readLoadTestEnv', () => {
     { variable: 'RETRY_MIN_DELAY_MS', patch: { RETRY_MIN_DELAY_MS: '-1' } },
   ])('names $variable when it is missing or invalid', ({ variable, patch }) => {
     expect(() => readLoadTestEnv({ ...env, ...patch })).toThrow(variable);
+  });
+});
+
+describe('parseFaultRunArgs', () => {
+  it('needs only a label, and defaults the rest to the fault-injection run', () => {
+    expect(parseFaultRunArgs(['--label', 'fault-1'])).toEqual({
+      label: 'fault-1',
+      durationSeconds: 150,
+      tenants: 3,
+      ratePerTenant: 30,
+      fanout: 2,
+      failRatio: 0.3,
+      drainSeconds: 600,
+      stopsPath: '/fault/stops.log',
+    });
+  });
+
+  it('reads every flag, in either form', () => {
+    expect(
+      parseFaultRunArgs([
+        '--label=fault-2',
+        '--duration',
+        '60',
+        '--tenants=5',
+        '--rate',
+        '40',
+        '--fanout=1',
+        '--fail',
+        '0.1',
+        '--drain=120',
+        '--stops',
+        '/tmp/stops.log',
+      ]),
+    ).toEqual({
+      label: 'fault-2',
+      durationSeconds: 60,
+      tenants: 5,
+      ratePerTenant: 40,
+      fanout: 1,
+      failRatio: 0.1,
+      drainSeconds: 120,
+      stopsPath: '/tmp/stops.log',
+    });
+  });
+
+  it.each([
+    { name: 'no label', argv: ['--rate', '30'] },
+    {
+      name: 'a flag it does not know',
+      argv: ['--label', 'a', '--noisy-rate', '1'],
+    },
+    { name: 'a flag without a value', argv: ['--label', 'a', '--stops'] },
+    { name: 'a fractional rate', argv: ['--label', 'a', '--rate', '1.5'] },
+    {
+      name: 'a failure share that is not a number',
+      argv: ['--label', 'a', '--fail', 'x'],
+    },
+    { name: 'a stray positional argument', argv: ['--label', 'a', 'extra'] },
+  ])('rejects $name with a usage hint', ({ argv }) => {
+    expect(() => parseFaultRunArgs(argv)).toThrow(/usage: fault-run/i);
+  });
+});
+
+describe('readFaultRunEnv', () => {
+  const env = {
+    API_URL: 'http://api:3000',
+    RECEIVER_URL: 'http://mock-receiver:4000',
+    MONGO_URL: 'mongodb://mongo:27017',
+    RABBITMQ_URL: 'amqp://guest:guest@rabbitmq:5672',
+  };
+
+  it("reads the load test's settings plus the broker, whose DLQ it browses", () => {
+    expect(readFaultRunEnv(env)).toEqual({
+      apiUrl: 'http://api:3000',
+      receiverUrl: 'http://mock-receiver:4000',
+      mongoUrl: 'mongodb://mongo:27017',
+      mongoDb: 'wdp',
+      laneCount: 4,
+      timeScale: 1,
+      retryMinDelayMs: 0,
+      rabbitmqUrl: 'amqp://guest:guest@rabbitmq:5672',
+      brokerNamespace: 'wdp',
+    });
+  });
+
+  it('reads BROKER_NAMESPACE', () => {
+    expect(readFaultRunEnv({ ...env, BROKER_NAMESPACE: 'demo' })).toMatchObject(
+      { brokerNamespace: 'demo' },
+    );
+  });
+
+  it.each([
+    { variable: 'RABBITMQ_URL', patch: { RABBITMQ_URL: undefined } },
+    { variable: 'RABBITMQ_URL', patch: { RABBITMQ_URL: '' } },
+    { variable: 'MONGO_URL', patch: { MONGO_URL: undefined } },
+  ])('names $variable when it is missing', ({ variable, patch }) => {
+    expect(() => readFaultRunEnv({ ...env, ...patch })).toThrow(variable);
   });
 });
 

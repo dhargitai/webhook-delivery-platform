@@ -160,6 +160,93 @@ export function parseLoadTestArgs(argv: readonly string[]): LoadTestArgs {
   return { label, ...args };
 }
 
+const FAULT_RUN_USAGE =
+  'usage: fault-run --label <name> [--duration <s>] [--tenants <n>] [--rate <events/s>] [--fanout <n>] [--fail <ratio>] [--drain <s>] [--stops <path>]';
+
+export interface FaultRunArgs {
+  label: string;
+  durationSeconds: number;
+  tenants: number;
+  ratePerTenant: number;
+  fanout: number;
+  /** The share of requests every endpoint fails, e.g. 0.3. */
+  failRatio: number;
+  /** The longest to wait, after the load, for every delivery to settle. */
+  drainSeconds: number;
+  /** The stop log the host script writes, as mounted in the container. */
+  stopsPath: string;
+}
+
+const FAULT_RUN_WHOLE_FLAGS = {
+  '--duration': 'durationSeconds',
+  '--tenants': 'tenants',
+  '--rate': 'ratePerTenant',
+  '--fanout': 'fanout',
+  '--drain': 'drainSeconds',
+} as const satisfies Record<string, keyof FaultRunArgs>;
+
+function isFaultRunWholeFlag(
+  flag: string,
+): flag is keyof typeof FAULT_RUN_WHOLE_FLAGS {
+  return Object.hasOwn(FAULT_RUN_WHOLE_FLAGS, flag);
+}
+
+/**
+ * Reads `--flag <value>` or `--flag=value`. The defaults are Task 45's run:
+ * 3 tenants at 30 events/s for 150 s (13,500 events, 27,000 deliveries at
+ * fan-out 2), every endpoint failing 30% of requests.
+ */
+export function parseFaultRunArgs(argv: readonly string[]): FaultRunArgs {
+  const usage = (problem: string) =>
+    new Error(`${problem}\n${FAULT_RUN_USAGE}`);
+  let label: string | undefined;
+  const args: Omit<FaultRunArgs, 'label'> = {
+    durationSeconds: 150,
+    tenants: 3,
+    ratePerTenant: 30,
+    fanout: 2,
+    failRatio: 0.3,
+    drainSeconds: 600,
+    stopsPath: '/fault/stops.log',
+  };
+
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i] ?? '';
+    const eq = arg.indexOf('=');
+    const flag = eq === -1 ? arg : arg.slice(0, eq);
+    const value = eq === -1 ? argv[++i] : arg.slice(eq + 1);
+    if (!flag.startsWith('--')) {
+      throw usage(`unexpected argument "${arg}"`);
+    }
+    if (value === undefined || value === '') {
+      throw usage(`${flag} needs a value`);
+    }
+    if (flag === '--label') {
+      label = value;
+    } else if (flag === '--stops') {
+      args.stopsPath = value;
+    } else if (flag === '--fail') {
+      // A share, so a decimal; its range is the scenario's to check.
+      if (!/^\d+(\.\d+)?$/.test(value)) {
+        throw usage(`${flag} must be a decimal such as 0.3, got "${value}"`);
+      }
+      args.failRatio = Number(value);
+    } else if (isFaultRunWholeFlag(flag)) {
+      if (!/^\d+$/.test(value)) {
+        throw usage(`${flag} must be a whole number, got "${value}"`);
+      }
+      args[FAULT_RUN_WHOLE_FLAGS[flag]] = Number(value);
+    } else {
+      throw usage(`unknown flag "${flag}"`);
+    }
+  }
+
+  if (label === undefined) {
+    throw usage('--label is required, so every run gets its own tenants');
+  }
+  return { label, ...args };
+}
+
 const loadTestEnvSchema = z.object({
   API_URL: z.url(),
   RECEIVER_URL: z.url(),
@@ -188,30 +275,64 @@ export interface LoadTestEnv {
 export function readLoadTestEnv(
   env: Record<string, string | undefined>,
 ): LoadTestEnv {
+  return toLoadTestEnv(parseEnv(loadTestEnvSchema, env, 'load-test'));
+}
+
+const faultRunEnvSchema = loadTestEnvSchema.extend({
+  // The DLQ it browses for the run's dead-lettered jobs.
+  RABBITMQ_URL: z.string().min(1),
+  BROKER_NAMESPACE: z.string().min(1).default('wdp'),
+});
+
+export interface FaultRunEnv extends LoadTestEnv {
+  rabbitmqUrl: string;
+  brokerNamespace: string;
+}
+
+/** The fault run's settings, or an error naming each variable to fix. */
+export function readFaultRunEnv(
+  env: Record<string, string | undefined>,
+): FaultRunEnv {
+  const parsed = parseEnv(faultRunEnvSchema, env, 'fault-run');
+  return {
+    ...toLoadTestEnv(parsed),
+    rabbitmqUrl: parsed.RABBITMQ_URL,
+    brokerNamespace: parsed.BROKER_NAMESPACE,
+  };
+}
+
+function parseEnv<T extends z.ZodType>(
+  schema: T,
+  env: Record<string, string | undefined>,
+  command: string,
+): z.output<T> {
   // An empty value counts as unset, as it does for the other ops commands.
   const present = Object.fromEntries(
     Object.entries(env).filter(
       ([, value]) => value !== undefined && value !== '',
     ),
   );
-  const result = loadTestEnvSchema.safeParse(present);
+  const result = schema.safeParse(present);
   if (!result.success) {
     const problems = result.error.issues.map(
       (issue) => `${String(issue.path[0])}: ${issue.message}`,
     );
     throw new Error(
-      `Invalid load-test environment (see .env.example):\n${problems.join('\n')}`,
+      `Invalid ${command} environment (see .env.example):\n${problems.join('\n')}`,
     );
   }
-  const {
-    API_URL,
-    RECEIVER_URL,
-    MONGO_URL,
-    MONGO_DB,
-    LANE_COUNT,
-    TIME_SCALE,
-    RETRY_MIN_DELAY_MS,
-  } = result.data;
+  return result.data;
+}
+
+function toLoadTestEnv({
+  API_URL,
+  RECEIVER_URL,
+  MONGO_URL,
+  MONGO_DB,
+  LANE_COUNT,
+  TIME_SCALE,
+  RETRY_MIN_DELAY_MS,
+}: z.output<typeof loadTestEnvSchema>): LoadTestEnv {
   return {
     apiUrl: API_URL,
     receiverUrl: RECEIVER_URL,

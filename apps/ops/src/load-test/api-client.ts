@@ -76,16 +76,26 @@ export class LoadApiClient {
   }
 
   /**
-   * Sends one event. Never throws: under load every outcome, a refused
-   * connection included, is a result the run counts.
+   * Sends one event, with an `Idempotency-Key` when given one. Never throws:
+   * under load every outcome, a refused connection included, is a result the
+   * run counts.
    */
-  async sendEvent(apiKey: string, type: string): Promise<SendResult> {
+  async sendEvent(
+    apiKey: string,
+    type: string,
+    idempotencyKey?: string,
+  ): Promise<SendResult> {
     let response: ApiResponse;
     try {
-      response = await this.call('POST', '/v1/events', apiKey, {
-        type,
-        payload: { load_test: true },
-      });
+      response = await this.call(
+        'POST',
+        '/v1/events',
+        apiKey,
+        { type, payload: { load_test: true } },
+        idempotencyKey === undefined
+          ? {}
+          : { 'idempotency-key': idempotencyKey },
+      );
     } catch (error) {
       return { kind: 'failed', reason: describeError(error) };
     }
@@ -110,9 +120,11 @@ export class LoadApiClient {
     path: string,
     apiKey: string,
     body?: object,
+    extraHeaders: http.OutgoingHttpHeaders = {},
   ): Promise<ApiResponse> {
     const payload = body === undefined ? '' : JSON.stringify(body);
     const headers: http.OutgoingHttpHeaders = {
+      ...extraHeaders,
       authorization: `Bearer ${apiKey}`,
       'content-length': Buffer.byteLength(payload),
     };

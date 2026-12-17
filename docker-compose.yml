@@ -319,6 +319,31 @@ services:
       mock-receiver:
         condition: service_healthy
 
+  # Not started by `up` either: the fault-injection correctness run (Task 45).
+  # It loads the stack while the host script stops workers, then judges every
+  # delivery. The script logs each stop to ./.fault-run/stops.log, which this
+  # service reads at /fault; it never gets the Docker socket itself:
+  #   docs/load-tests/2026-12-17-fault/run.sh <label>
+  fault-run:
+    <<: *app
+    profiles: ['tools']
+    entrypoint: ['node', 'apps/ops/dist/fault-run.js']
+    environment:
+      <<: *env
+      API_URL: http://api:3000
+      # The mock receiver as the worker reaches it.
+      RECEIVER_URL: http://mock-receiver:4000
+      MONGO_URL: mongodb://mongo:27017
+    volumes:
+      - ./.fault-run:/fault:ro
+    depends_on:
+      api:
+        condition: service_healthy
+      worker:
+        condition: service_healthy
+      mock-receiver:
+        condition: service_healthy
+
 volumes:
   postgres-data:
   mongo-data:

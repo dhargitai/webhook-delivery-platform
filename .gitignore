@@ -60,3 +60,6 @@ report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 
 # CPU profiles written by docker-compose.profile.yml
 /.profiles
+
+# The stop log the fault-injection run's host script writes (Task 45)
+/.fault-run
