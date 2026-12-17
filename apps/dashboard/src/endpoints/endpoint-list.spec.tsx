@@ -1,5 +1,6 @@
 import { cleanup, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { gridClasses } from '@mui/x-data-grid';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   endpointOf,
@@ -47,6 +48,32 @@ describe('the endpoint list', () => {
     expect(screen.getByText('billing')).toBeDefined();
     expect(screen.getByText('active')).toBeDefined();
     expect(screen.getByText('disabled')).toBeDefined();
+  });
+
+  it('centers every cell that holds elements, the actions included, on its row', async () => {
+    storeSession('tenant-a');
+    const fetch = fakeApi(({ path }) =>
+      path === '/v1/endpoints'
+        ? json(200, {
+            data: [endpointOf(1, 'https://hooks.acme.test/billing')],
+          })
+        : undefined,
+    );
+
+    renderAt('/endpoints', fetch);
+    await screen.findByText('https://hooks.acme.test/billing');
+
+    // jsdom has no layout to measure the centering by: the grid's flex-cell
+    // class is what centers a cell's elements vertically, as text cells are.
+    for (const field of ['url', 'status', 'circuit', 'actions']) {
+      const cell = document.querySelector(
+        `[role="gridcell"][data-field="${field}"]`,
+      );
+      expect(cell, field).not.toBeNull();
+      expect(cell?.classList.contains(gridClasses['cell--flex']), field).toBe(
+        true,
+      );
+    }
   });
 
   it('links each endpoint to its own page', async () => {

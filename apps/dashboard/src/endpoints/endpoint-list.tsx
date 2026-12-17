@@ -11,9 +11,12 @@ import { EndpointActions } from './endpoint-actions.js';
 import { useEndpoints } from './endpoint-queries.js';
 import type { Endpoint } from './endpoints-api.js';
 
+// A cell that renders elements is `display: 'flex'`, which centers them on
+// the row as the grid centers text; the default stacks them at the top.
 const columns: GridColDef<Endpoint>[] = [
   {
     field: 'url',
+    display: 'flex',
     headerName: 'URL',
     flex: 2,
     renderCell: ({ row }) => (
@@ -25,6 +28,7 @@ const columns: GridColDef<Endpoint>[] = [
   { field: 'description', headerName: 'Description', flex: 1 },
   {
     field: 'status',
+    display: 'flex',
     headerName: 'Status',
     width: 120,
     renderCell: ({ row }) => (
@@ -37,6 +41,7 @@ const columns: GridColDef<Endpoint>[] = [
   },
   {
     field: 'circuit',
+    display: 'flex',
     headerName: 'Circuit',
     width: 240,
     sortable: false,
@@ -53,6 +58,7 @@ const columns: GridColDef<Endpoint>[] = [
   },
   {
     field: 'actions',
+    display: 'flex',
     headerName: 'Actions',
     width: 200,
     sortable: false,
