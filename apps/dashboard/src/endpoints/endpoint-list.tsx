@@ -1,12 +1,15 @@
 import Alert from '@mui/material/Alert';
 import Chip from '@mui/material/Chip';
+import LinearProgress from '@mui/material/LinearProgress';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import { DataGrid, type GridColDef } from '@mui/x-data-grid';
 import { Link } from '@tanstack/react-router';
+import { useCompact } from '../layout/use-compact.js';
 import { useRuntime } from '../runtime-context.js';
 import { CIRCUIT_POLL_LIST_MS, CircuitChip } from './circuit-chip.js';
 import { CreateEndpoint } from './create-endpoint-dialog.js';
+import { EndpointCards } from './endpoint-cards.js';
 import { EndpointActions } from './endpoint-actions.js';
 import { useEndpoints } from './endpoint-queries.js';
 import type { Endpoint } from './endpoints-api.js';
@@ -71,6 +74,8 @@ const columns: GridColDef<Endpoint>[] = [
 export function EndpointList() {
   const { virtualizeGrids } = useRuntime();
   const endpoints = useEndpoints();
+  // On a phone the grid's columns would be a few letters wide: cards instead.
+  const compact = useCompact();
   return (
     <Stack spacing={2}>
       <Stack direction="row" sx={{ justifyContent: 'space-between' }}>
@@ -83,6 +88,12 @@ export function EndpointList() {
         <Alert severity="error">
           Could not load the endpoints. Reload the page to try again.
         </Alert>
+      ) : compact ? (
+        endpoints.isPending ? (
+          <LinearProgress aria-label="Loading the endpoints" />
+        ) : (
+          <EndpointCards endpoints={endpoints.data} />
+        )
       ) : (
         <DataGrid
           rows={endpoints.data ?? []}
