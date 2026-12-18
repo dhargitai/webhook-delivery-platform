@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
   describeError,
+  parseDemoArgs,
+  parseExplainArgs,
   parseFaultRunArgs,
   parseLoadTestArgs,
   parseSeedArgs,
   readDatabaseUrl,
   readKek,
+  readDemoEnv,
+  readExplainEnv,
   readFaultRunEnv,
   readLoadTestEnv,
 } from './cli.js';
@@ -320,6 +324,111 @@ describe('readFaultRunEnv', () => {
     { variable: 'MONGO_URL', patch: { MONGO_URL: undefined } },
   ])('names $variable when it is missing', ({ variable, patch }) => {
     expect(() => readFaultRunEnv({ ...env, ...patch })).toThrow(variable);
+  });
+});
+
+describe('parseDemoArgs', () => {
+  const key = 'whk_abcd1234_secret';
+
+  it('needs only the API key, and runs every scene by default', () => {
+    expect(parseDemoArgs(['--api-key', key])).toEqual({
+      apiKey: key,
+      scenes: [1, 2, 3],
+    });
+  });
+
+  it('runs one scene when asked, in either form', () => {
+    expect(parseDemoArgs([`--api-key=${key}`, '--scene', '2'])).toEqual({
+      apiKey: key,
+      scenes: [2],
+    });
+    expect(parseDemoArgs(['--scene=all', '--api-key', key])).toEqual({
+      apiKey: key,
+      scenes: [1, 2, 3],
+    });
+  });
+
+  it.each([
+    { name: 'no API key', argv: ['--scene', '1'] },
+    { name: 'an empty API key', argv: ['--api-key='] },
+    {
+      name: 'a scene that does not exist',
+      argv: ['--api-key', key, '--scene', '4'],
+    },
+    {
+      name: 'a flag it does not know',
+      argv: ['--api-key', key, '--label', 'x'],
+    },
+    { name: 'a flag without a value', argv: ['--api-key', key, '--scene'] },
+    { name: 'a stray positional argument', argv: ['--api-key', key, 'extra'] },
+  ])('rejects $name with a usage hint', ({ argv }) => {
+    expect(() => parseDemoArgs(argv)).toThrow(/usage: demo/i);
+  });
+});
+
+describe('readDemoEnv', () => {
+  it('defaults to the Compose stack as seen from the host', () => {
+    expect(readDemoEnv({})).toEqual({
+      apiUrl: 'http://localhost:3000',
+      receiverUrl: 'http://mock-receiver:4000',
+      receiverControlUrl: 'http://localhost:4000',
+    });
+  });
+
+  it('reads each address', () => {
+    expect(
+      readDemoEnv({
+        API_URL: 'https://api.example.test',
+        RECEIVER_URL: 'http://receiver.internal:4000',
+        RECEIVER_CONTROL_URL: 'https://receiver.example.test',
+      }),
+    ).toEqual({
+      apiUrl: 'https://api.example.test',
+      receiverUrl: 'http://receiver.internal:4000',
+      receiverControlUrl: 'https://receiver.example.test',
+    });
+  });
+
+  it('names a variable that is not a URL', () => {
+    expect(() => readDemoEnv({ RECEIVER_CONTROL_URL: 'localhost' })).toThrow(
+      'RECEIVER_CONTROL_URL',
+    );
+  });
+});
+
+describe('parseExplainArgs', () => {
+  it('needs nothing, and then picks the tenant itself', () => {
+    expect(parseExplainArgs([])).toEqual({});
+  });
+
+  it('reads a tenant, in either form', () => {
+    const id = '851f684a-9c7e-4a67-8795-2c6c18c6d033';
+    expect(parseExplainArgs(['--tenant', id])).toEqual({ tenantId: id });
+    expect(parseExplainArgs([`--tenant=${id}`])).toEqual({ tenantId: id });
+  });
+
+  it.each([
+    { name: 'a flag it does not know', argv: ['--label', 'x'] },
+    { name: 'a flag without a value', argv: ['--tenant'] },
+    { name: 'a stray positional argument', argv: ['extra'] },
+  ])('rejects $name with a usage hint', ({ argv }) => {
+    expect(() => parseExplainArgs(argv)).toThrow(/usage: explain/i);
+  });
+});
+
+describe('readExplainEnv', () => {
+  it('reads the attempt log, in the database wdp by default', () => {
+    expect(readExplainEnv({ MONGO_URL: 'mongodb://mongo:27017' })).toEqual({
+      mongoUrl: 'mongodb://mongo:27017',
+      mongoDb: 'wdp',
+    });
+    expect(
+      readExplainEnv({ MONGO_URL: 'mongodb://mongo:27017', MONGO_DB: 'other' }),
+    ).toMatchObject({ mongoDb: 'other' });
+  });
+
+  it('names MONGO_URL when it is missing', () => {
+    expect(() => readExplainEnv({})).toThrow('MONGO_URL');
   });
 });
 

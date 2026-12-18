@@ -1,0 +1,1407 @@
+{
+  "explainedAt": "2026-12-18T09:08:30.731Z",
+  "collection": {
+    "name": "attempts",
+    "documents": 52
+  },
+  "sample": {
+    "tenantId": "851f684a-9c7e-4a67-8795-2c6c18c6d033",
+    "endpointId": "2e1df8e9-9dba-435c-8452-ec2fd3bd28f7",
+    "eventId": "01a28828-fee7-7675-98bb-d8ca3c81e77c",
+    "cursor": {
+      "ts": "2026-12-18T07:59:12.612Z",
+      "id": "6b24e7d0861837849095603f"
+    }
+  },
+  "ok": true,
+  "cases": [
+    {
+      "name": "tenant only",
+      "filter": {
+        "tenant_id": "851f684a-9c7e-4a67-8795-2c6c18c6d033"
+      },
+      "summary": {
+        "ok": true,
+        "stages": [
+          "LIMIT",
+          "FETCH",
+          "IXSCAN"
+        ],
+        "indexes": [
+          "tenant_ts_idx"
+        ],
+        "problems": [],
+        "returned": 51,
+        "keysExamined": 51,
+        "docsExamined": 51
+      },
+      "winningPlan": {
+        "isCached": true,
+        "stage": "LIMIT",
+        "limitAmount": 51,
+        "inputStage": {
+          "stage": "FETCH",
+          "nss": "wdp.attempts",
+          "inputStage": {
+            "stage": "IXSCAN",
+            "nss": "wdp.attempts",
+            "keyPattern": {
+              "tenant_id": 1,
+              "ts": -1,
+              "_id": -1
+            },
+            "indexName": "tenant_ts_idx",
+            "isMultiKey": false,
+            "multiKeyPaths": {
+              "tenant_id": [],
+              "ts": [],
+              "_id": []
+            },
+            "isUnique": false,
+            "isSparse": false,
+            "isPartial": false,
+            "indexVersion": 2,
+            "direction": "forward",
+            "indexBounds": {
+              "tenant_id": [
+                "[\"851f684a-9c7e-4a67-8795-2c6c18c6d033\", \"851f684a-9c7e-4a67-8795-2c6c18c6d033\"]"
+              ],
+              "ts": [
+                "[MaxKey, MinKey]"
+              ],
+              "_id": [
+                "[MaxKey, MinKey]"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "tenant only, after a cursor",
+      "filter": {
+        "tenant_id": "851f684a-9c7e-4a67-8795-2c6c18c6d033",
+        "ts": {
+          "$lte": "2026-12-18T07:59:12.612Z"
+        },
+        "$nor": [
+          {
+            "ts": "2026-12-18T07:59:12.612Z",
+            "_id": {
+              "$gte": "6b24e7d0861837849095603f"
+            }
+          }
+        ]
+      },
+      "summary": {
+        "ok": true,
+        "stages": [
+          "LIMIT",
+          "FETCH",
+          "IXSCAN"
+        ],
+        "indexes": [
+          "tenant_ts_idx"
+        ],
+        "problems": [],
+        "returned": 40,
+        "keysExamined": 41,
+        "docsExamined": 41
+      },
+      "winningPlan": {
+        "isCached": false,
+        "stage": "LIMIT",
+        "limitAmount": 51,
+        "inputStage": {
+          "stage": "FETCH",
+          "filter": {
+            "$nor": [
+              {
+                "$and": [
+                  {
+                    "_id": {
+                      "$gte": "6b24e7d0861837849095603f"
+                    }
+                  },
+                  {
+                    "ts": {
+                      "$eq": "2026-12-18T07:59:12.612Z"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "nss": "wdp.attempts",
+          "inputStage": {
+            "stage": "IXSCAN",
+            "nss": "wdp.attempts",
+            "keyPattern": {
+              "tenant_id": 1,
+              "ts": -1,
+              "_id": -1
+            },
+            "indexName": "tenant_ts_idx",
+            "isMultiKey": false,
+            "multiKeyPaths": {
+              "tenant_id": [],
+              "ts": [],
+              "_id": []
+            },
+            "isUnique": false,
+            "isSparse": false,
+            "isPartial": false,
+            "indexVersion": 2,
+            "direction": "forward",
+            "indexBounds": {
+              "tenant_id": [
+                "[\"851f684a-9c7e-4a67-8795-2c6c18c6d033\", \"851f684a-9c7e-4a67-8795-2c6c18c6d033\"]"
+              ],
+              "ts": [
+                "[new Date(1797580752612), new Date(-9223372036854775808)]"
+              ],
+              "_id": [
+                "[MaxKey, MinKey]"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "endpoint",
+      "filter": {
+        "tenant_id": "851f684a-9c7e-4a67-8795-2c6c18c6d033",
+        "endpoint_id": "2e1df8e9-9dba-435c-8452-ec2fd3bd28f7"
+      },
+      "summary": {
+        "ok": true,
+        "stages": [
+          "LIMIT",
+          "FETCH",
+          "IXSCAN"
+        ],
+        "indexes": [
+          "tenant_endpoint_ts_idx"
+        ],
+        "problems": [],
+        "returned": 50,
+        "keysExamined": 50,
+        "docsExamined": 50
+      },
+      "winningPlan": {
+        "isCached": true,
+        "stage": "LIMIT",
+        "limitAmount": 51,
+        "inputStage": {
+          "stage": "FETCH",
+          "nss": "wdp.attempts",
+          "inputStage": {
+            "stage": "IXSCAN",
+            "nss": "wdp.attempts",
+            "keyPattern": {
+              "tenant_id": 1,
+              "endpoint_id": 1,
+              "ts": -1,
+              "_id": -1
+            },
+            "indexName": "tenant_endpoint_ts_idx",
+            "isMultiKey": false,
+            "multiKeyPaths": {
+              "tenant_id": [],
+              "endpoint_id": [],
+              "ts": [],
+              "_id": []
+            },
+            "isUnique": false,
+            "isSparse": false,
+            "isPartial": false,
+            "indexVersion": 2,
+            "direction": "forward",
+            "indexBounds": {
+              "tenant_id": [
+                "[\"851f684a-9c7e-4a67-8795-2c6c18c6d033\", \"851f684a-9c7e-4a67-8795-2c6c18c6d033\"]"
+              ],
+              "endpoint_id": [
+                "[\"2e1df8e9-9dba-435c-8452-ec2fd3bd28f7\", \"2e1df8e9-9dba-435c-8452-ec2fd3bd28f7\"]"
+              ],
+              "ts": [
+                "[MaxKey, MinKey]"
+              ],
+              "_id": [
+                "[MaxKey, MinKey]"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "endpoint, after a cursor",
+      "filter": {
+        "tenant_id": "851f684a-9c7e-4a67-8795-2c6c18c6d033",
+        "endpoint_id": "2e1df8e9-9dba-435c-8452-ec2fd3bd28f7",
+        "ts": {
+          "$lte": "2026-12-18T07:59:12.612Z"
+        },
+        "$nor": [
+          {
+            "ts": "2026-12-18T07:59:12.612Z",
+            "_id": {
+              "$gte": "6b24e7d0861837849095603f"
+            }
+          }
+        ]
+      },
+      "summary": {
+        "ok": true,
+        "stages": [
+          "LIMIT",
+          "FETCH",
+          "IXSCAN"
+        ],
+        "indexes": [
+          "tenant_endpoint_ts_idx"
+        ],
+        "problems": [],
+        "returned": 40,
+        "keysExamined": 41,
+        "docsExamined": 41
+      },
+      "winningPlan": {
+        "isCached": false,
+        "stage": "LIMIT",
+        "limitAmount": 51,
+        "inputStage": {
+          "stage": "FETCH",
+          "filter": {
+            "$nor": [
+              {
+                "$and": [
+                  {
+                    "_id": {
+                      "$gte": "6b24e7d0861837849095603f"
+                    }
+                  },
+                  {
+                    "ts": {
+                      "$eq": "2026-12-18T07:59:12.612Z"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "nss": "wdp.attempts",
+          "inputStage": {
+            "stage": "IXSCAN",
+            "nss": "wdp.attempts",
+            "keyPattern": {
+              "tenant_id": 1,
+              "endpoint_id": 1,
+              "ts": -1,
+              "_id": -1
+            },
+            "indexName": "tenant_endpoint_ts_idx",
+            "isMultiKey": false,
+            "multiKeyPaths": {
+              "tenant_id": [],
+              "endpoint_id": [],
+              "ts": [],
+              "_id": []
+            },
+            "isUnique": false,
+            "isSparse": false,
+            "isPartial": false,
+            "indexVersion": 2,
+            "direction": "forward",
+            "indexBounds": {
+              "tenant_id": [
+                "[\"851f684a-9c7e-4a67-8795-2c6c18c6d033\", \"851f684a-9c7e-4a67-8795-2c6c18c6d033\"]"
+              ],
+              "endpoint_id": [
+                "[\"2e1df8e9-9dba-435c-8452-ec2fd3bd28f7\", \"2e1df8e9-9dba-435c-8452-ec2fd3bd28f7\"]"
+              ],
+              "ts": [
+                "[new Date(1797580752612), new Date(-9223372036854775808)]"
+              ],
+              "_id": [
+                "[MaxKey, MinKey]"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "status",
+      "filter": {
+        "tenant_id": "851f684a-9c7e-4a67-8795-2c6c18c6d033",
+        "status": "failure"
+      },
+      "summary": {
+        "ok": true,
+        "stages": [
+          "LIMIT",
+          "FETCH",
+          "IXSCAN"
+        ],
+        "indexes": [
+          "tenant_status_ts_idx"
+        ],
+        "problems": [],
+        "returned": 20,
+        "keysExamined": 20,
+        "docsExamined": 20
+      },
+      "winningPlan": {
+        "isCached": false,
+        "stage": "LIMIT",
+        "limitAmount": 51,
+        "inputStage": {
+          "stage": "FETCH",
+          "nss": "wdp.attempts",
+          "inputStage": {
+            "stage": "IXSCAN",
+            "nss": "wdp.attempts",
+            "keyPattern": {
+              "tenant_id": 1,
+              "status": 1,
+              "ts": -1,
+              "_id": -1
+            },
+            "indexName": "tenant_status_ts_idx",
+            "isMultiKey": false,
+            "multiKeyPaths": {
+              "tenant_id": [],
+              "status": [],
+              "ts": [],
+              "_id": []
+            },
+            "isUnique": false,
+            "isSparse": false,
+            "isPartial": false,
+            "indexVersion": 2,
+            "direction": "forward",
+            "indexBounds": {
+              "tenant_id": [
+                "[\"851f684a-9c7e-4a67-8795-2c6c18c6d033\", \"851f684a-9c7e-4a67-8795-2c6c18c6d033\"]"
+              ],
+              "status": [
+                "[\"failure\", \"failure\"]"
+              ],
+              "ts": [
+                "[MaxKey, MinKey]"
+              ],
+              "_id": [
+                "[MaxKey, MinKey]"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "status, after a cursor",
+      "filter": {
+        "tenant_id": "851f684a-9c7e-4a67-8795-2c6c18c6d033",
+        "status": "failure",
+        "ts": {
+          "$lte": "2026-12-18T07:59:12.612Z"
+        },
+        "$nor": [
+          {
+            "ts": "2026-12-18T07:59:12.612Z",
+            "_id": {
+              "$gte": "6b24e7d0861837849095603f"
+            }
+          }
+        ]
+      },
+      "summary": {
+        "ok": true,
+        "stages": [
+          "LIMIT",
+          "FETCH",
+          "IXSCAN"
+        ],
+        "indexes": [
+          "tenant_status_ts_idx"
+        ],
+        "problems": [],
+        "returned": 20,
+        "keysExamined": 20,
+        "docsExamined": 20
+      },
+      "winningPlan": {
+        "isCached": false,
+        "stage": "LIMIT",
+        "limitAmount": 51,
+        "inputStage": {
+          "stage": "FETCH",
+          "filter": {
+            "$nor": [
+              {
+                "$and": [
+                  {
+                    "_id": {
+                      "$gte": "6b24e7d0861837849095603f"
+                    }
+                  },
+                  {
+                    "ts": {
+                      "$eq": "2026-12-18T07:59:12.612Z"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "nss": "wdp.attempts",
+          "inputStage": {
+            "stage": "IXSCAN",
+            "nss": "wdp.attempts",
+            "keyPattern": {
+              "tenant_id": 1,
+              "status": 1,
+              "ts": -1,
+              "_id": -1
+            },
+            "indexName": "tenant_status_ts_idx",
+            "isMultiKey": false,
+            "multiKeyPaths": {
+              "tenant_id": [],
+              "status": [],
+              "ts": [],
+              "_id": []
+            },
+            "isUnique": false,
+            "isSparse": false,
+            "isPartial": false,
+            "indexVersion": 2,
+            "direction": "forward",
+            "indexBounds": {
+              "tenant_id": [
+                "[\"851f684a-9c7e-4a67-8795-2c6c18c6d033\", \"851f684a-9c7e-4a67-8795-2c6c18c6d033\"]"
+              ],
+              "status": [
+                "[\"failure\", \"failure\"]"
+              ],
+              "ts": [
+                "[new Date(1797580752612), new Date(-9223372036854775808)]"
+              ],
+              "_id": [
+                "[MaxKey, MinKey]"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "event",
+      "filter": {
+        "tenant_id": "851f684a-9c7e-4a67-8795-2c6c18c6d033",
+        "event_id": "01a28828-fee7-7675-98bb-d8ca3c81e77c"
+      },
+      "summary": {
+        "ok": true,
+        "stages": [
+          "LIMIT",
+          "FETCH",
+          "IXSCAN"
+        ],
+        "indexes": [
+          "tenant_event_ts_idx"
+        ],
+        "problems": [],
+        "returned": 4,
+        "keysExamined": 4,
+        "docsExamined": 4
+      },
+      "winningPlan": {
+        "isCached": true,
+        "stage": "LIMIT",
+        "limitAmount": 51,
+        "inputStage": {
+          "stage": "FETCH",
+          "nss": "wdp.attempts",
+          "inputStage": {
+            "stage": "IXSCAN",
+            "nss": "wdp.attempts",
+            "keyPattern": {
+              "tenant_id": 1,
+              "event_id": 1,
+              "ts": -1,
+              "_id": -1
+            },
+            "indexName": "tenant_event_ts_idx",
+            "isMultiKey": false,
+            "multiKeyPaths": {
+              "tenant_id": [],
+              "event_id": [],
+              "ts": [],
+              "_id": []
+            },
+            "isUnique": false,
+            "isSparse": false,
+            "isPartial": false,
+            "indexVersion": 2,
+            "direction": "forward",
+            "indexBounds": {
+              "tenant_id": [
+                "[\"851f684a-9c7e-4a67-8795-2c6c18c6d033\", \"851f684a-9c7e-4a67-8795-2c6c18c6d033\"]"
+              ],
+              "event_id": [
+                "[\"01a28828-fee7-7675-98bb-d8ca3c81e77c\", \"01a28828-fee7-7675-98bb-d8ca3c81e77c\"]"
+              ],
+              "ts": [
+                "[MaxKey, MinKey]"
+              ],
+              "_id": [
+                "[MaxKey, MinKey]"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "event, after a cursor",
+      "filter": {
+        "tenant_id": "851f684a-9c7e-4a67-8795-2c6c18c6d033",
+        "event_id": "01a28828-fee7-7675-98bb-d8ca3c81e77c",
+        "ts": {
+          "$lte": "2026-12-18T07:59:12.612Z"
+        },
+        "$nor": [
+          {
+            "ts": "2026-12-18T07:59:12.612Z",
+            "_id": {
+              "$gte": "6b24e7d0861837849095603f"
+            }
+          }
+        ]
+      },
+      "summary": {
+        "ok": true,
+        "stages": [
+          "LIMIT",
+          "FETCH",
+          "IXSCAN"
+        ],
+        "indexes": [
+          "tenant_event_ts_idx"
+        ],
+        "problems": [],
+        "returned": 4,
+        "keysExamined": 4,
+        "docsExamined": 4
+      },
+      "winningPlan": {
+        "isCached": false,
+        "stage": "LIMIT",
+        "limitAmount": 51,
+        "inputStage": {
+          "stage": "FETCH",
+          "filter": {
+            "$nor": [
+              {
+                "$and": [
+                  {
+                    "_id": {
+                      "$gte": "6b24e7d0861837849095603f"
+                    }
+                  },
+                  {
+                    "ts": {
+                      "$eq": "2026-12-18T07:59:12.612Z"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "nss": "wdp.attempts",
+          "inputStage": {
+            "stage": "IXSCAN",
+            "nss": "wdp.attempts",
+            "keyPattern": {
+              "tenant_id": 1,
+              "event_id": 1,
+              "ts": -1,
+              "_id": -1
+            },
+            "indexName": "tenant_event_ts_idx",
+            "isMultiKey": false,
+            "multiKeyPaths": {
+              "tenant_id": [],
+              "event_id": [],
+              "ts": [],
+              "_id": []
+            },
+            "isUnique": false,
+            "isSparse": false,
+            "isPartial": false,
+            "indexVersion": 2,
+            "direction": "forward",
+            "indexBounds": {
+              "tenant_id": [
+                "[\"851f684a-9c7e-4a67-8795-2c6c18c6d033\", \"851f684a-9c7e-4a67-8795-2c6c18c6d033\"]"
+              ],
+              "event_id": [
+                "[\"01a28828-fee7-7675-98bb-d8ca3c81e77c\", \"01a28828-fee7-7675-98bb-d8ca3c81e77c\"]"
+              ],
+              "ts": [
+                "[new Date(1797580752612), new Date(-9223372036854775808)]"
+              ],
+              "_id": [
+                "[MaxKey, MinKey]"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "endpoint + status",
+      "filter": {
+        "tenant_id": "851f684a-9c7e-4a67-8795-2c6c18c6d033",
+        "endpoint_id": "2e1df8e9-9dba-435c-8452-ec2fd3bd28f7",
+        "status": "failure"
+      },
+      "summary": {
+        "ok": true,
+        "stages": [
+          "LIMIT",
+          "FETCH",
+          "IXSCAN"
+        ],
+        "indexes": [
+          "tenant_status_ts_idx"
+        ],
+        "problems": [],
+        "returned": 20,
+        "keysExamined": 20,
+        "docsExamined": 20
+      },
+      "winningPlan": {
+        "isCached": false,
+        "stage": "LIMIT",
+        "limitAmount": 51,
+        "inputStage": {
+          "stage": "FETCH",
+          "filter": {
+            "endpoint_id": {
+              "$eq": "2e1df8e9-9dba-435c-8452-ec2fd3bd28f7"
+            }
+          },
+          "nss": "wdp.attempts",
+          "inputStage": {
+            "stage": "IXSCAN",
+            "nss": "wdp.attempts",
+            "keyPattern": {
+              "tenant_id": 1,
+              "status": 1,
+              "ts": -1,
+              "_id": -1
+            },
+            "indexName": "tenant_status_ts_idx",
+            "isMultiKey": false,
+            "multiKeyPaths": {
+              "tenant_id": [],
+              "status": [],
+              "ts": [],
+              "_id": []
+            },
+            "isUnique": false,
+            "isSparse": false,
+            "isPartial": false,
+            "indexVersion": 2,
+            "direction": "forward",
+            "indexBounds": {
+              "tenant_id": [
+                "[\"851f684a-9c7e-4a67-8795-2c6c18c6d033\", \"851f684a-9c7e-4a67-8795-2c6c18c6d033\"]"
+              ],
+              "status": [
+                "[\"failure\", \"failure\"]"
+              ],
+              "ts": [
+                "[MaxKey, MinKey]"
+              ],
+              "_id": [
+                "[MaxKey, MinKey]"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "endpoint + status, after a cursor",
+      "filter": {
+        "tenant_id": "851f684a-9c7e-4a67-8795-2c6c18c6d033",
+        "endpoint_id": "2e1df8e9-9dba-435c-8452-ec2fd3bd28f7",
+        "status": "failure",
+        "ts": {
+          "$lte": "2026-12-18T07:59:12.612Z"
+        },
+        "$nor": [
+          {
+            "ts": "2026-12-18T07:59:12.612Z",
+            "_id": {
+              "$gte": "6b24e7d0861837849095603f"
+            }
+          }
+        ]
+      },
+      "summary": {
+        "ok": true,
+        "stages": [
+          "LIMIT",
+          "FETCH",
+          "IXSCAN"
+        ],
+        "indexes": [
+          "tenant_status_ts_idx"
+        ],
+        "problems": [],
+        "returned": 20,
+        "keysExamined": 20,
+        "docsExamined": 20
+      },
+      "winningPlan": {
+        "isCached": false,
+        "stage": "LIMIT",
+        "limitAmount": 51,
+        "inputStage": {
+          "stage": "FETCH",
+          "filter": {
+            "$and": [
+              {
+                "$nor": [
+                  {
+                    "$and": [
+                      {
+                        "_id": {
+                          "$gte": "6b24e7d0861837849095603f"
+                        }
+                      },
+                      {
+                        "ts": {
+                          "$eq": "2026-12-18T07:59:12.612Z"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "endpoint_id": {
+                  "$eq": "2e1df8e9-9dba-435c-8452-ec2fd3bd28f7"
+                }
+              }
+            ]
+          },
+          "nss": "wdp.attempts",
+          "inputStage": {
+            "stage": "IXSCAN",
+            "nss": "wdp.attempts",
+            "keyPattern": {
+              "tenant_id": 1,
+              "status": 1,
+              "ts": -1,
+              "_id": -1
+            },
+            "indexName": "tenant_status_ts_idx",
+            "isMultiKey": false,
+            "multiKeyPaths": {
+              "tenant_id": [],
+              "status": [],
+              "ts": [],
+              "_id": []
+            },
+            "isUnique": false,
+            "isSparse": false,
+            "isPartial": false,
+            "indexVersion": 2,
+            "direction": "forward",
+            "indexBounds": {
+              "tenant_id": [
+                "[\"851f684a-9c7e-4a67-8795-2c6c18c6d033\", \"851f684a-9c7e-4a67-8795-2c6c18c6d033\"]"
+              ],
+              "status": [
+                "[\"failure\", \"failure\"]"
+              ],
+              "ts": [
+                "[new Date(1797580752612), new Date(-9223372036854775808)]"
+              ],
+              "_id": [
+                "[MaxKey, MinKey]"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "endpoint + event",
+      "filter": {
+        "tenant_id": "851f684a-9c7e-4a67-8795-2c6c18c6d033",
+        "endpoint_id": "2e1df8e9-9dba-435c-8452-ec2fd3bd28f7",
+        "event_id": "01a28828-fee7-7675-98bb-d8ca3c81e77c"
+      },
+      "summary": {
+        "ok": true,
+        "stages": [
+          "LIMIT",
+          "FETCH",
+          "IXSCAN"
+        ],
+        "indexes": [
+          "tenant_event_ts_idx"
+        ],
+        "problems": [],
+        "returned": 4,
+        "keysExamined": 4,
+        "docsExamined": 4
+      },
+      "winningPlan": {
+        "isCached": false,
+        "stage": "LIMIT",
+        "limitAmount": 51,
+        "inputStage": {
+          "stage": "FETCH",
+          "filter": {
+            "endpoint_id": {
+              "$eq": "2e1df8e9-9dba-435c-8452-ec2fd3bd28f7"
+            }
+          },
+          "nss": "wdp.attempts",
+          "inputStage": {
+            "stage": "IXSCAN",
+            "nss": "wdp.attempts",
+            "keyPattern": {
+              "tenant_id": 1,
+              "event_id": 1,
+              "ts": -1,
+              "_id": -1
+            },
+            "indexName": "tenant_event_ts_idx",
+            "isMultiKey": false,
+            "multiKeyPaths": {
+              "tenant_id": [],
+              "event_id": [],
+              "ts": [],
+              "_id": []
+            },
+            "isUnique": false,
+            "isSparse": false,
+            "isPartial": false,
+            "indexVersion": 2,
+            "direction": "forward",
+            "indexBounds": {
+              "tenant_id": [
+                "[\"851f684a-9c7e-4a67-8795-2c6c18c6d033\", \"851f684a-9c7e-4a67-8795-2c6c18c6d033\"]"
+              ],
+              "event_id": [
+                "[\"01a28828-fee7-7675-98bb-d8ca3c81e77c\", \"01a28828-fee7-7675-98bb-d8ca3c81e77c\"]"
+              ],
+              "ts": [
+                "[MaxKey, MinKey]"
+              ],
+              "_id": [
+                "[MaxKey, MinKey]"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "endpoint + event, after a cursor",
+      "filter": {
+        "tenant_id": "851f684a-9c7e-4a67-8795-2c6c18c6d033",
+        "endpoint_id": "2e1df8e9-9dba-435c-8452-ec2fd3bd28f7",
+        "event_id": "01a28828-fee7-7675-98bb-d8ca3c81e77c",
+        "ts": {
+          "$lte": "2026-12-18T07:59:12.612Z"
+        },
+        "$nor": [
+          {
+            "ts": "2026-12-18T07:59:12.612Z",
+            "_id": {
+              "$gte": "6b24e7d0861837849095603f"
+            }
+          }
+        ]
+      },
+      "summary": {
+        "ok": true,
+        "stages": [
+          "LIMIT",
+          "FETCH",
+          "IXSCAN"
+        ],
+        "indexes": [
+          "tenant_event_ts_idx"
+        ],
+        "problems": [],
+        "returned": 4,
+        "keysExamined": 4,
+        "docsExamined": 4
+      },
+      "winningPlan": {
+        "isCached": false,
+        "stage": "LIMIT",
+        "limitAmount": 51,
+        "inputStage": {
+          "stage": "FETCH",
+          "filter": {
+            "$and": [
+              {
+                "$nor": [
+                  {
+                    "$and": [
+                      {
+                        "_id": {
+                          "$gte": "6b24e7d0861837849095603f"
+                        }
+                      },
+                      {
+                        "ts": {
+                          "$eq": "2026-12-18T07:59:12.612Z"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "endpoint_id": {
+                  "$eq": "2e1df8e9-9dba-435c-8452-ec2fd3bd28f7"
+                }
+              }
+            ]
+          },
+          "nss": "wdp.attempts",
+          "inputStage": {
+            "stage": "IXSCAN",
+            "nss": "wdp.attempts",
+            "keyPattern": {
+              "tenant_id": 1,
+              "event_id": 1,
+              "ts": -1,
+              "_id": -1
+            },
+            "indexName": "tenant_event_ts_idx",
+            "isMultiKey": false,
+            "multiKeyPaths": {
+              "tenant_id": [],
+              "event_id": [],
+              "ts": [],
+              "_id": []
+            },
+            "isUnique": false,
+            "isSparse": false,
+            "isPartial": false,
+            "indexVersion": 2,
+            "direction": "forward",
+            "indexBounds": {
+              "tenant_id": [
+                "[\"851f684a-9c7e-4a67-8795-2c6c18c6d033\", \"851f684a-9c7e-4a67-8795-2c6c18c6d033\"]"
+              ],
+              "event_id": [
+                "[\"01a28828-fee7-7675-98bb-d8ca3c81e77c\", \"01a28828-fee7-7675-98bb-d8ca3c81e77c\"]"
+              ],
+              "ts": [
+                "[new Date(1797580752612), new Date(-9223372036854775808)]"
+              ],
+              "_id": [
+                "[MaxKey, MinKey]"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "status + event",
+      "filter": {
+        "tenant_id": "851f684a-9c7e-4a67-8795-2c6c18c6d033",
+        "status": "failure",
+        "event_id": "01a28828-fee7-7675-98bb-d8ca3c81e77c"
+      },
+      "summary": {
+        "ok": true,
+        "stages": [
+          "LIMIT",
+          "FETCH",
+          "IXSCAN"
+        ],
+        "indexes": [
+          "tenant_event_ts_idx"
+        ],
+        "problems": [],
+        "returned": 3,
+        "keysExamined": 4,
+        "docsExamined": 4
+      },
+      "winningPlan": {
+        "isCached": false,
+        "stage": "LIMIT",
+        "limitAmount": 51,
+        "inputStage": {
+          "stage": "FETCH",
+          "filter": {
+            "status": {
+              "$eq": "failure"
+            }
+          },
+          "nss": "wdp.attempts",
+          "inputStage": {
+            "stage": "IXSCAN",
+            "nss": "wdp.attempts",
+            "keyPattern": {
+              "tenant_id": 1,
+              "event_id": 1,
+              "ts": -1,
+              "_id": -1
+            },
+            "indexName": "tenant_event_ts_idx",
+            "isMultiKey": false,
+            "multiKeyPaths": {
+              "tenant_id": [],
+              "event_id": [],
+              "ts": [],
+              "_id": []
+            },
+            "isUnique": false,
+            "isSparse": false,
+            "isPartial": false,
+            "indexVersion": 2,
+            "direction": "forward",
+            "indexBounds": {
+              "tenant_id": [
+                "[\"851f684a-9c7e-4a67-8795-2c6c18c6d033\", \"851f684a-9c7e-4a67-8795-2c6c18c6d033\"]"
+              ],
+              "event_id": [
+                "[\"01a28828-fee7-7675-98bb-d8ca3c81e77c\", \"01a28828-fee7-7675-98bb-d8ca3c81e77c\"]"
+              ],
+              "ts": [
+                "[MaxKey, MinKey]"
+              ],
+              "_id": [
+                "[MaxKey, MinKey]"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "status + event, after a cursor",
+      "filter": {
+        "tenant_id": "851f684a-9c7e-4a67-8795-2c6c18c6d033",
+        "status": "failure",
+        "event_id": "01a28828-fee7-7675-98bb-d8ca3c81e77c",
+        "ts": {
+          "$lte": "2026-12-18T07:59:12.612Z"
+        },
+        "$nor": [
+          {
+            "ts": "2026-12-18T07:59:12.612Z",
+            "_id": {
+              "$gte": "6b24e7d0861837849095603f"
+            }
+          }
+        ]
+      },
+      "summary": {
+        "ok": true,
+        "stages": [
+          "LIMIT",
+          "FETCH",
+          "IXSCAN"
+        ],
+        "indexes": [
+          "tenant_event_ts_idx"
+        ],
+        "problems": [],
+        "returned": 3,
+        "keysExamined": 4,
+        "docsExamined": 4
+      },
+      "winningPlan": {
+        "isCached": false,
+        "stage": "LIMIT",
+        "limitAmount": 51,
+        "inputStage": {
+          "stage": "FETCH",
+          "filter": {
+            "$and": [
+              {
+                "$nor": [
+                  {
+                    "$and": [
+                      {
+                        "_id": {
+                          "$gte": "6b24e7d0861837849095603f"
+                        }
+                      },
+                      {
+                        "ts": {
+                          "$eq": "2026-12-18T07:59:12.612Z"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "status": {
+                  "$eq": "failure"
+                }
+              }
+            ]
+          },
+          "nss": "wdp.attempts",
+          "inputStage": {
+            "stage": "IXSCAN",
+            "nss": "wdp.attempts",
+            "keyPattern": {
+              "tenant_id": 1,
+              "event_id": 1,
+              "ts": -1,
+              "_id": -1
+            },
+            "indexName": "tenant_event_ts_idx",
+            "isMultiKey": false,
+            "multiKeyPaths": {
+              "tenant_id": [],
+              "event_id": [],
+              "ts": [],
+              "_id": []
+            },
+            "isUnique": false,
+            "isSparse": false,
+            "isPartial": false,
+            "indexVersion": 2,
+            "direction": "forward",
+            "indexBounds": {
+              "tenant_id": [
+                "[\"851f684a-9c7e-4a67-8795-2c6c18c6d033\", \"851f684a-9c7e-4a67-8795-2c6c18c6d033\"]"
+              ],
+              "event_id": [
+                "[\"01a28828-fee7-7675-98bb-d8ca3c81e77c\", \"01a28828-fee7-7675-98bb-d8ca3c81e77c\"]"
+              ],
+              "ts": [
+                "[new Date(1797580752612), new Date(-9223372036854775808)]"
+              ],
+              "_id": [
+                "[MaxKey, MinKey]"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "endpoint + status + event",
+      "filter": {
+        "tenant_id": "851f684a-9c7e-4a67-8795-2c6c18c6d033",
+        "endpoint_id": "2e1df8e9-9dba-435c-8452-ec2fd3bd28f7",
+        "status": "failure",
+        "event_id": "01a28828-fee7-7675-98bb-d8ca3c81e77c"
+      },
+      "summary": {
+        "ok": true,
+        "stages": [
+          "LIMIT",
+          "FETCH",
+          "IXSCAN"
+        ],
+        "indexes": [
+          "tenant_event_ts_idx"
+        ],
+        "problems": [],
+        "returned": 3,
+        "keysExamined": 4,
+        "docsExamined": 4
+      },
+      "winningPlan": {
+        "isCached": false,
+        "stage": "LIMIT",
+        "limitAmount": 51,
+        "inputStage": {
+          "stage": "FETCH",
+          "filter": {
+            "$and": [
+              {
+                "endpoint_id": {
+                  "$eq": "2e1df8e9-9dba-435c-8452-ec2fd3bd28f7"
+                }
+              },
+              {
+                "status": {
+                  "$eq": "failure"
+                }
+              }
+            ]
+          },
+          "nss": "wdp.attempts",
+          "inputStage": {
+            "stage": "IXSCAN",
+            "nss": "wdp.attempts",
+            "keyPattern": {
+              "tenant_id": 1,
+              "event_id": 1,
+              "ts": -1,
+              "_id": -1
+            },
+            "indexName": "tenant_event_ts_idx",
+            "isMultiKey": false,
+            "multiKeyPaths": {
+              "tenant_id": [],
+              "event_id": [],
+              "ts": [],
+              "_id": []
+            },
+            "isUnique": false,
+            "isSparse": false,
+            "isPartial": false,
+            "indexVersion": 2,
+            "direction": "forward",
+            "indexBounds": {
+              "tenant_id": [
+                "[\"851f684a-9c7e-4a67-8795-2c6c18c6d033\", \"851f684a-9c7e-4a67-8795-2c6c18c6d033\"]"
+              ],
+              "event_id": [
+                "[\"01a28828-fee7-7675-98bb-d8ca3c81e77c\", \"01a28828-fee7-7675-98bb-d8ca3c81e77c\"]"
+              ],
+              "ts": [
+                "[MaxKey, MinKey]"
+              ],
+              "_id": [
+                "[MaxKey, MinKey]"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "endpoint + status + event, after a cursor",
+      "filter": {
+        "tenant_id": "851f684a-9c7e-4a67-8795-2c6c18c6d033",
+        "endpoint_id": "2e1df8e9-9dba-435c-8452-ec2fd3bd28f7",
+        "status": "failure",
+        "event_id": "01a28828-fee7-7675-98bb-d8ca3c81e77c",
+        "ts": {
+          "$lte": "2026-12-18T07:59:12.612Z"
+        },
+        "$nor": [
+          {
+            "ts": "2026-12-18T07:59:12.612Z",
+            "_id": {
+              "$gte": "6b24e7d0861837849095603f"
+            }
+          }
+        ]
+      },
+      "summary": {
+        "ok": true,
+        "stages": [
+          "LIMIT",
+          "FETCH",
+          "IXSCAN"
+        ],
+        "indexes": [
+          "tenant_event_ts_idx"
+        ],
+        "problems": [],
+        "returned": 3,
+        "keysExamined": 4,
+        "docsExamined": 4
+      },
+      "winningPlan": {
+        "isCached": false,
+        "stage": "LIMIT",
+        "limitAmount": 51,
+        "inputStage": {
+          "stage": "FETCH",
+          "filter": {
+            "$and": [
+              {
+                "$nor": [
+                  {
+                    "$and": [
+                      {
+                        "_id": {
+                          "$gte": "6b24e7d0861837849095603f"
+                        }
+                      },
+                      {
+                        "ts": {
+                          "$eq": "2026-12-18T07:59:12.612Z"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "endpoint_id": {
+                  "$eq": "2e1df8e9-9dba-435c-8452-ec2fd3bd28f7"
+                }
+              },
+              {
+                "status": {
+                  "$eq": "failure"
+                }
+              }
+            ]
+          },
+          "nss": "wdp.attempts",
+          "inputStage": {
+            "stage": "IXSCAN",
+            "nss": "wdp.attempts",
+            "keyPattern": {
+              "tenant_id": 1,
+              "event_id": 1,
+              "ts": -1,
+              "_id": -1
+            },
+            "indexName": "tenant_event_ts_idx",
+            "isMultiKey": false,
+            "multiKeyPaths": {
+              "tenant_id": [],
+              "event_id": [],
+              "ts": [],
+              "_id": []
+            },
+            "isUnique": false,
+            "isSparse": false,
+            "isPartial": false,
+            "indexVersion": 2,
+            "direction": "forward",
+            "indexBounds": {
+              "tenant_id": [
+                "[\"851f684a-9c7e-4a67-8795-2c6c18c6d033\", \"851f684a-9c7e-4a67-8795-2c6c18c6d033\"]"
+              ],
+              "event_id": [
+                "[\"01a28828-fee7-7675-98bb-d8ca3c81e77c\", \"01a28828-fee7-7675-98bb-d8ca3c81e77c\"]"
+              ],
+              "ts": [
+                "[new Date(1797580752612), new Date(-9223372036854775808)]"
+              ],
+              "_id": [
+                "[MaxKey, MinKey]"
+              ]
+            }
+          }
+        }
+      }
+    }
+  ]
+}

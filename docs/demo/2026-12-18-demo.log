@@ -1,0 +1,32 @@
+
+=== Scene 1 ===
+[   0.2 s] Registered endpoint 2e1df8e9-9dba-435c-8452-ec2fd3bd28f7. Open it in the dashboard (Endpoints) to watch its circuit chip, and the Delivery log to watch the attempts.
+[   0.2 s] The receiver is down: every call to it answers 503. Sending 30 events, 2 a second...
+[   4.5 s] The circuit is OPEN: the worker stops calling the receiver, and parks its jobs without using up their attempts.
+[  16.1 s] Every event was accepted (202): failed attempts are retried with backoff.
+[  26.1 s] The receiver is back. Once the cooldown ends, one probe goes through; its success closes the circuit and the parked deliveries resume.
+[  36.0 s] The circuit is CLOSED again.
+Scene 1, Receiver down: retries, the breaker opening and closing, deliveries resuming: PASS
+  + 30 events sent while the receiver was down
+  + 20 failed attempts during the outage
+  + circuit seen open
+  + 30 of 30 events delivered
+  + circuit closed at the end
+
+=== Scene 2 ===
+[  36.1 s] Sent event 01a28829-8ae1-728a-9b00-fb3a6f52e171 to a receiver that takes 5 s to answer. Its webhook-id is a133d630c7151c1cc37152fbcfb37dda39421624067e01fef30e8532460eb050.
+[  38.2 s] The call is open: killed the worker with SIGKILL and started again. The job was never acked, so the broker hands it out again.
+[  45.7 s] In the Delivery log (filter by the event id): one successful attempt. The receiver saw the webhook-id twice and can deduplicate on it.
+Scene 2, Worker killed mid-delivery: nothing lost: PASS
+  + the receiver saw webhook-id a133d630c7151c1cc37152fbcfb37dda39421624067e01fef30e8532460eb050 2 times: the call cut by the kill, then its redelivery
+  + the delivery was logged as a success
+
+=== Scene 3 ===
+[  45.9 s] Sent the same event twice with Idempotency-Key demo-mxsp5an0-order-42: 01a28829-b124-76db-89cd-eb6360554553, then 01a28829-b124-76db-89cd-eb6360554553.
+[  45.9 s] The same key with another body answered 422.
+Scene 3, The same Idempotency-Key twice: one event: PASS
+  + the repeated key returned the same event_id 01a28829-b124-76db-89cd-eb6360554553
+  + the same key with another body was refused with 422
+  + one delivery, received once
+
+Demo PASSED

@@ -1,0 +1,7 @@
+# One event traced through every service by its event_id (01a2886f-e5b8-75cb-baf5-71407cc69130), demo scene 3:
+# docker compose logs --timestamps api relay dispatcher worker | grep <event_id>, sorted by time.
+api-1         | 2026-12-18T09:16:04.410339717Z [Nest] 1  - 12/18/2026, 9:16:04 AM   DEBUG [EventsController] event accepted { event_id: '01a2886f-e5b8-75cb-baf5-71407cc69130', tenant_id: '851f684a-9c7e-4a67-8795-2c6c18c6d033', created: true }
+api-1         | 2026-12-18T09:16:04.412541592Z [Nest] 1  - 12/18/2026, 9:16:04 AM   DEBUG [EventsController] event accepted { event_id: '01a2886f-e5b8-75cb-baf5-71407cc69130', tenant_id: '851f684a-9c7e-4a67-8795-2c6c18c6d033', created: false }
+relay-1       | 2026-12-18T09:16:04.472818883Z [Nest] 1  - 12/18/2026, 9:16:04 AM   DEBUG [RelayRunner] event published { event_id: '01a2886f-e5b8-75cb-baf5-71407cc69130', tenant_id: '851f684a-9c7e-4a67-8795-2c6c18c6d033' }
+dispatcher-1  | 2026-12-18T09:16:04.493544633Z [Nest] 1  - 12/18/2026, 9:16:04 AM   DEBUG [DispatcherRunner] event dispatched { event_id: '01a2886f-e5b8-75cb-baf5-71407cc69130', tenant_id: '851f684a-9c7e-4a67-8795-2c6c18c6d033', jobs: 1 }
+worker-1      | 2026-12-18T09:16:04.498468508Z [Nest] 1  - 12/18/2026, 9:16:04 AM   DEBUG [WorkerRunner] delivery attempt succeeded { event_id: '01a2886f-e5b8-75cb-baf5-71407cc69130', tenant_id: '851f684a-9c7e-4a67-8795-2c6c18c6d033', delivery_id: '12666b369c616bc734badb62493bd1cfaefe377359e086239e26ca6db9f5f68b', attempt_no: 1, status: 200, latency_ms: 2 }

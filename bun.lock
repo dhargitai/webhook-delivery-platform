@@ -142,6 +142,7 @@
       "version": "0.0.1",
       "dependencies": {
         "@wdp/core": "workspace:*",
+        "@wdp/domain": "workspace:*",
         "@wdp/messaging": "workspace:*",
         "kysely": "^0.29.8",
         "mongodb": "^7.8.0",

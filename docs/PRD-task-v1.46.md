@@ -1,8 +1,8 @@
 **Status:** Approved
-**Date:** 2026-12-17
+**Date:** 2026-12-18
 **Author:** David Hargitai
-**Version:** 1.45
-**Source PRD:** PRD-v1.17
+**Version:** 1.46
+**Source PRD:** PRD-v1.18
 
 # Implementation Tasks: Multi-tenant Webhook Delivery Platform
 
@@ -775,17 +775,35 @@ Run at least 10,000 events through fault injection (killed workers and a failing
 - [x] Zero lost events
 - [x] Zero duplicate dispatches, apart from documented at-least-once repeats
 
-### Task 46: Scripted three-scene demo and results ⬜
+### Task 46: Scripted three-scene demo and results ✅
 
 **Original Story:** PRD success criteria
 **Scope:** docs, tests
 **Blocked by:** Tasks 30, 35, 42, 43, 44, 45
 
 **What to build:**
-The demo script (retries and breaker, killed worker, duplicate `Idempotency-Key`), the README results table, and saved `explain()` outputs.
+The demo script (retries and breaker, killed worker, duplicate `Idempotency-Key`), the README results table, and saved `explain()` outputs. Built as follows (decided with the user: the demo is a TypeScript command whose scenes take ports, not a shell script, so the public deployment of Task 52 can drive the same scenes from the dashboard; the scenes are judged, and the command fails on a failed scene; the GitLab CI and k3s notes stay the next step, one row of the scale-up table). The mock receiver gained an outage switch: `PUT /outages/:key` makes every `/hook/:key/...` answer `503` at once, whatever its query asks, until `DELETE /outages/:key` lifts it, so one endpoint goes down and comes back without a new URL and without stopping a container; it is keyed per path, so one tenant's outage never touches another's, counts each refused webhook as received and failed, and survives a stats reset. The ops `demo` command (`bun run --cwd apps/ops demo -- --api-key <key> [--scene 1|2|3|all]`) runs on the host, since scene 2 kills worker containers, against a Compose stack at `TIME_SCALE=30 RETRY_MIN_DELAY_MS=500`, as the tenant `seed` creates: Postgres and MongoDB are not published to the host, so every observation goes through the public API and the receiver's port. Each scene is a driver over ports (`DemoApi`, `ReceiverControl`, `WorkerKiller`, a clock and a narrator) that hands what it saw to a pure judge (`judgeOutageScene`, `judgeWorkerKillScene`, `judgeIdempotencyScene`), which returns PASS or FAIL with its evidence. Scene 1 sends 30 events at 2 a second to a receiver that is down, waits until `GET /v1/endpoints/:id/circuit` reads open, holds it 10 s for the viewer, lifts the outage, and waits until the circuit is closed and every event delivered. Scene 2 sends one event to a receiver that takes 5 s, kills every worker with `SIGKILL` once the receiver has seen its `webhook-id` (`deliveryId` from `@wdp/domain`), and starts them again (`docker kill` counts as a manual stop, so the restart policy would leave them down); it passes when the receiver saw the `webhook-id` twice and the log holds a success under it alone. Scene 3 sends one event twice under one key and once with another body, and passes on one `event_id`, a `422`, one delivery and one receiver hit. Every run gets its own receiver keys and event types (`sceneEventType`): a second run on the same stack found the first run's scene 3 endpoint still subscribed to a shared type, so its event fanned out twice. The narration goes to stderr with timestamps, saying where to look in the dashboard, and the JSON report to stdout. The run of 2026-12-18 (`docs/demo/`) passed all three scenes from a clean stack in 46 s, and again on the same stack after the event-type fix. `test/delivery.e2e-spec.ts` gained the README's planned end-to-end case, with the worker's breaker at 10 samples and a 2 s cooldown and a 3 s deferral budget: a dead receiver's circuit opens, no call reaches it while a read through the API, sent later, still answers open (a bound on this process's clock alone: the first version compared `open_until`, from Redis's clock in its container, with the test's, and failed once in 13 runs), calls resume after, and every event is delivered with no `circuit_open` failure logged. The ops `explain` command (`docker compose run --rm explain`, a `tools`-profile service) explains the 16 queries `GET /v1/attempts` can send (every filter combination, each with and without a cursor), built by `attemptLogQuery`, against the stack's own log, sampled so every filter walks real rows (the busiest tenant, its busiest endpoint, that endpoint's most retried event, a cursor 10 attempts down), and judges each with `summarizePlan`: an index scan, no sort stage, no `COLLSCAN`; `docs/explain/2026-12-18.json` holds all 16 passing. The PRD's security criterion had no example to check, so `docs/verify-webhook.mjs` is a standalone verifier on `node:crypto` alone, which a spec runs against the real `SignatureService`, rotation, the 5-minute window and a non-numeric timestamp included. The README gained a Demo section, "Results against the PRD" (one row per success criterion with its measured number and source; the worker's metrics and one event's trace are saved in `docs/demo/`), and "Scale-up paths" (one row per simplification). Not handled: the scene drivers have no unit tests (their judges do; the recorded runs exercise them); the explain outputs come from 52 attempts, so they show which index serves a query, not its cost at volume; the worker's counters cover only the time since its last start, which scene 2 resets; a restarted worker can come up on the other port of its range (3002), which `docker compose port worker 3001` tells; the receiver's outage switch has no auth, which Task 52 must add before it is public.
 
 **Acceptance Criteria:**
 
-- [ ] All three scenes run from a clean `docker compose up`
-- [ ] The results table holds measured numbers
-- [ ] A scale-up path is written for each simplification
+- [x] All three scenes run from a clean `docker compose up`
+- [x] The results table holds measured numbers
+- [x] A scale-up path is written for each simplification
+
+### Phase 5: Public demo deployment
+
+### Task 52: Public demo deployment ⬜
+
+**Original Story:** Portfolio (no numbered story)
+**Scope:** `api`, `ops`, `dashboard`, `mock-receiver`, Compose, CI
+**Blocked by:** Task 46
+
+**What to build:**
+Deploy the whole stack where anyone with the link can run the three demo scenes without being able to abuse it. Outline decided with the user, details left to this task's own plan: a guest sign-in (behind Cloudflare Turnstile) creates a sandbox tenant that expires after 1 h, with a nightly reset; in public mode an endpoint may target only the internal mock receiver, so the platform cannot send traffic anywhere else; the scenes are started from "Run scene N" buttons in the dashboard through a guarded API route, which drives Task 46's scene functions; the worker kill of scene 2 goes through a small internal chaos sidecar, the only service holding the Docker socket, with one action (kill one worker replica) and a site-wide cooldown, behind the `WorkerKiller` port; one scene run at a time across the site (a Redis lock), a per-tenant event quota on top of the ingest limit, and a per-IP rate limit at the reverse proxy; the receiver's outage switch and statistics reachable only inside the network; Docker Compose with Caddy for TLS on one VM (a VPS or Google Compute Engine; Cloud Run does not fit the long-running workers and broker); the unit, integration and end-to-end suites in GitHub Actions, the README linking their badge and the recorded results.
+
+**Acceptance Criteria:**
+
+- [ ] A visitor can run each scene from the dashboard and see its verdict
+- [ ] A visitor cannot make the platform call any host but the mock receiver
+- [ ] Concurrent visitors cannot exceed the run lock, the quotas or the rate limit
+- [ ] The suites run in CI on every push

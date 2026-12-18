@@ -4,8 +4,10 @@ import type { AddressInfo } from 'node:net';
 import { type INestApplicationContext, Logger } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
+import { REDIS } from '@wdp/common';
 import {
   type AttemptView,
+  CircuitBreaker,
   createDatabase,
   DashboardTokens,
   type Database,
@@ -50,6 +52,21 @@ interface Received {
   body: string;
 }
 
+// The PRD's breaker trips on 20 samples and cools down for 30 s. Here it is 10
+// and 2 s, unjittered, so the circuit opens and reopens within a test, while
+// the other tests' endpoints, which fail at most twice, never reach the
+// minimum. The deferral budget stays above the cooldown, as the PRD's 40 s is
+// above its 30 s, so a job parked on the open circuit uses up no attempt.
+const BREAKER_MIN_SAMPLES = 10;
+const BREAKER_COOLDOWN_MS = 2_000;
+const CIRCUIT_DEFERRAL_BUDGET_MS = 3_000;
+// More events than samples, so the circuit trips on first attempts alone.
+const OUTAGE_EVENTS = 12;
+// How often the circuit is read through its cooldown.
+const COOLDOWN_POLL_MS = 100;
+// How long a call the breaker allowed just before it tripped may take to land.
+const IN_FLIGHT_GRACE_MS = 500;
+
 /**
  * Phase 2's first slice, with the real apps: API -> Postgres outbox -> relay
  * -> RabbitMQ -> dispatcher -> lane queue -> worker -> a receiver that checks
@@ -74,6 +91,10 @@ describe('first delivery (e2e)', () => {
   const received: Received[] = [];
   // Requests so far per webhook id, for the path that fails before it recovers.
   const hits = new Map<string, number>();
+  // The path that is down until a test brings it back, and when each request
+  // to it arrived.
+  let outageDown = false;
+  const outageCalls: number[] = [];
 
   beforeAll(async () => {
     testDb = await createTestDatabase(inject('postgresAdminUrl'));
@@ -98,6 +119,10 @@ describe('first delivery (e2e)', () => {
           const count = (hits.get(id) ?? 0) + 1;
           hits.set(id, count);
           res.statusCode = count <= 2 ? 503 : 200;
+        }
+        if (req.url === '/outage') {
+          outageCalls.push(Date.now());
+          res.statusCode = outageDown ? 503 : 200;
         }
         if (req.url === '/alternating') {
           // Fails every odd-numbered request of a delivery: the first try of
@@ -131,6 +156,7 @@ describe('first delivery (e2e)', () => {
     // The PRD's test settings: retry delays divided by 1000, none below 20 ms.
     process.env.TIME_SCALE = '1000';
     process.env.RETRY_MIN_DELAY_MS = '20';
+    process.env.CIRCUIT_DEFERRAL_BUDGET_MS = String(CIRCUIT_DEFERRAL_BUDGET_MS);
 
     const { AppModule } = await import('../apps/api/src/app.module.js');
     const { configureApp } = await import('../apps/api/src/configure-app.js');
@@ -139,6 +165,7 @@ describe('first delivery (e2e)', () => {
       await import('../apps/dispatcher/src/dispatcher.module.js');
     const { WorkerModule } =
       await import('../apps/worker/src/worker.module.js');
+    const { CIRCUIT_BREAKER } = await import('../apps/worker/src/tokens.js');
     const { GatewayModule } =
       await import('../apps/gateway/src/gateway.module.js');
     const { configureGateway } =
@@ -151,13 +178,27 @@ describe('first delivery (e2e)', () => {
     configureApp(api);
     await api.init();
 
-    for (const module of [RelayModule, DispatcherModule, WorkerModule]) {
+    for (const module of [RelayModule, DispatcherModule]) {
       const service = await Test.createTestingModule({
         imports: [module],
       }).compile();
       await service.init();
       services.push(service);
     }
+    const worker = await Test.createTestingModule({ imports: [WorkerModule] })
+      .overrideProvider(CIRCUIT_BREAKER)
+      .useFactory({
+        inject: [REDIS],
+        factory: (client: ConstructorParameters<typeof CircuitBreaker>[0]) =>
+          new CircuitBreaker(client, {
+            minSamples: BREAKER_MIN_SAMPLES,
+            baseCooldownMs: BREAKER_COOLDOWN_MS,
+            jitter: 0,
+          }),
+      })
+      .compile();
+    await worker.init();
+    services.push(worker);
 
     // Socket.IO needs a real HTTP server, so the gateway listens.
     const gatewayModule = await Test.createTestingModule({
@@ -537,6 +578,84 @@ describe('first delivery (e2e)', () => {
       [2, 'failure'],
       [3, 'success'],
     ]);
+  });
+
+  it('opens the circuit of a dead receiver, calls it no more until it can reopen, and delivers every event once it is back', async () => {
+    const { key } = await seedTenant();
+    const endpoint = await registerEndpoint(key, '/outage', ['invoice.paid']);
+    const circuit = async () =>
+      (
+        await request(api.getHttpServer())
+          .get(`/v1/endpoints/${endpoint.id}/circuit`)
+          .set('Authorization', `Bearer ${key}`)
+      ).body as { state: string; open_until: string | null };
+    outageDown = true;
+
+    const eventIds: string[] = [];
+    for (let i = 0; i < OUTAGE_EVENTS; i++) {
+      eventIds.push(await postEvent(key, 'invoice.paid'));
+    }
+
+    // Read as the dashboard reads it: through the API.
+    await eventually(async () => {
+      expect((await circuit()).state).toBe('open');
+    });
+    const seenOpenAt = Date.now();
+    outageDown = false;
+
+    // Then through the cooldown, noting when the last read that still
+    // answered open was sent. Every timestamp here is this process's own, so
+    // the test never compares its clock with the one in Redis's container.
+    let lastOpenReadSentAt = seenOpenAt;
+    for (;;) {
+      const sentAt = Date.now();
+      if ((await circuit()).state !== 'open') break;
+      lastOpenReadSentAt = sentAt;
+      await new Promise((resolve) => setTimeout(resolve, COOLDOWN_POLL_MS));
+    }
+
+    await eventually(
+      async () => {
+        const logged = await request(api.getHttpServer())
+          .get(`/v1/attempts?endpoint_id=${endpoint.id}&limit=200`)
+          .set('Authorization', `Bearer ${key}`);
+        const items = logged.body.data as AttemptView[];
+        const delivered = new Set(
+          items.filter((a) => a.status === 'success').map((a) => a.event_id),
+        );
+        expect([...delivered].sort()).toEqual([...eventIds].sort());
+        expect(items.some((a) => a.status === 'failure')).toBe(true);
+        expect((await circuit()).state).toBe('closed');
+      },
+      { timeoutMs: 20_000 },
+    );
+
+    // Waiting on the open circuit used up no attempt: the cooldown is within
+    // the deferral budget, so no denial was turned into a failed attempt.
+    const logged = await request(api.getHttpServer())
+      .get(`/v1/attempts?endpoint_id=${endpoint.id}&limit=200`)
+      .set('Authorization', `Bearer ${key}`);
+    expect(
+      (logged.body.data as AttemptView[]).filter((a) =>
+        (a.error ?? '').startsWith('circuit_open'),
+      ),
+    ).toEqual([]);
+
+    // A read sent at a given moment answered open, so no call started before
+    // it can have been allowed: none reached the receiver. Calls the breaker
+    // allowed before it tripped may still land just after it was seen open,
+    // hence the grace. Each stray call shows when it came.
+    const duringCooldown = outageCalls
+      .filter(
+        (t) => t > seenOpenAt + IN_FLIGHT_GRACE_MS && t < lastOpenReadSentAt,
+      )
+      .map((t) => ({
+        afterSeenOpenMs: t - seenOpenAt,
+        beforeLastOpenReadMs: lastOpenReadSentAt - t,
+      }));
+    expect(duringCooldown).toEqual([]);
+    // And calls resumed once it could reopen: the probe, then the rest.
+    expect(outageCalls.some((t) => t > lastOpenReadSentAt)).toBe(true);
   });
 
   it('delivers once when the same Idempotency-Key is sent twice', async () => {
