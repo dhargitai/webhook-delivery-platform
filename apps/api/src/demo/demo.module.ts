@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { type ConfigType } from '@nestjs/config';
 import { REDIS } from '@wdp/common';
+import { GuestQuota } from '@wdp/core';
 import type { SceneResult } from '@wdp/demo';
 import type { Redis } from 'ioredis';
 import { appConfig } from '../config/app.config.js';
@@ -71,6 +72,7 @@ class UnconfiguredSceneRunner extends SceneRunner {
         DemoRunLock,
         DemoRunStore,
         SceneRunner,
+        GuestQuota,
         demoConfig.KEY,
       ],
       useFactory: (
@@ -78,11 +80,14 @@ class UnconfiguredSceneRunner extends SceneRunner {
         lock: DemoRunLock,
         store: DemoRunStore,
         runner: SceneRunner,
+        quota: GuestQuota,
         demo: ConfigType<typeof demoConfig>,
       ) =>
         new DemoRunsService(tenants, lock, store, runner, {
           enabled: demo.scenes !== null,
           lockTtlMs: LOCK_TTL_MS,
+          quota,
+          maxRuns: demo.limits.runs,
         }),
     },
   ],

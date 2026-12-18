@@ -2,6 +2,7 @@ import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import {
   type DashboardTokens,
   generatePassword,
+  type GuestQuota,
   hashPassword,
   type IssuedDashboardToken,
 } from '@wdp/core';
@@ -32,6 +33,7 @@ export class GuestsService {
   constructor(
     private readonly guests: GuestsRepository,
     private readonly tokens: DashboardTokens,
+    private readonly quota: GuestQuota,
     private readonly settings: GuestsSettings,
     private readonly hash: (password: string) => Promise<string> = hashPassword,
   ) {
@@ -61,6 +63,9 @@ export class GuestsService {
     if (!result.created) {
       throw new GuestCapacityReachedError(result.retryAfterSeconds);
     }
+    // Its quotas live as long as it does, and mark the tenant as a guest for
+    // the routes that count them.
+    await this.quota.open(result.tenantId, this.settings.ttlSeconds);
     return this.tokens.issue({
       userId: result.userId,
       tenantId: result.tenantId,

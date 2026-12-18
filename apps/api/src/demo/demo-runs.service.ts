@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { Logger } from '@nestjs/common';
+import type { GuestQuota } from '@wdp/core';
 import {
   DemoBusyError,
   DemoNotAvailableError,
   DemoRunNotFoundError,
+  GuestQuotaExceededError,
 } from '@wdp/domain';
 import type { DemoRunLock } from './demo-run-lock.js';
 import type { DemoRun, DemoRunStore, DemoScene } from './demo-run-store.js';
@@ -15,6 +17,9 @@ export interface DemoRunSettings {
   enabled: boolean;
   /** The longest a run may hold the site-wide lock. */
   lockTtlMs: number;
+  /** Where a guest's runs are counted, and how many it may start. */
+  quota: GuestQuota;
+  maxRuns: number;
 }
 
 const errorText = (error: unknown) =>
@@ -42,6 +47,11 @@ export class DemoRunsService {
   async start(tenantId: string, scene: DemoScene): Promise<string> {
     if (!this.settings.enabled || !(await this.tenants.isLiveGuest(tenantId))) {
       throw new DemoNotAvailableError();
+    }
+    // Before the lock, so a guest past its quota never holds up the others.
+    const { quota, maxRuns } = this.settings;
+    if ((await quota.take(tenantId, 'runs', maxRuns)) === 'exceeded') {
+      throw new GuestQuotaExceededError('runs', maxRuns);
     }
     const runId = randomUUID();
     const lock = await this.lock.acquire(runId, this.settings.lockTtlMs);

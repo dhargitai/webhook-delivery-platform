@@ -26,6 +26,9 @@ describe('api env schema', () => {
       DEMO_MAX_GUESTS: 10,
       DEMO_GUEST_TTL_SECONDS: 3600,
       DEMO_GUEST_PURGE_INTERVAL_MS: 60_000,
+      DEMO_GUEST_MAX_EVENTS: 400,
+      DEMO_GUEST_MAX_ENDPOINTS: 20,
+      DEMO_GUEST_MAX_RUNS: 10,
       MONGO_DB: 'wdp',
       DASHBOARD_ORIGIN: 'http://localhost:5173',
     });

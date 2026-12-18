@@ -9,6 +9,11 @@ export const demoConfig = registerAs('demo', () => {
     maxGuests: env.DEMO_MAX_GUESTS,
     ttlSeconds: env.DEMO_GUEST_TTL_SECONDS,
     purgeIntervalMs: env.DEMO_GUEST_PURGE_INTERVAL_MS,
+    limits: {
+      events: env.DEMO_GUEST_MAX_EVENTS,
+      endpoints: env.DEMO_GUEST_MAX_ENDPOINTS,
+      runs: env.DEMO_GUEST_MAX_RUNS,
+    },
     // Scene runs need all four; any one missing leaves them off.
     scenes:
       env.DEMO_RECEIVER_URL !== undefined &&

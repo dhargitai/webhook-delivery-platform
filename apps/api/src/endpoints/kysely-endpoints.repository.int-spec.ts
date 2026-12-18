@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { createDatabase, type Database, type SealedSecret } from '@wdp/core';
 import { createTestDatabase, type TestDatabase } from '@wdp/core/testing';
 import { type Kysely, sql } from 'kysely';
+import { GuestQuotaExceededError } from '@wdp/domain';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { KyselyEndpointsRepository } from './kysely-endpoints.repository.js';
 
@@ -532,6 +533,69 @@ describe('KyselyEndpointsRepository (real Postgres)', () => {
         'a',
         'b',
       ]);
+    });
+  });
+
+  describe("a public demo guest's endpoint limit", () => {
+    async function createGuest(): Promise<string> {
+      const row = await db
+        .insertInto('tenants')
+        .values({
+          name: `guest-${randomUUID()}`,
+          guest_expires_at: sql<Date>`now() + interval '1 hour'`,
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      return row.id;
+    }
+
+    const count = async (tenantId: string) =>
+      (
+        await db
+          .selectFrom('endpoints')
+          .select('id')
+          .where('tenant_id', '=', tenantId)
+          .execute()
+      ).length;
+
+    it('stores nothing past the limit for a guest, and says so', async () => {
+      const guest = await createGuest();
+      await repo.create(guest, randomUUID(), input, aSealedSecret(), {
+        guestLimit: 1,
+      });
+
+      await expect(
+        repo.create(guest, randomUUID(), input, aSealedSecret(), {
+          guestLimit: 1,
+        }),
+      ).rejects.toBeInstanceOf(GuestQuotaExceededError);
+      expect(await count(guest)).toBe(1);
+    });
+
+    it('never lets concurrent registrations past the limit', async () => {
+      const guest = await createGuest();
+
+      await Promise.allSettled(
+        Array.from({ length: 8 }, () =>
+          repo.create(guest, randomUUID(), input, aSealedSecret(), {
+            guestLimit: 3,
+          }),
+        ),
+      );
+
+      expect(await count(guest)).toBe(3);
+    });
+
+    it('does not limit a tenant that is not a guest', async () => {
+      const tenantId = await createTenant();
+
+      for (let i = 0; i < 3; i++) {
+        await repo.create(tenantId, randomUUID(), input, aSealedSecret(), {
+          guestLimit: 1,
+        });
+      }
+
+      expect(await count(tenantId)).toBe(3);
     });
   });
 });

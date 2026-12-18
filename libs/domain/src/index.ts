@@ -7,6 +7,7 @@ export { DemoRunNotFoundError } from './demo-run-not-found-error.js';
 export { EndpointNotFoundError } from './endpoint-not-found-error.js';
 export { EventNotFoundError } from './event-not-found-error.js';
 export { GuestCapacityReachedError } from './guest-capacity-reached-error.js';
+export { GuestQuotaExceededError } from './guest-quota-exceeded-error.js';
 export { GuestSignInDisabledError } from './guest-sign-in-disabled-error.js';
 export { IdempotencyConflictError } from './idempotency-conflict-error.js';
 export { InvalidCredentialsError } from './invalid-credentials-error.js';

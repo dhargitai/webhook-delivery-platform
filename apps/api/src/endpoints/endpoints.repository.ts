@@ -39,12 +39,17 @@ export abstract class EndpointsRepository {
    * Stores the endpoint under `id`, chosen by the caller because the sealed
    * secret is bound to it. The secret is stored sealed only, and never read
    * back through this contract: the returned `Endpoint` has no secret.
+   *
+   * With `guestLimit`, a public demo guest that already has that many
+   * endpoints gets `GuestQuotaExceededError` and nothing is stored; the count
+   * and the insert act as one. Other tenants have no limit.
    */
   abstract create(
     tenantId: string,
     id: string,
     input: NewEndpoint,
     signingSecret: SealedSecret,
+    options?: { guestLimit?: number },
   ): Promise<Endpoint>;
 
   /**

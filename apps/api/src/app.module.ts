@@ -17,6 +17,7 @@ import { ssrfConfig } from './config/ssrf.config.js';
 import { DemoModule } from './demo/demo.module.js';
 import { EndpointsModule } from './endpoints/endpoints.module.js';
 import { EventsModule } from './events/events.module.js';
+import { GuestQuotaModule } from './guests/guest-quota.module.js';
 import { GuestsModule } from './guests/guests.module.js';
 import { InfrastructureModule } from './infrastructure/infrastructure.module.js';
 
@@ -39,6 +40,7 @@ import { InfrastructureModule } from './infrastructure/infrastructure.module.js'
       validationSchema: envSchema,
     }),
     InfrastructureModule,
+    GuestQuotaModule,
     AuthModule,
     EndpointsModule,
     EventsModule,

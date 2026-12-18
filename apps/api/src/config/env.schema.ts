@@ -100,6 +100,13 @@ const envFields = z.object({
     .int()
     .positive()
     .default(60_000),
+  // What one guest may do: send events (replays included) and run scenes,
+  // in its whole life, and have endpoints, at once. Every scene run registers
+  // one endpoint and sends up to 30 events. Past a limit the answer is 429; a
+  // fresh guest session from the invite link starts with full ones.
+  DEMO_GUEST_MAX_EVENTS: z.coerce.number().int().positive().default(400),
+  DEMO_GUEST_MAX_ENDPOINTS: z.coerce.number().int().positive().default(20),
+  DEMO_GUEST_MAX_RUNS: z.coerce.number().int().positive().default(10),
   // What a guest's scene run reaches, all inside the network: the mock
   // receiver as the worker calls it (the base of the scenes' endpoints), the
   // receiver's outage switch and statistics, and the worker's kill route with

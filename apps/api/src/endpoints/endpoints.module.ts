@@ -8,6 +8,7 @@ import {
   SsrfGuard,
 } from '@wdp/core';
 import { Redis } from 'ioredis';
+import { demoConfig } from '../config/demo.config.js';
 import { secretsConfig } from '../config/secrets.config.js';
 import { ssrfConfig } from '../config/ssrf.config.js';
 import {
@@ -16,7 +17,7 @@ import {
 } from './circuit-status.reader.js';
 import { EndpointsController } from './endpoints.controller.js';
 import { EndpointsRepository } from './endpoints.repository.js';
-import { EndpointsService } from './endpoints.service.js';
+import { EndpointsService, GUEST_ENDPOINT_LIMIT } from './endpoints.service.js';
 import { KyselyEndpointsRepository } from './kysely-endpoints.repository.js';
 
 @Module({
@@ -24,6 +25,12 @@ import { KyselyEndpointsRepository } from './kysely-endpoints.repository.js';
   providers: [
     EndpointsService,
     { provide: EndpointsRepository, useClass: KyselyEndpointsRepository },
+    {
+      provide: GUEST_ENDPOINT_LIMIT,
+      inject: [demoConfig.KEY],
+      useFactory: (demo: ConfigType<typeof demoConfig>) =>
+        demo.limits.endpoints,
+    },
     {
       // The same allowlist as the URL rules, so the dev mock receiver, which
       // sits on a private address, can still be registered, and in public

@@ -145,6 +145,12 @@ export {
 } from './outbox/outbox-relay.js';
 export { RelayLoop, type RelayLoopOptions } from './outbox/relay-loop.js';
 export {
+  GuestQuota,
+  type GuestQuotaAnswer,
+  type GuestQuotaKind,
+  RedisGuestQuota,
+} from './guest-quota.js';
+export {
   type DeliveryJob,
   DeliveryPublisher,
 } from './dispatch/delivery-publisher.js';

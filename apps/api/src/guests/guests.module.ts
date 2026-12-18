@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { type ConfigType } from '@nestjs/config';
 import { MONGO } from '@wdp/common';
-import { DashboardTokens } from '@wdp/core';
+import { DashboardTokens, GuestQuota } from '@wdp/core';
 import type { MongoClient } from 'mongodb';
 import { authConfig } from '../config/auth.config.js';
 import { demoConfig } from '../config/demo.config.js';
@@ -21,15 +21,17 @@ import { MongoGuestAttempts } from './mongo-guest-attempts.js';
     { provide: GuestsRepository, useClass: KyselyGuestsRepository },
     {
       provide: GuestsService,
-      inject: [GuestsRepository, authConfig.KEY, demoConfig.KEY],
+      inject: [GuestsRepository, GuestQuota, authConfig.KEY, demoConfig.KEY],
       useFactory: (
         guests: GuestsRepository,
+        quota: GuestQuota,
         auth: ConfigType<typeof authConfig>,
         demo: ConfigType<typeof demoConfig>,
       ) =>
         new GuestsService(
           guests,
           new DashboardTokens(auth.dashboardJwtSecret),
+          quota,
           demo,
         ),
     },

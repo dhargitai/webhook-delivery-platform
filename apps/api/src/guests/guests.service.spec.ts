@@ -1,4 +1,5 @@
 import { DashboardTokens } from '@wdp/core';
+import { FakeGuestQuota } from '@wdp/core/testing';
 import {
   GuestCapacityReachedError,
   GuestSignInDisabledError,
@@ -43,12 +44,15 @@ class FakeGuestsRepository extends GuestsRepository {
 function service(inviteCodes: readonly string[]) {
   const guests = new FakeGuestsRepository();
   const tokens = new DashboardTokens(SECRET);
+  const quota = new FakeGuestQuota();
   return {
     guests,
     tokens,
+    quota,
     signIn: new GuestsService(
       guests,
       tokens,
+      quota,
       { inviteCodes, maxGuests: 10, ttlSeconds: 3600 },
       (password) => Promise.resolve(`hashed:${password}`),
     ),
@@ -70,6 +74,14 @@ describe('GuestsService', () => {
     expect(guest).toMatchObject({ ttlSeconds: 3600, maxGuests: 10 });
     expect(guest?.name).toMatch(/^guest-/);
     expect(guest?.email).toMatch(/^guest-.+@guests\.invalid$/);
+  });
+
+  it("starts the guest's quotas, for as long as the guest lives", async () => {
+    const { quota, signIn } = service(['code']);
+
+    await signIn.signIn('code');
+
+    expect(quota.opened).toEqual([{ tenantId: 'tenant-1', ttlSeconds: 3600 }]);
   });
 
   it('gives each guest its own name and email', async () => {

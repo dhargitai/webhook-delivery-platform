@@ -6,6 +6,7 @@ import {
   DemoRunNotFoundError,
   EndpointNotFoundError,
   GuestCapacityReachedError,
+  GuestQuotaExceededError,
   IdempotencyConflictError,
   InvalidInviteError,
   InvalidCursorError,
@@ -174,6 +175,19 @@ describe('toProblem', () => {
 
     expect(problem.status).toBe(404);
     expect(problem.body).toMatchObject({ code });
+  });
+
+  it("maps a guest's used-up quota to 429, with no Retry-After since it never refills", () => {
+    const problem = toProblem(new GuestQuotaExceededError('events', 400));
+
+    expect(problem.status).toBe(429);
+    expect(problem.headers).toEqual({});
+    expect(problem.body).toMatchObject({
+      status: 429,
+      code: 'GUEST_QUOTA_EXCEEDED',
+      detail:
+        'This guest session has used all its 400 events. Open your invite link again for a fresh one.',
+    });
   });
 
   it('maps a rate limit to 429 with a Retry-After header', () => {

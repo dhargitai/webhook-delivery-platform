@@ -4,6 +4,7 @@ import {
   CircuitStatusUnavailableError,
   DemoBusyError,
   GuestCapacityReachedError,
+  GuestQuotaExceededError,
   IdempotencyConflictError,
   InvalidInviteError,
   InvalidCredentialsError,
@@ -126,6 +127,9 @@ export function toProblem(exception: unknown): Problem {
       { detail: exception.message, code: exception.code },
       { 'Retry-After': String(exception.retryAfterSeconds) },
     );
+  }
+  if (exception instanceof GuestQuotaExceededError) {
+    return problem(429, { detail: exception.message, code: exception.code });
   }
   if (exception instanceof RateLimitExceededError) {
     return problem(

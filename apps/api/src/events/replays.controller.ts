@@ -9,6 +9,7 @@ import {
 } from '@nestjs/common';
 import { CurrentTenant } from '../auth/current-tenant.decorator.js';
 import { ZodValidationPipe } from '../common/zod-validation.pipe.js';
+import { GuestEventQuotaGuard } from './guest-event-quota.guard.js';
 import { IngestRateLimitGuard } from './ingest-rate-limit.guard.js';
 import { type CreateReplayBody, createReplaySchema } from './replay.schemas.js';
 import { ReplaysService } from './replays.service.js';
@@ -18,7 +19,8 @@ import { ReplaysService } from './replays.service.js';
  * since it produces deliveries just as a new event does.
  */
 @Controller('events/:event_id/replays')
-@UseGuards(IngestRateLimitGuard)
+// In order: the rate limit, then a guest's event quota (replays count too).
+@UseGuards(IngestRateLimitGuard, GuestEventQuotaGuard)
 export class ReplaysController {
   constructor(private readonly replays: ReplaysService) {}
 

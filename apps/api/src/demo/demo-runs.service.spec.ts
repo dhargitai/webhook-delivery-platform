@@ -1,8 +1,10 @@
+import { FakeGuestQuota } from '@wdp/core/testing';
 import type { SceneResult } from '@wdp/demo';
 import {
   DemoBusyError,
   DemoNotAvailableError,
   DemoRunNotFoundError,
+  GuestQuotaExceededError,
 } from '@wdp/domain';
 import { describe, expect, it } from 'vitest';
 import { DemoRunLock, type LockAttempt } from './demo-run-lock.js';
@@ -123,15 +125,18 @@ function setUp(enabled = true) {
   const lock = new FakeLock();
   const store = new FakeStore();
   const runner = new FakeRunner();
+  const quota = new FakeGuestQuota();
+  for (const guest of tenants.guests)
+    quota.guests.set(guest, { events: 0, runs: 0 });
   const service = new DemoRunsService(
     tenants,
     lock,
     store,
     runner,
-    { enabled, lockTtlMs: 600_000 },
+    { enabled, lockTtlMs: 600_000, quota, maxRuns: 2 },
     () => new Date('2026-12-18T10:00:00.000Z'),
   );
-  return { tenants, lock, store, runner, service };
+  return { tenants, lock, store, runner, quota, service };
 }
 
 describe('DemoRunsService', () => {
@@ -208,6 +213,23 @@ describe('DemoRunsService', () => {
     await expect(refusal).rejects.toBeInstanceOf(DemoBusyError);
     await expect(refusal).rejects.toMatchObject({ retryAfterSeconds: 62 });
     expect(runner.seen).toHaveLength(1);
+  });
+
+  it('refuses a guest past its run quota, before taking the lock', async () => {
+    const { lock, runner, service } = setUp();
+    await service.start('guest-1', 3);
+    runner.finish({ pass: true, evidence: [], reasons: [] });
+    await service.settled();
+    await service.start('guest-1', 3);
+    runner.finish({ pass: true, evidence: [], reasons: [] });
+    await service.settled();
+
+    const refused = service.start('guest-1', 3);
+
+    await expect(refused).rejects.toBeInstanceOf(GuestQuotaExceededError);
+    await expect(refused).rejects.toMatchObject({ kind: 'runs', limit: 2 });
+    expect(lock.asked).toHaveLength(2);
+    expect(runner.seen).toHaveLength(2);
   });
 
   it('is not there for a tenant that is not a live guest', async () => {

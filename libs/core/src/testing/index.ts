@@ -13,3 +13,4 @@ export {
   testKek,
 } from './sealed-secret.js';
 export { testDashboardSecret } from './dashboard-auth.js';
+export { FakeGuestQuota } from './fake-guest-quota.js';
