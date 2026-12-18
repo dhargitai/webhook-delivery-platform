@@ -1,0 +1,283 @@
+# The public demo, as Coolify deploys it on one VM (Task 52). Images come from
+# GHCR, built by CI: nothing is built here. No service publishes a port: the
+# Coolify proxy reaches the dashboard (80), the API (3000) and the gateway
+# (3003) by the domains assigned to them in its UI, and nothing else is
+# reachable from outside. Secrets come from the deployment's environment, and
+# a missing one stops the deploy:
+#   IMAGE_TAG, POSTGRES_PASSWORD, RABBITMQ_PASSWORD (both URL-safe, e.g.
+#   `openssl rand -hex 24`), SECRETS_KEK_V1 (`openssl rand -base64 32`),
+#   DASHBOARD_JWT_SECRET and CHAOS_TOKEN (32+ characters each),
+#   DEMO_INVITE_CODES, DASHBOARD_ORIGIN (https://webhook-platform.<domain>).
+name: wdp
+
+x-app: &app
+  image: ghcr.io/dhargitai/wdp-app:${IMAGE_TAG:?set IMAGE_TAG to the image tag to deploy}
+  # Longer than the 10 s HTTP timeout, so work in flight can finish on a stop.
+  stop_grace_period: 30s
+  environment: &env
+    DATABASE_URL: postgres://wdp:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/wdp
+    REDIS_URL: redis://redis:6379
+    RABBITMQ_URL: amqp://wdp:${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD}@rabbitmq:5672
+    BROKER_NAMESPACE: wdp
+    LANE_COUNT: '4'
+    SECRETS_KEK_V1: ${SECRETS_KEK_V1:?set SECRETS_KEK_V1}
+    DASHBOARD_JWT_SECRET: ${DASHBOARD_JWT_SECRET:?set DASHBOARD_JWT_SECRET}
+    DASHBOARD_ORIGIN: ${DASHBOARD_ORIGIN:?set DASHBOARD_ORIGIN}
+
+# A long-running service restarts unless stopped by hand: after a crash, an
+# out-of-memory kill, a lost broker connection (it exits on purpose), or a
+# reboot of the VM.
+x-service: &service
+  <<: *app
+  restart: unless-stopped
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: wdp
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: wdp
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U wdp -d wdp']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    deploy:
+      resources:
+        limits: { cpus: '0.5', memory: 512M }
+
+  mongo:
+    image: mongo:8
+    restart: unless-stopped
+    # Its cache would otherwise take half the VM's memory, whatever the limit.
+    command: ['mongod', '--wiredTigerCacheSizeGB', '0.25']
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test:
+        ['CMD', 'mongosh', '--quiet', '--eval', "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    deploy:
+      resources:
+        limits: { cpus: '0.5', memory: 512M }
+
+  redis:
+    image: redis:8
+    restart: unless-stopped
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    deploy:
+      resources:
+        limits: { cpus: '0.25', memory: 128M }
+
+  rabbitmq:
+    # The same minor as development and the tests: the dispatch retry relies
+    # on 4.4's delivery-limit behaviour. No management UI here.
+    image: rabbitmq:4.4
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: wdp
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD}
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ['CMD', 'rabbitmq-diagnostics', '-q', 'ping']
+      interval: 5s
+      timeout: 10s
+      retries: 30
+      start_period: 15s
+    deploy:
+      resources:
+        limits: { cpus: '0.5', memory: 512M }
+
+  # One-shot: the migrations, then the sealing of any plaintext secret. Every
+  # service waits for it. `exclude_from_hc` is Coolify's own key, which it
+  # removes before Docker reads the file: it leaves this container, which
+  # exits once done, out of the stack's health.
+  migrate:
+    <<: *app
+    restart: 'no'
+    exclude_from_hc: true
+    command:
+      - sh
+      - -c
+      - node apps/ops/dist/migrate.js && node apps/ops/dist/seal-secrets.js
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    <<: *service
+    command: ['node', 'apps/api/dist/main.js']
+    environment:
+      <<: *env
+      PORT: '3000'
+      MONGO_URL: mongodb://mongo:27017
+      # Public mode: an endpoint may target the internal mock receiver only.
+      SSRF_ALLOW_HOSTS: mock-receiver
+      SSRF_ALLOW_HOSTS_ONLY: 'true'
+      DEMO_INVITE_CODES: ${DEMO_INVITE_CODES:?set DEMO_INVITE_CODES}
+      DEMO_RECEIVER_URL: http://mock-receiver:4000
+      DEMO_RECEIVER_CONTROL_URL: http://mock-receiver:4000
+      DEMO_WORKER_URL: http://worker:3001
+      CHAOS_TOKEN: ${CHAOS_TOKEN:?set CHAOS_TOKEN}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      mongo:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      # Any route answers 401 without a key, which proves the app is up.
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://localhost:3000/v1/endpoints').then(r => process.exit(r.status === 401 ? 0 : 1), () => process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+    deploy:
+      resources:
+        limits: { cpus: '0.5', memory: 384M }
+
+  relay:
+    <<: *service
+    command: ['node', 'apps/relay/dist/main.js']
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    deploy:
+      resources:
+        limits: { cpus: '0.25', memory: 256M }
+
+  dispatcher:
+    <<: *service
+    command: ['node', 'apps/dispatcher/dist/main.js']
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    deploy:
+      resources:
+        limits: { cpus: '0.25', memory: 256M }
+
+  worker:
+    <<: *service
+    command: ['node', 'apps/worker/dist/main.js']
+    # An init as PID 1, which forwards signals to Node: without it the kernel
+    # ignores the SIGKILL that POST /chaos/kills sends, and scene 2 does nothing.
+    init: true
+    environment:
+      <<: *env
+      PORT: '3001'
+      MONGO_URL: mongodb://mongo:27017
+      SSRF_ALLOW_HOSTS: mock-receiver
+      SSRF_ALLOW_HOSTS_ONLY: 'true'
+      # The demo's speed: retries in seconds and minutes rather than hours.
+      TIME_SCALE: '30'
+      RETRY_MIN_DELAY_MS: '500'
+      CHAOS_TOKEN: ${CHAOS_TOKEN:?set CHAOS_TOKEN}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://localhost:3001/status').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 20
+    deploy:
+      resources:
+        limits: { cpus: '0.5', memory: 384M }
+
+  gateway:
+    <<: *service
+    command: ['node', 'apps/gateway/dist/main.js']
+    environment:
+      <<: *env
+      PORT: '3003'
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://localhost:3003/status').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 20
+    deploy:
+      resources:
+        limits: { cpus: '0.25', memory: 256M }
+
+  # The dashboard's static build, its API and gateway addresses written in by CI.
+  dashboard:
+    image: ghcr.io/dhargitai/wdp-dashboard:${IMAGE_TAG:?set IMAGE_TAG to the image tag to deploy}
+    restart: unless-stopped
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '--spider', 'http://127.0.0.1/']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    deploy:
+      resources:
+        limits: { cpus: '0.1', memory: 64M }
+
+  # The only target a guest's endpoint may have. Internal only: its outage
+  # switch and statistics have no auth.
+  mock-receiver:
+    <<: *service
+    command: ['node', 'apps/mock-receiver/dist/main.js']
+    environment:
+      PORT: '4000'
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://localhost:4000/health').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    deploy:
+      resources:
+        limits: { cpus: '0.25', memory: 192M }
+
+volumes:
+  postgres-data:
+  mongo-data:
+  rabbitmq-data:
