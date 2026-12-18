@@ -143,4 +143,36 @@ describe('validateEndpointUrl', () => {
       ).toBe(false);
     });
   });
+
+  describe('with allowHostsOnly, as on the public demo', () => {
+    const options = { allowHosts: ['mock-receiver'], allowHostsOnly: true };
+
+    it('accepts a URL on a listed host', () => {
+      expect(
+        validateEndpointUrl('http://MOCK-receiver:4000/hook/a', options),
+      ).toEqual({ ok: true, url: 'http://mock-receiver:4000/hook/a' });
+    });
+
+    it.each([
+      { name: 'a public https URL', raw: 'https://hooks.acme.test/in' },
+      { name: 'a public IP address', raw: 'https://93.184.216.34/in' },
+      {
+        name: 'a host that merely starts with a listed one',
+        raw: 'https://mock-receiver.evil.test/in',
+      },
+    ])('refuses $name, naming the hosts it may target', ({ raw }) => {
+      expect(validateEndpointUrl(raw, options)).toEqual({
+        ok: false,
+        reason: 'only mock-receiver can receive webhooks here',
+      });
+    });
+
+    it('accepts the same public URL without it', () => {
+      expect(
+        validateEndpointUrl('https://hooks.acme.test/in', {
+          allowHosts: ['mock-receiver'],
+        }).ok,
+      ).toBe(true);
+    });
+  });
 });

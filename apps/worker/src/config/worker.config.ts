@@ -19,5 +19,6 @@ export const workerConfig = registerAs('worker', () => {
     retryMinDelayMs: env.RETRY_MIN_DELAY_MS,
     circuitDeferralBudgetMs: env.CIRCUIT_DEFERRAL_BUDGET_MS,
     ssrfAllowHosts: env.SSRF_ALLOW_HOSTS,
+    ssrfAllowHostsOnly: env.SSRF_ALLOW_HOSTS_ONLY,
   };
 });

@@ -1,6 +1,7 @@
 import { lookup as dnsLookup, type LookupAddress } from 'node:dns';
 import { BlockList, isIP, type LookupFunction } from 'node:net';
 import { promisify } from 'node:util';
+import { onlyHostsReason } from './endpoint-url.js';
 
 interface Category {
   /** What the developer is told, e.g. "link-local". */
@@ -151,10 +152,32 @@ export interface SsrfGuardOptions {
   resolve?: HostResolver;
   /**
    * Hosts exempt from the deny-list, compared as whole names, case-insensitively.
-   * For development only: it is what lets the Compose mock receiver, which sits
-   * on a private address, be called. Empty in production.
+   * It is what lets the Compose mock receiver, which sits on a private address,
+   * be called: in development, and on the public demo together with
+   * `allowHostsOnly`. Empty in any other production.
    */
   allowHosts?: readonly string[];
+  /**
+   * Makes `allowHosts` the only hosts that may be called or registered, as on
+   * the public demo. Any other host is refused by name, before it is resolved.
+   */
+  allowHostsOnly?: boolean;
+}
+
+/**
+ * A host was refused because it is not one of the only hosts allowed. The same
+ * `code` as `SsrfBlockedError`, so the HTTP client reports it as `ssrf_blocked`.
+ */
+export class HostNotAllowedError extends Error {
+  readonly code = 'ESSRF';
+
+  constructor(
+    readonly hostname: string,
+    reason: string,
+  ) {
+    super(reason);
+    this.name = 'HostNotAllowedError';
+  }
 }
 
 /**
@@ -168,13 +191,25 @@ export interface SsrfGuardOptions {
 export class SsrfGuard {
   private readonly resolve: HostResolver;
   private readonly allowHosts: ReadonlySet<string>;
+  /** Set only when the allowlist is the only hosts allowed: why others are refused. */
+  private readonly onlyReason: string | undefined;
 
   constructor({
     resolve = resolveWithDns,
     allowHosts = [],
+    allowHostsOnly = false,
   }: SsrfGuardOptions = {}) {
     this.resolve = resolve;
     this.allowHosts = new Set(allowHosts.map((host) => host.toLowerCase()));
+    this.onlyReason = allowHostsOnly ? onlyHostsReason(allowHosts) : undefined;
+  }
+
+  /** Why a host off the allowlist is refused, when the list is all that is allowed. */
+  private notListedReason(hostname: string): string | undefined {
+    if (this.onlyReason === undefined) return undefined;
+    return this.allowHosts.has(hostname.toLowerCase())
+      ? undefined
+      : this.onlyReason;
   }
 
   readonly lookup: LookupFunction = (hostname, options, callback) => {
@@ -197,9 +232,13 @@ export class SsrfGuard {
    * Why a host that is itself an IP address must be refused, or `undefined`.
    * Node never calls `lookup` for such a host (there is nothing to resolve), so
    * without this check `https://169.254.169.254/` would go straight through.
-   * A name is left to `lookup`, which sees what it resolves to.
+   * A name is left to `lookup`, which sees what it resolves to, unless only
+   * the allowlisted hosts are allowed: then any other host is refused here, by
+   * name, since the client asks this for every host before it connects.
    */
   blockedHostReason(hostname: string): string | undefined {
+    const notListed = this.notListedReason(hostname);
+    if (notListed !== undefined) return notListed;
     if (isIP(hostname) === 0) return undefined;
     if (this.allowHosts.has(hostname.toLowerCase())) return undefined;
     const reason = isBlockedAddress(hostname);
@@ -218,6 +257,8 @@ export class SsrfGuard {
     // The URL parser keeps the brackets around an IPv6 literal, which would
     // otherwise read as a name that fails to resolve, and so be accepted.
     const hostname = new URL(url).hostname.replace(/^\[|\]$/g, '');
+    const notListed = this.notListedReason(hostname);
+    if (notListed !== undefined) return notListed;
     if (this.allowHosts.has(hostname.toLowerCase())) return undefined;
     if (isIP(hostname) !== 0) return this.blockedHostReason(hostname);
 
@@ -234,6 +275,9 @@ export class SsrfGuard {
   private async resolveChecked(
     hostname: string,
   ): Promise<readonly LookupAddress[]> {
+    const notListed = this.notListedReason(hostname);
+    if (notListed !== undefined)
+      throw new HostNotAllowedError(hostname, notListed);
     const addresses = await this.resolve(hostname);
     if (addresses.length === 0) {
       throw Object.assign(new Error(`${hostname} has no address`), {

@@ -297,6 +297,23 @@ describe('SsrfGuard.lookup', () => {
       });
     });
 
+    it('refuses any other host before resolving it with allowHostsOnly', async () => {
+      const resolver = scripted([PUBLIC]);
+      const guard = new SsrfGuard({
+        resolve: resolver,
+        allowHosts: ['mock-receiver'],
+        allowHostsOnly: true,
+      });
+
+      const refusal = lookupOne(guard, 'hooks.acme.test');
+
+      await expect(refusal).rejects.toMatchObject({
+        code: 'ESSRF',
+        message: 'only mock-receiver can receive webhooks here',
+      });
+      expect(resolver.calls).toEqual([]);
+    });
+
     it.each(['mock-receiver.evil.test', 'evil-mock-receiver', 'receiver'])(
       'does not extend to %s',
       async (hostname) => {
@@ -358,6 +375,30 @@ describe('SsrfGuard.blockedHostReason', () => {
     const allowing = new SsrfGuard({ allowHosts: ['fd00::ABCD'] });
 
     expect(allowing.blockedHostReason('FD00::abcd')).toBeUndefined();
+  });
+
+  describe('with allowHostsOnly', () => {
+    const only = new SsrfGuard({
+      resolve: () =>
+        Promise.reject(new Error('a refused host must not be resolved')),
+      allowHosts: ['mock-receiver'],
+      allowHostsOnly: true,
+    });
+
+    // The client asks this for every host before it connects, so a name is
+    // refused here too, before any DNS lookup.
+    it.each(['93.184.216.34', 'example.com', 'receiver.invalid'])(
+      'refuses %s, which is not on the list',
+      (hostname) => {
+        expect(only.blockedHostReason(hostname)).toBe(
+          'only mock-receiver can receive webhooks here',
+        );
+      },
+    );
+
+    it('lets a listed host through, in any case', () => {
+      expect(only.blockedHostReason('Mock-Receiver')).toBeUndefined();
+    });
   });
 });
 
@@ -426,6 +467,21 @@ describe('SsrfGuard.refusalReason', () => {
 
     await expect(
       guard.refusalReason('https://empty.test/in'),
+    ).resolves.toBeUndefined();
+  });
+
+  it('refuses every host but the listed ones with allowHostsOnly', async () => {
+    const guard = new SsrfGuard({
+      resolve: scripted([PRIVATE]),
+      allowHosts: ['mock-receiver'],
+      allowHostsOnly: true,
+    });
+
+    await expect(
+      guard.refusalReason('https://hooks.acme.test/in'),
+    ).resolves.toBe('only mock-receiver can receive webhooks here');
+    await expect(
+      guard.refusalReason('http://mock-receiver:4000/hook'),
     ).resolves.toBeUndefined();
   });
 

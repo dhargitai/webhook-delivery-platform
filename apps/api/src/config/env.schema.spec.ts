@@ -21,6 +21,7 @@ describe('api env schema', () => {
       INGEST_RATE_PER_SECOND: 100,
       INGEST_BURST: 200,
       SSRF_ALLOW_HOSTS: [],
+      SSRF_ALLOW_HOSTS_ONLY: false,
       MONGO_DB: 'wdp',
       DASHBOARD_ORIGIN: 'http://localhost:5173',
     });
@@ -86,6 +87,37 @@ describe('api env schema', () => {
         envSchema.parse({ ...required, SSRF_ALLOW_HOSTS: raw })
           .SSRF_ALLOW_HOSTS,
       ).toEqual(hosts);
+    });
+  });
+
+  describe('SSRF_ALLOW_HOSTS_ONLY', () => {
+    it('reads true and false', () => {
+      const parse = (value: string) =>
+        envSchema.parse({
+          ...required,
+          SSRF_ALLOW_HOSTS: 'mock-receiver',
+          SSRF_ALLOW_HOSTS_ONLY: value,
+        }).SSRF_ALLOW_HOSTS_ONLY;
+
+      expect(parse('true')).toBe(true);
+      expect(parse('false')).toBe(false);
+    });
+
+    it('refuses any other value rather than reading it as true', () => {
+      expect(
+        envSchema.safeParse({
+          ...required,
+          SSRF_ALLOW_HOSTS: 'mock-receiver',
+          SSRF_ALLOW_HOSTS_ONLY: 'yes',
+        }).success,
+      ).toBe(false);
+    });
+
+    it('refuses true with no allowed host, which would block every delivery', () => {
+      expect(
+        envSchema.safeParse({ ...required, SSRF_ALLOW_HOSTS_ONLY: 'true' })
+          .success,
+      ).toBe(false);
     });
   });
 });

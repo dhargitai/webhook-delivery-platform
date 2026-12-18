@@ -59,3 +59,45 @@ describe('endpoint URL allowlist (e2e)', () => {
     expect(res.status).toBe(201);
   });
 });
+
+/** Public mode: the allowlist becomes the only hosts an endpoint may target. */
+describe('endpoint URL allowlist, with SSRF_ALLOW_HOSTS_ONLY (e2e)', () => {
+  let t: TestApp;
+  let key: string;
+
+  beforeAll(async () => {
+    t = await startTestApp({
+      SSRF_ALLOW_HOSTS: 'mock-receiver',
+      SSRF_ALLOW_HOSTS_ONLY: 'true',
+    });
+    ({ key } = await t.seedTenant());
+  });
+
+  afterAll(async () => {
+    await t.close();
+  });
+
+  const register = (url: string) =>
+    request(t.app.getHttpServer())
+      .post('/v1/endpoints')
+      .set('Authorization', `Bearer ${key}`)
+      .send({ url });
+
+  it('refuses an ordinary https endpoint, naming the hosts it may target', async () => {
+    const res = await register('https://hooks.acme.test/in');
+
+    expect(res.status).toBe(422);
+    expect(res.body.errors).toEqual([
+      expect.objectContaining({
+        path: 'url',
+        message: 'only mock-receiver can receive webhooks here',
+      }),
+    ]);
+  });
+
+  it('registers an endpoint on the listed host', async () => {
+    const res = await register('http://mock-receiver:4000/hook');
+
+    expect(res.status).toBe(201);
+  });
+});

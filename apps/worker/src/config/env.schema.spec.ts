@@ -27,6 +27,7 @@ describe('worker env schema', () => {
       RETRY_MIN_DELAY_MS: 0,
       CIRCUIT_DEFERRAL_BUDGET_MS: 40_000,
       SSRF_ALLOW_HOSTS: [],
+      SSRF_ALLOW_HOSTS_ONLY: false,
     });
   });
 
@@ -164,6 +165,37 @@ describe('worker env schema', () => {
 
     it('reads an empty string as no allowed hosts', () => {
       expect(parse('')).toEqual([]);
+    });
+  });
+
+  describe('SSRF_ALLOW_HOSTS_ONLY', () => {
+    it('reads true and false', () => {
+      const parse = (value: string) =>
+        envSchema.parse({
+          ...required,
+          SSRF_ALLOW_HOSTS: 'mock-receiver',
+          SSRF_ALLOW_HOSTS_ONLY: value,
+        }).SSRF_ALLOW_HOSTS_ONLY;
+
+      expect(parse('true')).toBe(true);
+      expect(parse('false')).toBe(false);
+    });
+
+    it('refuses any other value rather than reading it as true', () => {
+      expect(
+        envSchema.safeParse({
+          ...required,
+          SSRF_ALLOW_HOSTS: 'mock-receiver',
+          SSRF_ALLOW_HOSTS_ONLY: 'yes',
+        }).success,
+      ).toBe(false);
+    });
+
+    it('refuses true with no allowed host, which would block every delivery', () => {
+      expect(
+        envSchema.safeParse({ ...required, SSRF_ALLOW_HOSTS_ONLY: 'true' })
+          .success,
+      ).toBe(false);
     });
   });
 });

@@ -64,6 +64,7 @@ export {
 export { SignatureService } from './signature-service.js';
 export {
   isBlockedAddress,
+  HostNotAllowedError,
   SsrfBlockedError,
   SsrfGuard,
   type HostResolver,

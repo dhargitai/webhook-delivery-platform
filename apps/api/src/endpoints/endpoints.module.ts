@@ -26,11 +26,12 @@ import { KyselyEndpointsRepository } from './kysely-endpoints.repository.js';
     { provide: EndpointsRepository, useClass: KyselyEndpointsRepository },
     {
       // The same allowlist as the URL rules, so the dev mock receiver, which
-      // sits on a private address, can still be registered.
+      // sits on a private address, can still be registered, and in public
+      // mode nothing else can.
       provide: SsrfGuard,
       inject: [ssrfConfig.KEY],
       useFactory: (config: ConfigType<typeof ssrfConfig>) =>
-        new SsrfGuard({ allowHosts: config.allowHosts }),
+        new SsrfGuard(config),
     },
     {
       // Seals each new endpoint's secret under the environment's KEK. The

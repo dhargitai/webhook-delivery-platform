@@ -124,8 +124,12 @@ export class WorkerRunner
     );
 
     // One guard supplies both checks: the connect-time lookup for names and
-    // the host check for IP literals, which never reach the lookup.
-    const guard = new SsrfGuard({ allowHosts: this.config.ssrfAllowHosts });
+    // the host check for IP literals, which never reach the lookup. In public
+    // mode the allowlist is all it lets through.
+    const guard = new SsrfGuard({
+      allowHosts: this.config.ssrfAllowHosts,
+      allowHostsOnly: this.config.ssrfAllowHostsOnly,
+    });
     // A Redis error never stops a delivery: the call goes ahead as if the
     // circuit were closed, and the error is logged.
     const breaker = new FailOpenCircuitBreaker(

@@ -4,11 +4,21 @@ export type EndpointUrlResult =
 export interface EndpointUrlOptions {
   /**
    * Hosts exempt from the https and port rules, compared as whole names,
-   * case-insensitively. For development only: it is what lets the Compose mock
-   * receiver, a plain-http service on a private name, be registered. Empty in
-   * production.
+   * case-insensitively. It is what lets the Compose mock receiver, a plain-http
+   * service on a private name, be registered: in development, and on the public
+   * demo together with `allowHostsOnly`. Empty in any other production.
    */
   allowHosts?: readonly string[];
+  /**
+   * Makes `allowHosts` the only hosts a URL may name, as on the public demo,
+   * where an endpoint may target the internal mock receiver and nothing else.
+   */
+  allowHostsOnly?: boolean;
+}
+
+/** Why a host off the list is refused when the list is the only one allowed. */
+export function onlyHostsReason(allowHosts: readonly string[]): string {
+  return `only ${allowHosts.join(', ')} can receive webhooks here`;
 }
 
 const ALLOWED_PORTS = ['443', '8443'];
@@ -24,7 +34,7 @@ const ALLOWED_PORTS = ['443', '8443'];
  */
 export function validateEndpointUrl(
   raw: string,
-  { allowHosts = [] }: EndpointUrlOptions = {},
+  { allowHosts = [], allowHostsOnly = false }: EndpointUrlOptions = {},
 ): EndpointUrlResult {
   if (!URL.canParse(raw)) {
     return {
@@ -38,6 +48,9 @@ export function validateEndpointUrl(
     (host) => host.toLowerCase() === url.hostname,
   );
 
+  if (allowHostsOnly && !hostAllowed) {
+    return { ok: false, reason: onlyHostsReason(allowHosts) };
+  }
   if (hostAllowed) {
     if (url.protocol !== 'http:' && url.protocol !== 'https:') {
       return { ok: false, reason: 'only http and https URLs are allowed' };

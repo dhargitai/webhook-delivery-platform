@@ -6,7 +6,7 @@ import { z } from 'zod';
  * default, or an invalid value, stops it at boot instead of failing on the
  * first delivery.
  */
-export const envSchema = z.object({
+const envFields = z.object({
   // HTTP port of the status endpoint (the API uses 3000, the mock receiver
   // 4000).
   PORT: z.coerce.number().int().positive().default(3001),
@@ -70,8 +70,8 @@ export const envSchema = z.object({
     .positive()
     .default(40_000),
   // Comma-separated hosts the SSRF guard lets through, over plain http and
-  // any port. Development only (the Compose mock receiver); empty in
-  // production. Same format as the API's.
+  // any port: the Compose mock receiver in development and on the public
+  // demo, empty in any other production. Same format as the API's.
   SSRF_ALLOW_HOSTS: z
     .string()
     .default('')
@@ -81,7 +81,23 @@ export const envSchema = z.object({
         .map((host) => host.trim().toLowerCase())
         .filter((host) => host !== ''),
     ),
+  // Makes SSRF_ALLOW_HOSTS the only hosts an endpoint may target, as on the
+  // public demo, where nothing but the internal mock receiver may be called.
+  SSRF_ALLOW_HOSTS_ONLY: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
 });
+
+/** The variables, plus the rules that hold across several of them. */
+export const envSchema = envFields.refine(
+  (env) => !env.SSRF_ALLOW_HOSTS_ONLY || env.SSRF_ALLOW_HOSTS.length > 0,
+  {
+    message:
+      'SSRF_ALLOW_HOSTS_ONLY=true needs at least one host in SSRF_ALLOW_HOSTS, or every delivery is refused',
+    path: ['SSRF_ALLOW_HOSTS_ONLY'],
+  },
+);
 
 export type Env = z.output<typeof envSchema>;
 

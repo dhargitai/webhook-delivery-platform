@@ -1,13 +1,16 @@
-import { validateEndpointUrl } from '@wdp/core';
+import { type EndpointUrlOptions, validateEndpointUrl } from '@wdp/core';
 import { z } from 'zod';
 
-/** The endpoint URL rules, with the hosts that may skip the https and port rules. */
-function urlSchema(allowHosts: readonly string[]) {
+/**
+ * The endpoint URL rules, with the hosts that may skip the https and port
+ * rules, and whether those hosts are the only ones allowed.
+ */
+function urlSchema(options: EndpointUrlOptions) {
   return z
     .string()
     .max(2048)
     .transform((value, ctx) => {
-      const result = validateEndpointUrl(value, { allowHosts });
+      const result = validateEndpointUrl(value, options);
       if (!result.ok) {
         ctx.issues.push({
           code: 'custom',
@@ -20,10 +23,13 @@ function urlSchema(allowHosts: readonly string[]) {
     });
 }
 
-/** `allowHosts` comes from `SSRF_ALLOW_HOSTS`: development only, empty in production. */
-export function createEndpointSchema(allowHosts: readonly string[] = []) {
+/**
+ * `allowHosts` comes from `SSRF_ALLOW_HOSTS` (the dev mock receiver, or the
+ * public demo's), `allowHostsOnly` from `SSRF_ALLOW_HOSTS_ONLY`.
+ */
+export function createEndpointSchema(options: EndpointUrlOptions = {}) {
   return z.strictObject({
-    url: urlSchema(allowHosts),
+    url: urlSchema(options),
     description: z
       .string()
       .max(500)
