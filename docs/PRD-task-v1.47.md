@@ -814,11 +814,22 @@ Found on the dev stack: Docker killed RabbitMQ for running out of memory during 
 **Blocked by:** Task 46
 
 **What to build:**
-Deploy the whole stack where anyone with the link can run the three demo scenes without being able to abuse it. Outline decided with the user, details left to this task's own plan: a guest sign-in (behind Cloudflare Turnstile) creates a sandbox tenant that expires after 1 h, with a nightly reset; in public mode an endpoint may target only the internal mock receiver, so the platform cannot send traffic anywhere else; the scenes are started from "Run scene N" buttons in the dashboard through a guarded API route, which drives Task 46's scene functions; the worker kill of scene 2 goes through a small internal chaos sidecar, the only service holding the Docker socket, with one action (kill one worker replica) and a site-wide cooldown, behind the `WorkerKiller` port; one scene run at a time across the site (a Redis lock), a per-tenant event quota on top of the ingest limit, and a per-IP rate limit at the reverse proxy; the receiver's outage switch and statistics reachable only inside the network; Docker Compose with Caddy for TLS on one VM (a VPS or Google Compute Engine; Cloud Run does not fit the long-running workers and broker); the unit, integration and end-to-end suites in GitHub Actions, the README linking their badge and the recorded results.
+Deploy the whole stack where anyone with an invite link can run the three demo scenes without being able to abuse it. Decided with the user:
+
+- **Host:** the user's Hostinger VPS (2 vCPU, 7.8 GB RAM), which already runs Coolify and another app, as a Coolify Docker Compose resource behind Coolify's proxy, which handles TLS (no Caddy of our own). GCP's free e2-micro (1 GB) cannot hold the stack, which uses about 930 MB idle. The stack keeps its own Postgres, MongoDB, Redis and RabbitMQ, and does not join Coolify's shared `coolify` network.
+- **Hostnames:** the dashboard on `webhook-platform.<domain>`, the API on `api.webhook-platform.<domain>`, the gateway on `ws.webhook-platform.<domain>`, with CORS and the dashboard's `VITE_*` URLs as they work today.
+- **Images:** built by GitHub Actions and pushed to GHCR; Coolify only pulls them, so the VPS never compiles.
+- **Getting in:** no account to create. The user shares invite links (`/try?invite=<code>`); "Start the demo" creates a fresh guest tenant with its user and a 1 h token. The codes are a list in `DEMO_INVITE_CODES`, one per person or group, so removing a code revokes its link. Expired guests are deleted, with a nightly reset as the backstop.
+- **Endpoints:** in public mode an endpoint may target only the internal mock receiver, checked at registration and at every connection, so the platform cannot send traffic anywhere else.
+- **Scenes:** started from "Run scene N" in the dashboard through a guest-only API route that drives Task 46's scene functions (moved to a library both the API and `ops demo` use), with live narration and the verdict. Scene 2's worker kill is an internal route on the worker that ends its own process with `SIGKILL`, behind a token, so Compose's restart policy brings it back and no container holds the Docker socket (on a shared host that socket is root).
+- **Limits, each an env var with this default:** guest lifetime 1 h; at most 10 guests alive at once; 200 events per guest, replays included (a full three-scene run sends about 35); 10 endpoints per guest; a guest's bulk replay capped at 50; one scene run at a time across the site (a Redis lock) and 10 runs per guest; per IP, 5 guest sign-ins and 20 scene runs an hour at the proxy.
+- **Not reachable from outside:** the databases, the broker, the worker, and the receiver's outage switch and statistics; the production Compose file publishes no port, gives every service CPU and memory limits, and serves the dashboard as a static build.
+- **CI:** the unit, integration and end-to-end suites in GitHub Actions on every push, the image build, and Coolify's deploy webhook; the README links the badge and the recorded results.
 
 **Acceptance Criteria:**
 
 - [ ] A visitor can run each scene from the dashboard and see its verdict
 - [ ] A visitor cannot make the platform call any host but the mock receiver
 - [ ] Concurrent visitors cannot exceed the run lock, the quotas or the rate limit
+- [ ] The receiver's outage switch and statistics and the worker's kill route cannot be reached from outside
 - [ ] The suites run in CI on every push
