@@ -25,6 +25,7 @@ describe('api env schema', () => {
       DEMO_INVITE_CODES: [],
       DEMO_MAX_GUESTS: 10,
       DEMO_GUEST_TTL_SECONDS: 3600,
+      DEMO_GUEST_PURGE_INTERVAL_MS: 60_000,
       MONGO_DB: 'wdp',
       DASHBOARD_ORIGIN: 'http://localhost:5173',
     });
@@ -143,10 +144,18 @@ describe('api env schema', () => {
       expect(env.DEMO_GUEST_TTL_SECONDS).toBe(600);
     });
 
+    it('reads how often expired guests are deleted', () => {
+      expect(
+        envSchema.parse({ ...required, DEMO_GUEST_PURGE_INTERVAL_MS: '100' })
+          .DEMO_GUEST_PURGE_INTERVAL_MS,
+      ).toBe(100);
+    });
+
     it.each([
       { DEMO_MAX_GUESTS: '0' },
       { DEMO_GUEST_TTL_SECONDS: '0' },
       { DEMO_GUEST_TTL_SECONDS: '1.5' },
+      { DEMO_GUEST_PURGE_INTERVAL_MS: '0' },
     ])('refuses %o', (env) => {
       expect(envSchema.safeParse({ ...required, ...env }).success).toBe(false);
     });

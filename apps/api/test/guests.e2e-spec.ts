@@ -1,3 +1,5 @@
+import { eventually } from '@wdp/messaging/testing';
+import { sql } from 'kysely';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { startTestApp, type TestApp } from './support/test-app.js';
@@ -10,6 +12,7 @@ describe('guest sign-in (e2e)', () => {
     t = await startTestApp({
       DEMO_INVITE_CODES: 'alpha-invite, beta-invite',
       DEMO_MAX_GUESTS: '2',
+      DEMO_GUEST_PURGE_INTERVAL_MS: '100',
     });
   });
 
@@ -79,5 +82,25 @@ describe('guest sign-in (e2e)', () => {
     const retryAfter = Number(res.headers['retry-after']);
     expect(retryAfter).toBeGreaterThan(3500);
     expect(retryAfter).toBeLessThanOrEqual(3600);
+  });
+
+  it('deletes a guest once it has expired, on its own', async () => {
+    const guest = await t.db
+      .insertInto('tenants')
+      .values({
+        name: 'guest-expired',
+        guest_expires_at: sql<Date>`now() - interval '1 second'`,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+
+    await eventually(async () => {
+      const left = await t.db
+        .selectFrom('tenants')
+        .select('id')
+        .where('id', '=', guest.id)
+        .execute();
+      expect(left).toEqual([]);
+    });
   });
 });

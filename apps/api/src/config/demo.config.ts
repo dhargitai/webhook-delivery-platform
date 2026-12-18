@@ -8,5 +8,6 @@ export const demoConfig = registerAs('demo', () => {
     inviteCodes: env.DEMO_INVITE_CODES,
     maxGuests: env.DEMO_MAX_GUESTS,
     ttlSeconds: env.DEMO_GUEST_TTL_SECONDS,
+    purgeIntervalMs: env.DEMO_GUEST_PURGE_INTERVAL_MS,
   };
 });

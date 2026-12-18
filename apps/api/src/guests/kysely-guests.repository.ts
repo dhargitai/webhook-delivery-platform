@@ -65,4 +65,24 @@ export class KyselyGuestsRepository extends GuestsRepository {
       return { created: true, tenantId: tenant.id, userId: user.id };
     });
   }
+
+  async findExpired(limit: number): Promise<string[]> {
+    const rows = await this.db
+      .selectFrom('tenants')
+      .select('id')
+      .where('guest_expires_at', '<=', sql<Date>`now()`)
+      .orderBy('guest_expires_at')
+      .limit(limit)
+      .execute();
+    return rows.map((row) => row.id);
+  }
+
+  async deleteTenant(tenantId: string): Promise<void> {
+    // Only a guest: a seeded tenant is never deleted here, whatever id comes.
+    await this.db
+      .deleteFrom('tenants')
+      .where('id', '=', tenantId)
+      .where('guest_expires_at', 'is not', null)
+      .execute();
+  }
 }

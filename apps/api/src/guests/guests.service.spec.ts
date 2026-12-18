@@ -30,6 +30,14 @@ class FakeGuestsRepository extends GuestsRepository {
       userId: `user-${this.created.length}`,
     });
   }
+
+  findExpired(): Promise<string[]> {
+    return Promise.resolve([]);
+  }
+
+  deleteTenant(): Promise<void> {
+    return Promise.resolve();
+  }
 }
 
 function service(inviteCodes: readonly string[]) {

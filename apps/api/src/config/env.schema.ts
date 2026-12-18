@@ -86,6 +86,12 @@ const envFields = z.object({
   // How many guests may be alive at once, and how long each lives.
   DEMO_MAX_GUESTS: z.coerce.number().int().positive().default(10),
   DEMO_GUEST_TTL_SECONDS: z.coerce.number().int().positive().default(3600),
+  // How often the API looks for expired guests to delete.
+  DEMO_GUEST_PURGE_INTERVAL_MS: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(60_000),
 });
 
 /** The variables, plus the rules that hold across several of them. */
