@@ -1,0 +1,40 @@
+{
+  "runId": "demo-mxsp5an0",
+  "pass": true,
+  "scenes": [
+    {
+      "scene": 1,
+      "title": "Receiver down: retries, the breaker opening and closing, deliveries resuming",
+      "pass": true,
+      "evidence": [
+        "30 events sent while the receiver was down",
+        "20 failed attempts during the outage",
+        "circuit seen open",
+        "30 of 30 events delivered",
+        "circuit closed at the end"
+      ],
+      "reasons": []
+    },
+    {
+      "scene": 2,
+      "title": "Worker killed mid-delivery: nothing lost",
+      "pass": true,
+      "evidence": [
+        "the receiver saw webhook-id a133d630c7151c1cc37152fbcfb37dda39421624067e01fef30e8532460eb050 2 times: the call cut by the kill, then its redelivery",
+        "the delivery was logged as a success"
+      ],
+      "reasons": []
+    },
+    {
+      "scene": 3,
+      "title": "The same Idempotency-Key twice: one event",
+      "pass": true,
+      "evidence": [
+        "the repeated key returned the same event_id 01a28829-b124-76db-89cd-eb6360554553",
+        "the same key with another body was refused with 422",
+        "one delivery, received once"
+      ],
+      "reasons": []
+    }
+  ]
+}
