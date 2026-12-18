@@ -13,6 +13,7 @@ export { IdempotencyConflictError } from './idempotency-conflict-error.js';
 export { InvalidCredentialsError } from './invalid-credentials-error.js';
 export { InvalidCursorError } from './invalid-cursor-error.js';
 export { InvalidInviteError } from './invalid-invite-error.js';
+export { IpRateLimitedError } from './ip-rate-limited-error.js';
 export { RateLimitExceededError } from './rate-limit-exceeded-error.js';
 export { SecretRotationInProgressError } from './secret-rotation-in-progress-error.js';
 export { UrlNotAllowedError } from './url-not-allowed-error.js';

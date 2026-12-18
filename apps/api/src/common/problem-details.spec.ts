@@ -9,6 +9,7 @@ import {
   GuestQuotaExceededError,
   IdempotencyConflictError,
   InvalidInviteError,
+  IpRateLimitedError,
   InvalidCursorError,
   RateLimitExceededError,
   InvalidCredentialsError,
@@ -187,6 +188,17 @@ describe('toProblem', () => {
       code: 'GUEST_QUOTA_EXCEEDED',
       detail:
         'This guest session has used all its 400 events. Open your invite link again for a fresh one.',
+    });
+  });
+
+  it("maps a visitor's IP over its limit to 429 with a Retry-After header", () => {
+    const problem = toProblem(new IpRateLimitedError(1800));
+
+    expect(problem.status).toBe(429);
+    expect(problem.headers).toEqual({ 'Retry-After': '1800' });
+    expect(problem.body).toMatchObject({
+      status: 429,
+      code: 'IP_RATE_LIMITED',
     });
   });
 

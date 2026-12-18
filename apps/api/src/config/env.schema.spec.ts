@@ -29,6 +29,10 @@ describe('api env schema', () => {
       DEMO_GUEST_MAX_EVENTS: 400,
       DEMO_GUEST_MAX_ENDPOINTS: 20,
       DEMO_GUEST_MAX_RUNS: 10,
+      DEMO_IP_MAX_GUEST_SIGN_INS: 5,
+      DEMO_IP_MAX_SCENE_RUNS: 20,
+      TRUSTED_PROXY_HOPS: 0,
+      DEMO_REDIS_PREFIX: 'demo:',
       MONGO_DB: 'wdp',
       DASHBOARD_ORIGIN: 'http://localhost:5173',
     });
@@ -190,6 +194,21 @@ describe('api env schema', () => {
     ])('refuses %o', (env) => {
       expect(
         envSchema.safeParse({ ...required, ...scenes, ...env }).success,
+      ).toBe(false);
+    });
+  });
+
+  describe('TRUSTED_PROXY_HOPS', () => {
+    it('reads how many proxies stand in front of the API', () => {
+      expect(
+        envSchema.parse({ ...required, TRUSTED_PROXY_HOPS: '2' })
+          .TRUSTED_PROXY_HOPS,
+      ).toBe(2);
+    });
+
+    it.each(['-1', '1.5', 'yes'])('refuses %s', (value) => {
+      expect(
+        envSchema.safeParse({ ...required, TRUSTED_PROXY_HOPS: value }).success,
       ).toBe(false);
     });
   });

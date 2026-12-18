@@ -41,14 +41,15 @@ class UnconfiguredSceneRunner extends SceneRunner {
     { provide: DemoTenants, useClass: KyselyDemoTenants },
     {
       provide: DemoRunLock,
-      inject: [REDIS],
-      useFactory: (redis: Redis) => new RedisDemoRunLock(redis),
+      inject: [REDIS, demoConfig.KEY],
+      useFactory: (redis: Redis, demo: ConfigType<typeof demoConfig>) =>
+        new RedisDemoRunLock(redis, demo.redisPrefix),
     },
     {
       provide: DemoRunStore,
       inject: [REDIS, demoConfig.KEY],
       useFactory: (redis: Redis, demo: ConfigType<typeof demoConfig>) =>
-        new RedisDemoRunStore(redis, demo.ttlSeconds),
+        new RedisDemoRunStore(redis, demo.ttlSeconds, demo.redisPrefix),
     },
     {
       provide: SceneRunner,

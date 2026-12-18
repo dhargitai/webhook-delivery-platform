@@ -8,6 +8,7 @@ import {
   Post,
 } from '@nestjs/common';
 import { CurrentTenant } from '../auth/current-tenant.decorator.js';
+import { PerIpLimit } from '../common/per-ip-limit.guard.js';
 import { ZodValidationPipe } from '../common/zod-validation.pipe.js';
 import type { DemoRun } from './demo-run-store.js';
 import { DemoRunsService } from './demo-runs.service.js';
@@ -43,6 +44,7 @@ export class DemoRunsController {
 
   @Post()
   @HttpCode(202)
+  @PerIpLimit('scene_runs')
   async start(
     @CurrentTenant() tenantId: string,
     @Body(new ZodValidationPipe(startRunSchema)) body: StartRunBody,

@@ -9,6 +9,11 @@ export const demoConfig = registerAs('demo', () => {
     maxGuests: env.DEMO_MAX_GUESTS,
     ttlSeconds: env.DEMO_GUEST_TTL_SECONDS,
     purgeIntervalMs: env.DEMO_GUEST_PURGE_INTERVAL_MS,
+    redisPrefix: env.DEMO_REDIS_PREFIX,
+    ipLimits: {
+      guest_sign_ins: env.DEMO_IP_MAX_GUEST_SIGN_INS,
+      scene_runs: env.DEMO_IP_MAX_SCENE_RUNS,
+    },
     limits: {
       events: env.DEMO_GUEST_MAX_EVENTS,
       endpoints: env.DEMO_GUEST_MAX_ENDPOINTS,

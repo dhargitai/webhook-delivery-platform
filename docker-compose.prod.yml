@@ -130,6 +130,9 @@ services:
       DEMO_RECEIVER_CONTROL_URL: http://mock-receiver:4000
       DEMO_WORKER_URL: http://worker:3001
       CHAOS_TOKEN: ${CHAOS_TOKEN:?set CHAOS_TOKEN}
+      # Cloudflare, then Coolify's proxy: the visitor's address, which the
+      # per-IP limits count by, is the one before these two in X-Forwarded-For.
+      TRUSTED_PROXY_HOPS: '2'
     depends_on:
       postgres:
         condition: service_healthy

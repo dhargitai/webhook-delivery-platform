@@ -72,6 +72,9 @@ export async function startTestApp(
   process.env.MONGO_URL = inject('mongoUrl');
   const mongoDb = `wdp_test_${randomUUID().replaceAll('-', '')}`;
   process.env.MONGO_DB = mongoDb;
+  // The specs share one Redis: each app its own demo keys (lock, quotas, IP
+  // counters), so one spec's demo never limits another's.
+  process.env.DEMO_REDIS_PREFIX = `t-${randomUUID()}:`;
   // A KEK of its own, unless the spec brings one.
   const kek = env.SECRETS_KEK_V1 ?? testKek();
   process.env.SECRETS_KEK_V1 = kek;

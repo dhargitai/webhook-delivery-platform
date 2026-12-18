@@ -13,9 +13,12 @@ export function configureApp(app: NestExpressApplication): void {
   app.setGlobalPrefix('v1');
   // Express defaults to 100 kb; replace it with the PRD limit.
   app.useBodyParser('json', { limit: MAX_BODY_SIZE });
-  const { dashboardOrigin } = app.get<ConfigType<typeof appConfig>>(
-    appConfig.KEY,
-  );
+  const { dashboardOrigin, trustedProxyHops } = app.get<
+    ConfigType<typeof appConfig>
+  >(appConfig.KEY);
+  // Which address `request.ip` is: the socket's with no proxy trusted, else
+  // the one that many hops back in X-Forwarded-For. The per-IP limits key by it.
+  app.set('trust proxy', trustedProxyHops);
   // Only the dashboard's origin. The browser enforces CORS; a list, not a
   // string, makes the middleware answer only an origin on it, so another
   // origin gets no Access-Control-Allow-Origin at all. No credentials: the

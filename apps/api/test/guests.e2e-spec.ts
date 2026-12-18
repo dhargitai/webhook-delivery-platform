@@ -13,6 +13,9 @@ describe('guest sign-in (e2e)', () => {
       DEMO_INVITE_CODES: 'alpha-invite, beta-invite',
       DEMO_MAX_GUESTS: '2',
       DEMO_GUEST_PURGE_INTERVAL_MS: '100',
+      // These tests sign in many times from one address; the per-IP limit has
+      // a spec of its own.
+      DEMO_IP_MAX_GUEST_SIGN_INS: '100',
     });
   });
 

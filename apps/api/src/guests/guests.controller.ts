@@ -1,5 +1,6 @@
 import { Body, Controller, HttpCode, Post } from '@nestjs/common';
 import { Public } from '../auth/public.decorator.js';
+import { PerIpLimit } from '../common/per-ip-limit.guard.js';
 import { ZodValidationPipe } from '../common/zod-validation.pipe.js';
 import {
   type GuestSignInBody,
@@ -23,6 +24,7 @@ export class GuestsController {
 
   @Post()
   @Public()
+  @PerIpLimit('guest_sign_ins')
   @HttpCode(201)
   async create(
     @Body(new ZodValidationPipe(guestSignInSchema)) body: GuestSignInBody,

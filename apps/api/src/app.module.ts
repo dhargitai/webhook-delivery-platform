@@ -3,6 +3,7 @@ import { ConfigModule } from '@nestjs/config';
 import { APP_FILTER } from '@nestjs/core';
 import { AttemptsModule } from './attempts/attempts.module.js';
 import { AuthModule } from './auth/auth.module.js';
+import { PerIpLimitModule } from './common/per-ip-limit.module.js';
 import { ProblemDetailsFilter } from './common/problem-details.filter.js';
 import { appConfig } from './config/app.config.js';
 import { authConfig } from './config/auth.config.js';
@@ -42,6 +43,7 @@ import { InfrastructureModule } from './infrastructure/infrastructure.module.js'
     InfrastructureModule,
     GuestQuotaModule,
     AuthModule,
+    PerIpLimitModule,
     EndpointsModule,
     EventsModule,
     AttemptsModule,

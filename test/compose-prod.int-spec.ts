@@ -131,6 +131,12 @@ describe('docker-compose.prod.yml, the public demo', () => {
     }
   });
 
+  it('believes the two proxies in front of the API, Cloudflare and Coolify’s, for the visitor’s address', () => {
+    expect(service('api').environment).toMatchObject({
+      TRUSTED_PROXY_HOPS: '2',
+    });
+  });
+
   it('takes each secret from the deployment, never a default', async () => {
     for (const name of Object.keys(SECRETS)) {
       await expect(

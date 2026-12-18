@@ -7,6 +7,7 @@ import {
   GuestQuotaExceededError,
   IdempotencyConflictError,
   InvalidInviteError,
+  IpRateLimitedError,
   InvalidCredentialsError,
   InvalidCursorError,
   NotFoundError,
@@ -130,6 +131,13 @@ export function toProblem(exception: unknown): Problem {
   }
   if (exception instanceof GuestQuotaExceededError) {
     return problem(429, { detail: exception.message, code: exception.code });
+  }
+  if (exception instanceof IpRateLimitedError) {
+    return problem(
+      429,
+      { detail: exception.message, code: exception.code },
+      { 'Retry-After': String(exception.retryAfterSeconds) },
+    );
   }
   if (exception instanceof RateLimitExceededError) {
     return problem(

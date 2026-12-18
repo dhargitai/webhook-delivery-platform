@@ -145,6 +145,12 @@ export {
 } from './outbox/outbox-relay.js';
 export { RelayLoop, type RelayLoopOptions } from './outbox/relay-loop.js';
 export {
+  type IpLimitAnswer,
+  type IpLimitKind,
+  IpRateLimiter,
+  RedisIpRateLimiter,
+} from './ip-rate-limiter.js';
+export {
   GuestQuota,
   type GuestQuotaAnswer,
   type GuestQuotaKind,

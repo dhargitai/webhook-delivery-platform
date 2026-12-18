@@ -107,6 +107,18 @@ const envFields = z.object({
   DEMO_GUEST_MAX_EVENTS: z.coerce.number().int().positive().default(400),
   DEMO_GUEST_MAX_ENDPOINTS: z.coerce.number().int().positive().default(20),
   DEMO_GUEST_MAX_RUNS: z.coerce.number().int().positive().default(10),
+  // What one visitor's IP address may do per hour: sign in as a guest, and
+  // start scene runs. Past it the answer is 429 with Retry-After.
+  DEMO_IP_MAX_GUEST_SIGN_INS: z.coerce.number().int().positive().default(5),
+  DEMO_IP_MAX_SCENE_RUNS: z.coerce.number().int().positive().default(20),
+  // The namespace of the demo's keys in Redis (the run lock, the runs, the
+  // guests' quotas, the per-IP counters), as BROKER_NAMESPACE is the broker's.
+  DEMO_REDIS_PREFIX: z.string().min(1).default('demo:'),
+  // How many proxies stand in front of the API, each adding the address it
+  // was called from to X-Forwarded-For; the visitor's is the one before them.
+  // 0 takes the socket's address, as without a proxy, so a visitor cannot
+  // name their own. The public demo has two: Cloudflare, then Coolify's.
+  TRUSTED_PROXY_HOPS: z.coerce.number().int().min(0).default(0),
   // What a guest's scene run reaches, all inside the network: the mock
   // receiver as the worker calls it (the base of the scenes' endpoints), the
   // receiver's outage switch and statistics, and the worker's kill route with
