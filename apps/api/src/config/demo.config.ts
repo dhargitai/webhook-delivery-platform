@@ -9,5 +9,18 @@ export const demoConfig = registerAs('demo', () => {
     maxGuests: env.DEMO_MAX_GUESTS,
     ttlSeconds: env.DEMO_GUEST_TTL_SECONDS,
     purgeIntervalMs: env.DEMO_GUEST_PURGE_INTERVAL_MS,
+    // Scene runs need all four; any one missing leaves them off.
+    scenes:
+      env.DEMO_RECEIVER_URL !== undefined &&
+      env.DEMO_RECEIVER_CONTROL_URL !== undefined &&
+      env.DEMO_WORKER_URL !== undefined &&
+      env.CHAOS_TOKEN !== undefined
+        ? {
+            receiverUrl: env.DEMO_RECEIVER_URL,
+            receiverControlUrl: env.DEMO_RECEIVER_CONTROL_URL,
+            workerUrl: env.DEMO_WORKER_URL,
+            chaosToken: env.CHAOS_TOKEN,
+          }
+        : null,
   };
 });

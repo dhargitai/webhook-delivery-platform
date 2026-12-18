@@ -160,4 +160,34 @@ describe('api env schema', () => {
       expect(envSchema.safeParse({ ...required, ...env }).success).toBe(false);
     });
   });
+
+  describe("the demo's scene runs", () => {
+    const scenes = {
+      DEMO_RECEIVER_URL: 'http://mock-receiver:4000',
+      DEMO_RECEIVER_CONTROL_URL: 'http://mock-receiver:4000',
+      DEMO_WORKER_URL: 'http://worker:3001',
+      CHAOS_TOKEN: 'x'.repeat(32),
+    };
+
+    it('reads the addresses and the worker kill token', () => {
+      expect(envSchema.parse({ ...required, ...scenes })).toMatchObject(scenes);
+    });
+
+    it('leaves them out by default, and reads an empty value as unset', () => {
+      const env = envSchema.parse({ ...required, CHAOS_TOKEN: '' });
+
+      expect(env.DEMO_RECEIVER_URL).toBeUndefined();
+      expect(env.DEMO_WORKER_URL).toBeUndefined();
+      expect(env.CHAOS_TOKEN).toBeUndefined();
+    });
+
+    it.each([
+      { DEMO_WORKER_URL: 'not a url' },
+      { CHAOS_TOKEN: 'x'.repeat(31) },
+    ])('refuses %o', (env) => {
+      expect(
+        envSchema.safeParse({ ...required, ...scenes, ...env }).success,
+      ).toBe(false);
+    });
+  });
 });

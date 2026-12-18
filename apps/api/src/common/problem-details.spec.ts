@@ -1,6 +1,9 @@
 import { NotFoundException, UnauthorizedException } from '@nestjs/common';
 import {
   CircuitStatusUnavailableError,
+  DemoBusyError,
+  DemoNotAvailableError,
+  DemoRunNotFoundError,
   EndpointNotFoundError,
   GuestCapacityReachedError,
   IdempotencyConflictError,
@@ -153,6 +156,24 @@ describe('toProblem', () => {
       status: 503,
       code: 'GUEST_CAPACITY_REACHED',
     });
+  });
+
+  it('maps a busy demo to 409 with a Retry-After header', () => {
+    const problem = toProblem(new DemoBusyError(90));
+
+    expect(problem.status).toBe(409);
+    expect(problem.headers).toEqual({ 'Retry-After': '90' });
+    expect(problem.body).toMatchObject({ status: 409, code: 'DEMO_BUSY' });
+  });
+
+  it.each([
+    [new DemoNotAvailableError(), 'DEMO_NOT_AVAILABLE'],
+    [new DemoRunNotFoundError('run-1'), 'DEMO_RUN_NOT_FOUND'],
+  ])('maps %s to 404', (error, code) => {
+    const problem = toProblem(error);
+
+    expect(problem.status).toBe(404);
+    expect(problem.body).toMatchObject({ code });
   });
 
   it('maps a rate limit to 429 with a Retry-After header', () => {

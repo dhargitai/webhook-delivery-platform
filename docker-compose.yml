@@ -122,6 +122,12 @@ services:
       # Development only: the invite code of the guest sign-in, as in
       # http://localhost:5173/try?invite=dev-invite.
       DEMO_INVITE_CODES: dev-invite
+      # Development only: what a guest's scene runs reach, as on the public
+      # demo. The token is the worker's.
+      DEMO_RECEIVER_URL: http://mock-receiver:4000
+      DEMO_RECEIVER_CONTROL_URL: http://mock-receiver:4000
+      DEMO_WORKER_URL: http://worker:3001
+      CHAOS_TOKEN: dev-only-chaos-token-not-for-production
     ports:
       - '3000:3000'
     depends_on:

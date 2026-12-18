@@ -1,3 +1,4 @@
+export { systemDemoClock } from './clock.js';
 export {
   type DemoApi,
   type DemoClock,

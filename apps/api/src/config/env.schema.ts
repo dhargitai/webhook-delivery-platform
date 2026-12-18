@@ -1,6 +1,14 @@
 import { parseKek, parseOrigin } from '@wdp/core';
 import { z } from 'zod';
 
+/** An optional setting, where an empty value, as .env.example leaves it, counts as unset. */
+const optionalSetting = (schema: z.ZodString | z.ZodURL) =>
+  z
+    .string()
+    .optional()
+    .transform((value) => (value === '' ? undefined : value))
+    .pipe(schema.optional());
+
 /**
  * Every environment variable the API reads. A missing variable without a
  * default stops the app at boot instead of failing on the first request.
@@ -92,6 +100,15 @@ const envFields = z.object({
     .int()
     .positive()
     .default(60_000),
+  // What a guest's scene run reaches, all inside the network: the mock
+  // receiver as the worker calls it (the base of the scenes' endpoints), the
+  // receiver's outage switch and statistics, and the worker's kill route with
+  // its token (the worker's CHAOS_TOKEN). Scene runs answer 404 unless all
+  // four are set.
+  DEMO_RECEIVER_URL: optionalSetting(z.url()),
+  DEMO_RECEIVER_CONTROL_URL: optionalSetting(z.url()),
+  DEMO_WORKER_URL: optionalSetting(z.url()),
+  CHAOS_TOKEN: optionalSetting(z.string().min(32)),
 });
 
 /** The variables, plus the rules that hold across several of them. */
