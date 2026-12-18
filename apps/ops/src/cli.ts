@@ -301,6 +301,86 @@ export function readFaultRunEnv(
   };
 }
 
+const DEMO_USAGE = 'usage: demo --api-key <key> [--scene 1|2|3|all]';
+const DEMO_SCENES = [1, 2, 3] as const;
+export type DemoScene = (typeof DEMO_SCENES)[number];
+
+export interface DemoArgs {
+  /** The demo tenant's API key, as `seed` prints it. */
+  apiKey: string;
+  scenes: DemoScene[];
+}
+
+/**
+ * Reads `--api-key <key>` and `--scene <n|all>`, each also as `--flag=value`.
+ * Every scene runs by default, in order.
+ */
+export function parseDemoArgs(argv: readonly string[]): DemoArgs {
+  const usage = (problem: string) => new Error(`${problem}\n${DEMO_USAGE}`);
+  let apiKey: string | undefined;
+  let scenes: DemoScene[] = [...DEMO_SCENES];
+
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i] ?? '';
+    const eq = arg.indexOf('=');
+    const flag = eq === -1 ? arg : arg.slice(0, eq);
+    if (flag !== '--api-key' && flag !== '--scene') {
+      throw usage(
+        flag.startsWith('--')
+          ? `unknown flag "${flag}"`
+          : `unexpected argument "${arg}"`,
+      );
+    }
+    const value = eq === -1 ? argv[++i] : arg.slice(eq + 1);
+    if (value === undefined || value.trim() === '') {
+      throw usage(`${flag} needs a value`);
+    }
+    if (flag === '--api-key') {
+      apiKey = value;
+    } else if (value !== 'all') {
+      const scene = DEMO_SCENES.find((n) => String(n) === value);
+      if (scene === undefined) {
+        throw usage(`--scene must be 1, 2, 3 or all, got "${value}"`);
+      }
+      scenes = [scene];
+    } else {
+      scenes = [...DEMO_SCENES];
+    }
+  }
+
+  if (apiKey === undefined) {
+    throw usage('--api-key is required: seed a tenant and pass its key');
+  }
+  return { apiKey, scenes };
+}
+
+// The demo runs on the host, since it kills a worker container, so its
+// defaults are the Compose stack's published ports, except the receiver's
+// address for endpoints, which is where the worker reaches it.
+const demoEnvSchema = z.object({
+  API_URL: z.url().default('http://localhost:3000'),
+  RECEIVER_URL: z.url().default('http://mock-receiver:4000'),
+  RECEIVER_CONTROL_URL: z.url().default('http://localhost:4000'),
+});
+
+export interface DemoEnv {
+  apiUrl: string;
+  /** The receiver as the worker reaches it: the base of the demo's endpoints. */
+  receiverUrl: string;
+  /** The receiver as the demo reaches it: its outages and statistics. */
+  receiverControlUrl: string;
+}
+
+/** The demo's addresses, or an error naming each variable to fix. */
+export function readDemoEnv(env: Record<string, string | undefined>): DemoEnv {
+  const parsed = parseEnv(demoEnvSchema, env, 'demo');
+  return {
+    apiUrl: parsed.API_URL,
+    receiverUrl: parsed.RECEIVER_URL,
+    receiverControlUrl: parsed.RECEIVER_CONTROL_URL,
+  };
+}
+
 function parseEnv<T extends z.ZodType>(
   schema: T,
   env: Record<string, string | undefined>,

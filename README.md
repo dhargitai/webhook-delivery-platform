@@ -20,6 +20,7 @@ This is a **learning and portfolio project**. It is designed for a realistic pro
     - [Prerequisites](#prerequisites)
     - [Install and run](#install-and-run)
     - [Full stack](#full-stack)
+    - [Demo](#demo)
   - [Scripts](#scripts)
   - [Testing](#testing)
   - [Measured results](#measured-results)
@@ -243,6 +244,26 @@ To profile a run, layer the instrumentation over the stack: `docker compose -f d
 
 The fault-injection run (Task 45) is driven from the host, since it stops workers: `docs/load-tests/2026-12-17-fault/run.sh <label>` brings the stack up with two workers and retries at 1000 times speed (`TIME_SCALE=1000`), starts `docker compose run --rm fault-run --label <label>`, stops one worker every 15 s (10 stops, every third a graceful `SIGTERM`, the rest `SIGKILL`) while logging each stop to `.fault-run/stops.log`, and writes `<label>.json` and `<label>.log` next to itself. It exits 1 on a failed verdict. It leaves the stack at test speed: `docker compose up -d --scale worker=1` (with `TIME_SCALE` and `RETRY_MIN_DELAY_MS` unset) brings it back.
 
+### Demo
+
+The three scenes of the PRD, scripted and judged (Task 46). Each one checks its outcome and prints PASS or FAIL with its evidence, and the command exits 1 if a scene fails. It runs on the host, because scene 2 kills worker containers:
+
+```bash
+docker compose down -v                                   # a clean stack
+TIME_SCALE=30 RETRY_MIN_DELAY_MS=500 docker compose up -d --build
+docker compose run --rm seed                             # note the API key and the dashboard login
+bun install && bun run build
+bun run --cwd apps/ops demo -- --api-key <key>           # or --scene 1, 2 or 3
+```
+
+Sign in to the dashboard (http://localhost:5173) with the login `seed` printed to watch the demo's own endpoints. The narration says where to look, with timestamps on stderr, and the JSON report goes to stdout.
+
+1. **The receiver goes down** (scene 1, about 40 s). The receiver's outage switch makes every call answer `503` while 30 events go out at 2 a second. The failed attempts are retried with backoff, and the endpoint's circuit opens: on its chip in the dashboard, with a countdown. When the receiver comes back, one probe after the cooldown closes the circuit, and every event is delivered.
+2. **A worker is killed mid-delivery** (scene 2, about 10 s). An event goes to a receiver that takes 5 s to answer. While the call is open, every worker gets a `SIGKILL` and is started again. The job was never acked, so it comes back and is delivered: the receiver sees the same `webhook-id` twice, and the log holds one successful attempt.
+3. **The same `Idempotency-Key` twice** (scene 3, seconds). The same event is sent twice under one key and gets one `event_id` and one delivery. The key with another body is refused with `422`.
+
+Every run uses new endpoints and receiver keys, so the demo can be run again on the same stack. A recorded run, all three scenes passing in 46 s, is in [`docs/demo/`](docs/demo/).
+
 ## Scripts
 
 Run from the repository root.
@@ -256,6 +277,7 @@ Run from the repository root.
 | `bun run db:seed`          | Creates a tenant and prints an API key and its dashboard user's login, `-- --tenant <name>` to name it, `-- --email <address>` to name the user. Run `bun run build` first; with Compose use `docker compose run --rm seed` |
 | `bun run --cwd apps/ops load-test -- --label <name>` | The isolation load test against a running stack (see [Full stack](#full-stack)). Run `bun run build` first; with Compose use `docker compose run --rm load-test --label <name>` |
 | `bun run --cwd apps/ops fault-run -- --label <name>` | The fault-injection run's judge (Task 45). Run it through `docs/load-tests/2026-12-17-fault/run.sh <label>`, which also stops the workers |
+| `bun run --cwd apps/ops demo -- --api-key <key>` | The three-scene demo, judged, against the Compose stack from the host (see [Demo](#demo)). Run `bun run build` first |
 | `bun run lint`             | Runs oxlint with type-aware rules                                                                                                                   |
 | `bun run format`           | Formats sources with Prettier                                                                                                                       |
 | `bun run test`             | Runs unit tests (`*.spec.ts`)                                                                                                                       |
