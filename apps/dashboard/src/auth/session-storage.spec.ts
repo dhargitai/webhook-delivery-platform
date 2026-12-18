@@ -17,6 +17,16 @@ describe('SessionStorage', () => {
     expect(sessions.load(1_999)).toEqual({ token: 't', expiresAt: 2_000 });
   });
 
+  it("keeps a guest session's mark across a reload", () => {
+    sessions.save({ token: 't', expiresAt: 2_000, guest: true });
+
+    expect(sessions.load(1_999)).toEqual({
+      token: 't',
+      expiresAt: 2_000,
+      guest: true,
+    });
+  });
+
   it('forgets a session once it has expired', () => {
     sessions.save({ token: 't', expiresAt: 2_000 });
 

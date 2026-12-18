@@ -5,6 +5,8 @@ export interface Session {
   token: string;
   /** Epoch milliseconds. */
   expiresAt: number;
+  /** A public demo guest, signed in from an invite link: it gets the Demo page. */
+  guest?: boolean;
 }
 
 export interface AuthState {

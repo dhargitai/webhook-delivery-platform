@@ -30,13 +30,20 @@ export function tokenFor(tenantId: string): string {
   return `${part({ alg: 'HS256', typ: 'JWT' })}.${part({ sub: 'user-1', tenant_id: tenantId })}.signature`;
 }
 
-/** Signs `tenantId`'s user in, as a reload with a live session would find it. */
-export function storeSession(tenantId: string): void {
+/**
+ * Signs `tenantId`'s user in, as a reload with a live session would find it;
+ * `guest` marks a public demo guest's session.
+ */
+export function storeSession(
+  tenantId: string,
+  { guest = false }: { guest?: boolean } = {},
+): void {
   window.sessionStorage.setItem(
     SESSION_KEY,
     JSON.stringify({
       token: tokenFor(tenantId),
       expiresAt: Date.now() + 60_000,
+      ...(guest && { guest: true }),
     }),
   );
 }
@@ -524,6 +531,100 @@ export class FakeReplayApi {
     return json(202, {
       replay_id: `0193b5a2-7c1e-7a3b-9f00-f${String(this.counter).padStart(11, '0')}`,
     });
+  };
+}
+
+/** How a scripted run ends. */
+export interface RunOutcome {
+  state: 'passed' | 'failed' | 'error';
+  evidence: string[];
+  reasons: string[];
+}
+
+/**
+ * The demo's scene runs in memory. A run plays its script: every read of it
+ * shows one more narration line, and the read after the last line shows its
+ * outcome. `failNext` answers the next start with a given response instead.
+ */
+export class FakeDemoApi {
+  readonly started: { tenantId: string | null; scene: unknown }[] = [];
+  private readonly failures: Response[] = [];
+  private readonly runs = new Map<
+    string,
+    {
+      scene: unknown;
+      startedAt: string;
+      narration: string[];
+      outcome: RunOutcome | null;
+      reads: number;
+    }
+  >();
+  private next: {
+    narration: string[];
+    outcome: RunOutcome | null;
+    startedAt?: string;
+  } = {
+    narration: [],
+    outcome: { state: 'passed', evidence: [], reasons: [] },
+  };
+
+  failNext(response: Response): void {
+    this.failures.push(response);
+  }
+
+  /** What the next run started will say and how it ends; null never ends. */
+  script(run: {
+    narration: string[];
+    outcome: RunOutcome | null;
+    startedAt?: string;
+  }): void {
+    this.next = run;
+  }
+
+  readonly handler: Handler = (request) => {
+    if (request.method === 'POST' && request.path === '/v1/demo/runs') {
+      const body: unknown = request.body;
+      const scene =
+        typeof body === 'object' && body !== null && 'scene' in body
+          ? body.scene
+          : undefined;
+      this.started.push({ tenantId: request.tenantId, scene });
+      const failure = this.failures.shift();
+      if (failure !== undefined) return failure;
+      const id = `0193b5a2-7c1e-7a3b-9f00-d${String(this.runs.size + 1).padStart(11, '0')}`;
+      this.runs.set(id, {
+        scene,
+        startedAt: this.next.startedAt ?? new Date().toISOString(),
+        narration: this.next.narration,
+        outcome: this.next.outcome,
+        reads: 0,
+      });
+      return json(202, { run_id: id });
+    }
+    const match = /^\/v1\/demo\/runs\/([^/]+)$/.exec(request.path);
+    if (request.method === 'GET' && match?.[1] !== undefined) {
+      const run = this.runs.get(match[1]);
+      if (run === undefined) return problem(404, 'Not Found');
+      run.reads += 1;
+      const said = run.narration.slice(0, run.reads);
+      const ended =
+        run.outcome !== null && run.reads > run.narration.length
+          ? run.outcome
+          : null;
+      return json(200, {
+        id: match[1],
+        scene: run.scene,
+        state: ended?.state ?? 'running',
+        started_at: run.startedAt,
+        narration: said.map((line, i) => ({
+          at: new Date(Date.parse(run.startedAt) + i * 1000).toISOString(),
+          line,
+        })),
+        evidence: ended?.evidence ?? [],
+        reasons: ended?.reasons ?? [],
+      });
+    }
+    return undefined;
   };
 }
 

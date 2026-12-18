@@ -91,7 +91,7 @@ export class DemoRunsService {
 
   /** Resolves once every run started so far has ended. */
   async settled(): Promise<void> {
-    await Promise.all([...this.inFlight]);
+    await Promise.all(this.inFlight);
   }
 
   /** Never rejects: whatever happens is stored on the run, and logged. */

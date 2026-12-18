@@ -12,30 +12,41 @@ import {
 import { AttemptLog } from './attempts/attempt-log.js';
 import { attemptSearchSchema } from './attempts/attempt-search.js';
 import { EndpointList } from './endpoints/endpoint-list.js';
+import { DemoPage } from './demo/demo-page.js';
 import { EndpointPage } from './endpoints/endpoint-page.js';
+import { useAppSelector } from './store.js';
 
 // The navigation sits here, inside the router, rather than in the shell's
 // app bar: the shell is outside the router, so a link there has no router.
 const rootRoute = createRootRoute({
-  component: () => (
-    <Container component="main" maxWidth="lg" sx={{ py: 3 }}>
-      <Stack
-        component="nav"
-        aria-label="Main"
-        direction="row"
-        spacing={3}
-        sx={{ mb: 3 }}
-      >
-        <Link to="/endpoints" activeProps={{ style: { fontWeight: 'bold' } }}>
-          Endpoints
-        </Link>
-        <Link to="/attempts" activeProps={{ style: { fontWeight: 'bold' } }}>
-          Delivery log
-        </Link>
-      </Stack>
-      <Outlet />
-    </Container>
-  ),
+  component: function Layout() {
+    // Only a public demo guest has scenes to run.
+    const guest = useAppSelector((state) => state.auth.session?.guest === true);
+    return (
+      <Container component="main" maxWidth="lg" sx={{ py: 3 }}>
+        <Stack
+          component="nav"
+          aria-label="Main"
+          direction="row"
+          spacing={3}
+          sx={{ mb: 3 }}
+        >
+          <Link to="/endpoints" activeProps={{ style: { fontWeight: 'bold' } }}>
+            Endpoints
+          </Link>
+          <Link to="/attempts" activeProps={{ style: { fontWeight: 'bold' } }}>
+            Delivery log
+          </Link>
+          {guest && (
+            <Link to="/demo" activeProps={{ style: { fontWeight: 'bold' } }}>
+              Demo
+            </Link>
+          )}
+        </Stack>
+        <Outlet />
+      </Container>
+    );
+  },
 });
 
 // The endpoints are the dashboard's first screen until there is a home page.
@@ -73,8 +84,25 @@ const attemptsRoute = createRoute({
   },
 });
 
+const demoRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: 'demo',
+  component: DemoPage,
+});
+
+// An invite link opened by someone already signed in: nothing to sign in to.
+const tryRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: 'try',
+  beforeLoad: () => {
+    throw redirect({ to: '/demo' });
+  },
+});
+
 const routeTree = rootRoute.addChildren([
   indexRoute,
+  demoRoute,
+  tryRoute,
   endpointsRoute,
   endpointRoute,
   attemptsRoute,
