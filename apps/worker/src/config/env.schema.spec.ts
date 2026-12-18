@@ -198,4 +198,31 @@ describe('worker env schema', () => {
       ).toBe(false);
     });
   });
+
+  describe('CHAOS_TOKEN', () => {
+    it('is absent by default, which leaves the kill route out', () => {
+      expect(envSchema.parse(required).CHAOS_TOKEN).toBeUndefined();
+    });
+
+    it('reads an empty value, as .env.example leaves it, as absent', () => {
+      expect(
+        envSchema.parse({ ...required, CHAOS_TOKEN: '' }).CHAOS_TOKEN,
+      ).toBeUndefined();
+    });
+
+    it('takes a token of at least 32 characters', () => {
+      const token = 'x'.repeat(32);
+
+      expect(
+        envSchema.parse({ ...required, CHAOS_TOKEN: token }).CHAOS_TOKEN,
+      ).toBe(token);
+    });
+
+    it('refuses a shorter token, which could be guessed', () => {
+      expect(
+        envSchema.safeParse({ ...required, CHAOS_TOKEN: 'x'.repeat(31) })
+          .success,
+      ).toBe(false);
+    });
+  });
 });

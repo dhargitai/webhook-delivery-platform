@@ -169,6 +169,10 @@ services:
   worker:
     <<: *service
     command: ['node', 'apps/worker/dist/main.js']
+    # An init process as PID 1, which forwards signals to Node. Without it Node
+    # is PID 1, and the kernel ignores the SIGKILL that POST /chaos/kills sends
+    # it from inside the container, so the demo's kill would do nothing.
+    init: true
     environment:
       <<: *env
       PORT: '3001'
@@ -181,6 +185,10 @@ services:
       TIME_SCALE: ${TIME_SCALE:-1}
       RETRY_MIN_DELAY_MS: ${RETRY_MIN_DELAY_MS:-0}
       CIRCUIT_DEFERRAL_BUDGET_MS: ${CIRCUIT_DEFERRAL_BUDGET_MS:-40000}
+      # Development only: the bearer token of POST /chaos/kills, which ends the
+      # worker's process for the demo's scene 2; the restart policy brings it
+      # back. Unset, the route answers 404.
+      CHAOS_TOKEN: dev-only-chaos-token-not-for-production
     ports:
       # A range, so `docker compose up --scale worker=2` (the load test's
       # second run) gives each replica a host port instead of clashing.

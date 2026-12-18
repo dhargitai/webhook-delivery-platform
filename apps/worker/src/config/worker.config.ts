@@ -20,5 +20,6 @@ export const workerConfig = registerAs('worker', () => {
     circuitDeferralBudgetMs: env.CIRCUIT_DEFERRAL_BUDGET_MS,
     ssrfAllowHosts: env.SSRF_ALLOW_HOSTS,
     ssrfAllowHostsOnly: env.SSRF_ALLOW_HOSTS_ONLY,
+    chaosToken: env.CHAOS_TOKEN,
   };
 });

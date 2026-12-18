@@ -87,6 +87,14 @@ const envFields = z.object({
     .enum(['true', 'false'])
     .default('false')
     .transform((value) => value === 'true'),
+  // The bearer token of POST /chaos/kills, the demo's worker crash. Unset, the
+  // route answers 404: a stack without it has no kill switch at all. Empty, as
+  // .env.example leaves it, counts as unset.
+  CHAOS_TOKEN: z
+    .string()
+    .optional()
+    .transform((value) => (value === '' ? undefined : value))
+    .pipe(z.string().min(32).optional()),
 });
 
 /** The variables, plus the rules that hold across several of them. */
