@@ -197,6 +197,92 @@ describe('mock receiver (real HTTP)', () => {
     });
   });
 
+  describe('outages', () => {
+    const outage = (key: string, method: 'PUT' | 'DELETE' | 'GET') =>
+      fetch(`${base}/outages/${key}`, { method });
+    const at = (
+      path: string,
+      init: { headers?: Record<string, string> } = {},
+    ) =>
+      fetch(`${base}${path}`, {
+        method: 'POST',
+        body: '{}',
+        headers: init.headers,
+        signal: AbortSignal.timeout(2_000),
+      });
+
+    it('make every webhook under the key answer 503 until lifted, whatever the query asks', async () => {
+      expect((await outage('k', 'PUT')).status).toBe(204);
+
+      const down = await at('/hook/k');
+      expect(down.status).toBe(503);
+      expect(await down.json()).toEqual({
+        received: false,
+        error: 'simulated outage',
+      });
+      expect((await at('/hook/k/deeper?latency=60000')).status).toBe(503);
+      expect((await at('/hook/k?hang=1')).status).toBe(503);
+
+      expect((await outage('k', 'DELETE')).status).toBe(204);
+      expect((await at('/hook/k')).status).toBe(200);
+    });
+
+    it('can be switched on or lifted twice without error', async () => {
+      expect((await outage('k', 'PUT')).status).toBe(204);
+      expect((await outage('k', 'PUT')).status).toBe(204);
+      expect((await outage('k', 'DELETE')).status).toBe(204);
+      expect((await outage('k', 'DELETE')).status).toBe(204);
+      expect((await at('/hook/k')).status).toBe(200);
+    });
+
+    it('leave other keys and the bare hook alone', async () => {
+      await outage('k', 'PUT');
+
+      expect((await at('/hook/k2')).status).toBe(200);
+      expect((await at('/hook/kk/k')).status).toBe(200);
+      expect((await at('/hook')).status).toBe(200);
+    });
+
+    it('count each refused webhook as received and failed, under its webhook-id', async () => {
+      await outage('k', 'PUT');
+
+      await at('/hook/k', { headers: { 'webhook-id': 'msg_1' } });
+      await at('/hook/k', { headers: { 'webhook-id': 'msg_1' } });
+
+      expect(await stats()).toMatchObject({
+        received: 2,
+        succeeded: 0,
+        failed: 2,
+        hung: 0,
+        byWebhookId: { msg_1: 2 },
+      });
+      expect(log).toEqual([
+        { webhookId: 'msg_1', bytes: 2, outcome: 'failed', status: 503 },
+        { webhookId: 'msg_1', bytes: 2, outcome: 'failed', status: 503 },
+      ]);
+    });
+
+    it('survive a reset of the statistics', async () => {
+      await outage('k', 'PUT');
+
+      await fetch(`${base}/stats/reset`, { method: 'POST' });
+
+      expect((await at('/hook/k')).status).toBe(503);
+    });
+
+    it('refuse a malformed key with 400 and other methods with 405', async () => {
+      expect((await outage('a.b', 'PUT')).status).toBe(400);
+      expect((await outage('x'.repeat(65), 'PUT')).status).toBe(400);
+      expect((await fetch(`${base}/outages/`, { method: 'PUT' })).status).toBe(
+        400,
+      );
+
+      const get = await outage('k', 'GET');
+      expect(get.status).toBe(405);
+      expect(get.headers.get('allow')).toBe('PUT, DELETE');
+    });
+  });
+
   describe('other routes', () => {
     it('reports health', async () => {
       const res = await fetch(`${base}/health`);

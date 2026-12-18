@@ -39,6 +39,9 @@ export interface MockReceiver {
 }
 
 const HOOK_PREFIX = '/hook';
+const OUTAGES_PREFIX = '/outages/';
+// One path segment, so a key can never reach into another key's hooks.
+const OUTAGE_KEY = /^[A-Za-z0-9_-]{1,64}$/;
 // Bounds the memory of a long demo: ids beyond this are counted in aggregate only.
 const MAX_TRACKED_IDS = 1_000;
 
@@ -82,6 +85,9 @@ export function createMockReceiver({
   });
   let stats = fresh();
   const hung = new Set<ServerResponse>();
+  // Keys whose hooks are down. Configuration, not statistics: a stats reset
+  // leaves them alone.
+  const outages = new Set<string>();
   let closing: Promise<void> | undefined;
 
   function track(webhookId: string | undefined) {
@@ -92,7 +98,47 @@ export function createMockReceiver({
     }
   }
 
+  /** The key of `/hook/<key>` or `/hook/<key>/...`, if the path has one. */
+  function hookKey(pathname: string): string | undefined {
+    const [key] = pathname.slice(HOOK_PREFIX.length + 1).split('/');
+    return key === '' ? undefined : key;
+  }
+
+  /** Answers a webhook under a key that is down: received, failed, at once. */
+  async function refuse(req: IncomingMessage, res: ServerResponse) {
+    const bytes = await drain(req);
+    const header = req.headers['webhook-id'];
+    const webhookId = typeof header === 'string' ? header : undefined;
+    stats.received += 1;
+    stats.failed += 1;
+    track(webhookId);
+    onWebhook?.({ webhookId, bytes, outcome: 'failed', status: 503 });
+    json(res, 503, { received: false, error: 'simulated outage' });
+  }
+
+  function outage(res: ServerResponse, key: string, method: string) {
+    if (!OUTAGE_KEY.test(key)) {
+      return json(res, 400, {
+        error: 'an outage key is 1 to 64 letters, digits, - or _',
+      });
+    }
+    if (method === 'PUT') outages.add(key);
+    else if (method === 'DELETE') outages.delete(key);
+    else {
+      res.setHeader('allow', 'PUT, DELETE');
+      return json(res, 405, { error: 'outages are set with PUT and DELETE' });
+    }
+    res.writeHead(204).end();
+  }
+
   async function webhook(req: IncomingMessage, res: ServerResponse, url: URL) {
+    // An outage wins over the query string: a down receiver neither waits
+    // nor hangs, it refuses.
+    const key = hookKey(url.pathname);
+    if (key !== undefined && outages.has(key)) {
+      return refuse(req, res);
+    }
+
     let behaviour;
     try {
       behaviour = parseBehaviour(url.searchParams);
@@ -176,6 +222,9 @@ export function createMockReceiver({
       stats = fresh();
       res.writeHead(204).end();
       return;
+    }
+    if (pathname.startsWith(OUTAGES_PREFIX)) {
+      return outage(res, pathname.slice(OUTAGES_PREFIX.length), method);
     }
     if (pathname === HOOK_PREFIX || pathname.startsWith(`${HOOK_PREFIX}/`)) {
       if (method !== 'POST') {
