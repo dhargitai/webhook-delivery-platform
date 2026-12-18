@@ -1,0 +1,42 @@
+# GET /metrics on the worker (localhost:3002), wdp_ lines only, 2026-12-18T09:16:34Z.
+# Counters and histograms count from the worker's last start: demo scene 2 restarts it, so they cover
+# scenes 1 and 3 run once more afterwards. The gauges are the whole system's at the moment of the scrape.
+wdp_outbox_unpublished 0
+wdp_breaker_open_endpoints 0
+wdp_queue_depth{queue="wdp.dispatch"} 0
+wdp_queue_depth{queue="wdp.fresh.shard.00"} 0
+wdp_queue_depth{queue="wdp.fresh.shard.01"} 0
+wdp_queue_depth{queue="wdp.fresh.shard.02"} 0
+wdp_queue_depth{queue="wdp.fresh.shard.03"} 0
+wdp_queue_depth{queue="wdp.retry.ready"} 0
+wdp_queue_depth{queue="wdp.dlq"} 0
+wdp_delivery_attempts_total{outcome="success"} 33
+wdp_delivery_attempts_total{outcome="http_error"} 20
+wdp_delivery_latency_seconds_bucket{le="0.01"} 51
+wdp_delivery_latency_seconds_bucket{le="0.025"} 52
+wdp_delivery_latency_seconds_bucket{le="0.05"} 52
+wdp_delivery_latency_seconds_bucket{le="0.1"} 52
+wdp_delivery_latency_seconds_bucket{le="0.25"} 52
+wdp_delivery_latency_seconds_bucket{le="0.5"} 52
+wdp_delivery_latency_seconds_bucket{le="1"} 52
+wdp_delivery_latency_seconds_bucket{le="2.5"} 52
+wdp_delivery_latency_seconds_bucket{le="5"} 52
+wdp_delivery_latency_seconds_bucket{le="10"} 53
+wdp_delivery_latency_seconds_bucket{le="+Inf"} 53
+wdp_delivery_latency_seconds_sum 5.173000000000003
+wdp_delivery_latency_seconds_count 53
+wdp_first_attempt_latency_seconds_bucket{le="0.1"} 10
+wdp_first_attempt_latency_seconds_bucket{le="0.25"} 10
+wdp_first_attempt_latency_seconds_bucket{le="0.5"} 10
+wdp_first_attempt_latency_seconds_bucket{le="1"} 10
+wdp_first_attempt_latency_seconds_bucket{le="2"} 10
+wdp_first_attempt_latency_seconds_bucket{le="3"} 10
+wdp_first_attempt_latency_seconds_bucket{le="4"} 11
+wdp_first_attempt_latency_seconds_bucket{le="5"} 11
+wdp_first_attempt_latency_seconds_bucket{le="7.5"} 11
+wdp_first_attempt_latency_seconds_bucket{le="10"} 11
+wdp_first_attempt_latency_seconds_bucket{le="30"} 30
+wdp_first_attempt_latency_seconds_bucket{le="60"} 33
+wdp_first_attempt_latency_seconds_bucket{le="+Inf"} 33
+wdp_first_attempt_latency_seconds_sum 573.7839999999999
+wdp_first_attempt_latency_seconds_count 33
