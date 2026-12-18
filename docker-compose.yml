@@ -319,6 +319,21 @@ services:
       mock-receiver:
         condition: service_healthy
 
+  # Not started by `up` either: explains every query GET /v1/attempts can send
+  # against the stack's own attempt log, and fails unless each is an index scan
+  # without a sort stage (Task 46). The JSON report goes to stdout:
+  #   docker compose run --rm explain > docs/explain/<date>.json
+  explain:
+    <<: *app
+    profiles: ['tools']
+    entrypoint: ['node', 'apps/ops/dist/explain.js']
+    environment:
+      <<: *env
+      MONGO_URL: mongodb://mongo:27017
+    depends_on:
+      mongo:
+        condition: service_healthy
+
   # Not started by `up` either: the fault-injection correctness run (Task 45).
   # It loads the stack while the host script stops workers, then judges every
   # delivery. The script logs each stop to ./.fault-run/stops.log, which this

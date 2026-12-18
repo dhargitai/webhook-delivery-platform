@@ -381,6 +381,55 @@ export function readDemoEnv(env: Record<string, string | undefined>): DemoEnv {
   };
 }
 
+const EXPLAIN_USAGE = 'usage: explain [--tenant <id>]';
+
+export interface ExplainArgs {
+  /** The tenant whose log is explained; absent means the one with most attempts. */
+  tenantId?: string;
+}
+
+/** Reads `--tenant <id>`, also as `--tenant=<id>`. */
+export function parseExplainArgs(argv: readonly string[]): ExplainArgs {
+  const usage = (problem: string) => new Error(`${problem}\n${EXPLAIN_USAGE}`);
+  const args: ExplainArgs = {};
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i] ?? '';
+    const eq = arg.indexOf('=');
+    const flag = eq === -1 ? arg : arg.slice(0, eq);
+    if (flag !== '--tenant') {
+      throw usage(
+        flag.startsWith('--')
+          ? `unknown flag "${flag}"`
+          : `unexpected argument "${arg}"`,
+      );
+    }
+    const value = eq === -1 ? argv[++i] : arg.slice(eq + 1);
+    if (value === undefined || value.trim() === '') {
+      throw usage(`${flag} needs a value`);
+    }
+    args.tenantId = value;
+  }
+  return args;
+}
+
+const explainEnvSchema = z.object({
+  MONGO_URL: z.string().min(1),
+  MONGO_DB: z.string().min(1).default('wdp'),
+});
+
+export interface ExplainEnv {
+  mongoUrl: string;
+  mongoDb: string;
+}
+
+/** The attempt log to explain, or an error naming each variable to fix. */
+export function readExplainEnv(
+  env: Record<string, string | undefined>,
+): ExplainEnv {
+  const parsed = parseEnv(explainEnvSchema, env, 'explain');
+  return { mongoUrl: parsed.MONGO_URL, mongoDb: parsed.MONGO_DB };
+}
+
 function parseEnv<T extends z.ZodType>(
   schema: T,
   env: Record<string, string | undefined>,

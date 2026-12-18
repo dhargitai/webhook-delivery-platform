@@ -11,7 +11,8 @@
     "seal-secrets": "node dist/seal-secrets.js",
     "load-test": "node dist/load-test.js",
     "fault-run": "node dist/fault-run.js",
-    "demo": "node dist/demo.js"
+    "demo": "node dist/demo.js",
+    "explain": "node dist/explain.js"
   },
   "dependencies": {
     "@wdp/core": "workspace:*",

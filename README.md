@@ -278,6 +278,7 @@ Run from the repository root.
 | `bun run --cwd apps/ops load-test -- --label <name>` | The isolation load test against a running stack (see [Full stack](#full-stack)). Run `bun run build` first; with Compose use `docker compose run --rm load-test --label <name>` |
 | `bun run --cwd apps/ops fault-run -- --label <name>` | The fault-injection run's judge (Task 45). Run it through `docs/load-tests/2026-12-17-fault/run.sh <label>`, which also stops the workers |
 | `bun run --cwd apps/ops demo -- --api-key <key>` | The three-scene demo, judged, against the Compose stack from the host (see [Demo](#demo)). Run `bun run build` first |
+| `bun run --cwd apps/ops explain` | Explains every query `GET /v1/attempts` can send against the attempt log, and exits 1 unless each is an index scan without a sort stage. Run `bun run build` first; with Compose use `docker compose run --rm explain`, which prints its JSON report |
 | `bun run lint`             | Runs oxlint with type-aware rules                                                                                                                   |
 | `bun run format`           | Formats sources with Prettier                                                                                                                       |
 | `bun run test`             | Runs unit tests (`*.spec.ts`)                                                                                                                       |
