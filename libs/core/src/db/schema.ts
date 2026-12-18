@@ -14,6 +14,8 @@ export interface TenantsTable {
   id: Generated<string>;
   name: string;
   created_at: Generated<Date>;
+  /** Set on a public demo guest only: when it expires and is deleted. */
+  guest_expires_at: ColumnType<Date | null, Date | string | null | undefined>;
 }
 
 export interface ApiKeysTable {

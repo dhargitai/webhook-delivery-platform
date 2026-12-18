@@ -2,7 +2,9 @@ import { STATUS_CODES } from 'node:http';
 import { HttpException } from '@nestjs/common';
 import {
   CircuitStatusUnavailableError,
+  GuestCapacityReachedError,
   IdempotencyConflictError,
+  InvalidInviteError,
   InvalidCredentialsError,
   InvalidCursorError,
   NotFoundError,
@@ -106,6 +108,16 @@ export function toProblem(exception: unknown): Problem {
   }
   if (exception instanceof InvalidCredentialsError) {
     return problem(401, { detail: exception.message, code: exception.code });
+  }
+  if (exception instanceof InvalidInviteError) {
+    return problem(403, { detail: exception.message, code: exception.code });
+  }
+  if (exception instanceof GuestCapacityReachedError) {
+    return problem(
+      503,
+      { detail: exception.message, code: exception.code },
+      { 'Retry-After': String(exception.retryAfterSeconds) },
+    );
   }
   if (exception instanceof RateLimitExceededError) {
     return problem(

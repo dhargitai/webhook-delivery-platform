@@ -2,7 +2,9 @@ import { NotFoundException, UnauthorizedException } from '@nestjs/common';
 import {
   CircuitStatusUnavailableError,
   EndpointNotFoundError,
+  GuestCapacityReachedError,
   IdempotencyConflictError,
+  InvalidInviteError,
   InvalidCursorError,
   RateLimitExceededError,
   InvalidCredentialsError,
@@ -129,6 +131,28 @@ describe('toProblem', () => {
       code: 'CIRCUIT_STATUS_UNAVAILABLE',
     });
     expect(JSON.stringify(problem.body)).not.toContain('redis.internal');
+  });
+
+  it('maps an invite that is not valid to 403', () => {
+    const problem = toProblem(new InvalidInviteError());
+
+    expect(problem.status).toBe(403);
+    expect(problem.body).toMatchObject({
+      status: 403,
+      code: 'INVALID_INVITE',
+      detail: 'This invite link is not valid',
+    });
+  });
+
+  it('maps a full demo to 503 with a Retry-After header', () => {
+    const problem = toProblem(new GuestCapacityReachedError(42));
+
+    expect(problem.status).toBe(503);
+    expect(problem.headers).toEqual({ 'Retry-After': '42' });
+    expect(problem.body).toMatchObject({
+      status: 503,
+      code: 'GUEST_CAPACITY_REACHED',
+    });
   });
 
   it('maps a rate limit to 429 with a Retry-After header', () => {

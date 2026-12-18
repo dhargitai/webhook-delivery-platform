@@ -71,6 +71,21 @@ const envFields = z.object({
     .enum(['true', 'false'])
     .default('false')
     .transform((value) => value === 'true'),
+  // The public demo's guest sign-in. Comma-separated invite codes, one per
+  // person or group the demo is shared with; removing one revokes its link.
+  // Empty, as on any stack but the public demo, the sign-in answers 404.
+  DEMO_INVITE_CODES: z
+    .string()
+    .default('')
+    .transform((value) =>
+      value
+        .split(',')
+        .map((code) => code.trim())
+        .filter((code) => code !== ''),
+    ),
+  // How many guests may be alive at once, and how long each lives.
+  DEMO_MAX_GUESTS: z.coerce.number().int().positive().default(10),
+  DEMO_GUEST_TTL_SECONDS: z.coerce.number().int().positive().default(3600),
 });
 
 /** The variables, plus the rules that hold across several of them. */

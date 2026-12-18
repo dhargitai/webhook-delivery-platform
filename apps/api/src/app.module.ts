@@ -7,6 +7,7 @@ import { ProblemDetailsFilter } from './common/problem-details.filter.js';
 import { appConfig } from './config/app.config.js';
 import { authConfig } from './config/auth.config.js';
 import { databaseConfig } from './config/database.config.js';
+import { demoConfig } from './config/demo.config.js';
 import { envSchema } from './config/env.schema.js';
 import { ingestConfig } from './config/ingest.config.js';
 import { mongoConfig } from './config/mongo.config.js';
@@ -15,6 +16,7 @@ import { secretsConfig } from './config/secrets.config.js';
 import { ssrfConfig } from './config/ssrf.config.js';
 import { EndpointsModule } from './endpoints/endpoints.module.js';
 import { EventsModule } from './events/events.module.js';
+import { GuestsModule } from './guests/guests.module.js';
 import { InfrastructureModule } from './infrastructure/infrastructure.module.js';
 
 @Module({
@@ -31,6 +33,7 @@ import { InfrastructureModule } from './infrastructure/infrastructure.module.js'
         ssrfConfig,
         secretsConfig,
         authConfig,
+        demoConfig,
       ],
       validationSchema: envSchema,
     }),
@@ -39,6 +42,7 @@ import { InfrastructureModule } from './infrastructure/infrastructure.module.js'
     EndpointsModule,
     EventsModule,
     AttemptsModule,
+    GuestsModule,
   ],
   providers: [{ provide: APP_FILTER, useClass: ProblemDetailsFilter }],
 })

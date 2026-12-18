@@ -22,6 +22,9 @@ describe('api env schema', () => {
       INGEST_BURST: 200,
       SSRF_ALLOW_HOSTS: [],
       SSRF_ALLOW_HOSTS_ONLY: false,
+      DEMO_INVITE_CODES: [],
+      DEMO_MAX_GUESTS: 10,
+      DEMO_GUEST_TTL_SECONDS: 3600,
       MONGO_DB: 'wdp',
       DASHBOARD_ORIGIN: 'http://localhost:5173',
     });
@@ -118,6 +121,34 @@ describe('api env schema', () => {
         envSchema.safeParse({ ...required, SSRF_ALLOW_HOSTS_ONLY: 'true' })
           .success,
       ).toBe(false);
+    });
+  });
+
+  describe('the public demo', () => {
+    it('reads the invite codes, trimmed, keeping their case', () => {
+      expect(
+        envSchema.parse({ ...required, DEMO_INVITE_CODES: ' Alice-X , bob,, ' })
+          .DEMO_INVITE_CODES,
+      ).toEqual(['Alice-X', 'bob']);
+    });
+
+    it('reads the guest cap and lifetime as numbers', () => {
+      const env = envSchema.parse({
+        ...required,
+        DEMO_MAX_GUESTS: '3',
+        DEMO_GUEST_TTL_SECONDS: '600',
+      });
+
+      expect(env.DEMO_MAX_GUESTS).toBe(3);
+      expect(env.DEMO_GUEST_TTL_SECONDS).toBe(600);
+    });
+
+    it.each([
+      { DEMO_MAX_GUESTS: '0' },
+      { DEMO_GUEST_TTL_SECONDS: '0' },
+      { DEMO_GUEST_TTL_SECONDS: '1.5' },
+    ])('refuses %o', (env) => {
+      expect(envSchema.safeParse({ ...required, ...env }).success).toBe(false);
     });
   });
 });

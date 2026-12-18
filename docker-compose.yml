@@ -119,6 +119,9 @@ services:
       SSRF_ALLOW_HOSTS: mock-receiver
       # The attempt log the worker writes, read by the attempt routes.
       MONGO_URL: mongodb://mongo:27017
+      # Development only: the invite code of the guest sign-in, as in
+      # http://localhost:5173/try?invite=dev-invite.
+      DEMO_INVITE_CODES: dev-invite
     ports:
       - '3000:3000'
     depends_on:
