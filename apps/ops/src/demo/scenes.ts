@@ -30,6 +30,18 @@ export interface SceneRun extends SceneResult {
 
 const POLL_MS = 1_000;
 
+const SCENE_NAMES = { 1: 'outage', 2: 'crash', 3: 'idempotency' } as const;
+
+/**
+ * The event type a scene sends and subscribes its endpoint to. It names the
+ * run, because endpoints outlive their run: with a type shared across runs,
+ * every earlier run's endpoint is still subscribed, so a later run's event
+ * fans out to it too and its delivery counts appear doubled.
+ */
+export function sceneEventType(runId: string, scene: 1 | 2 | 3): string {
+  return `demo.${SCENE_NAMES[scene]}.${runId}`;
+}
+
 /**
  * Polls `check` until it answers true or `timeoutMs` passes. Resolves with
  * whether it held, so a scene that times out is judged on what it saw
@@ -76,9 +88,10 @@ const RECOVERY_TIMEOUT_MS = 5 * 60_000;
 export async function receiverDownScene(deps: SceneDeps): Promise<SceneRun> {
   const { api, receiver, clock, narrate } = deps;
   const key = `${deps.runId}-s1`;
+  const eventType = sceneEventType(deps.runId, 1);
   const endpointId = await api.createEndpoint(
     `${deps.receiverUrl}/hook/${key}`,
-    ['demo.outage'],
+    [eventType],
   );
   narrate(
     `Registered endpoint ${endpointId}. Open it in the dashboard (Endpoints) to watch its circuit chip, and the Delivery log to watch the attempts.`,
@@ -102,7 +115,7 @@ export async function receiverDownScene(deps: SceneDeps): Promise<SceneRun> {
 
   const eventIds: string[] = [];
   for (let i = 0; i < OUTAGE_EVENTS; i++) {
-    eventIds.push(await sendAccepted(api, 'demo.outage', { n: i + 1 }));
+    eventIds.push(await sendAccepted(api, eventType, { n: i + 1 }));
     await readCircuit();
     await clock.sleep(OUTAGE_SEND_GAP_MS);
   }
@@ -162,11 +175,12 @@ const REDELIVERY_TIMEOUT_MS = 90_000;
 export async function workerKillScene(deps: SceneDeps): Promise<SceneRun> {
   const { api, receiver, killer, clock, narrate } = deps;
   const key = `${deps.runId}-s2`;
+  const eventType = sceneEventType(deps.runId, 2);
   const endpointId = await api.createEndpoint(
     `${deps.receiverUrl}/hook/${key}?latency=${SLOW_CALL_MS}`,
-    ['demo.crash'],
+    [eventType],
   );
-  const eventId = await sendAccepted(api, 'demo.crash', { scene: 2 });
+  const eventId = await sendAccepted(api, eventType, { scene: 2 });
   const webhookId = deliveryId(eventId, endpointId);
   narrate(
     `Sent event ${eventId} to a receiver that takes ${SLOW_CALL_MS / 1000} s to answer. Its webhook-id is ${webhookId}.`,
@@ -217,25 +231,21 @@ const SETTLE_MS = 3_000;
 export async function idempotencyScene(deps: SceneDeps): Promise<SceneRun> {
   const { api, receiver, clock, narrate } = deps;
   const key = `${deps.runId}-s3`;
+  const eventType = sceneEventType(deps.runId, 3);
   const endpointId = await api.createEndpoint(
     `${deps.receiverUrl}/hook/${key}`,
-    ['demo.idempotency'],
+    [eventType],
   );
   const idempotencyKey = `${deps.runId}-order-42`;
   const body = { order: 42 };
 
-  const firstEventId = await sendAccepted(
-    api,
-    'demo.idempotency',
-    body,
-    idempotencyKey,
-  );
-  const repeat = await api.sendEvent('demo.idempotency', body, idempotencyKey);
+  const firstEventId = await sendAccepted(api, eventType, body, idempotencyKey);
+  const repeat = await api.sendEvent(eventType, body, idempotencyKey);
   narrate(
     `Sent the same event twice with Idempotency-Key ${idempotencyKey}: ${firstEventId}, then ${repeat.eventId ?? `HTTP ${repeat.status}`}.`,
   );
   const conflict = await api.sendEvent(
-    'demo.idempotency',
+    eventType,
     { order: 43 },
     idempotencyKey,
   );
