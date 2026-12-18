@@ -130,7 +130,7 @@ Dockerfile            one image for every service, Node 24 runtime
 docker-compose.yml    the full stack
 docs/
   PRD-v1.18.md       product requirements and locked design parameters
-  PRD-task-v1.46.md  implementation task breakdown, with status per task
+  PRD-task-v1.47.md  implementation task breakdown, with status per task
   capacity-profile-v0.1.md  where the shared capacity goes under load (Task 50)
 tsconfig.base.json  shared compiler options and @wdp/* path aliases
 tsconfig.json       root typecheck over apps/ and libs/
@@ -481,7 +481,7 @@ The three demo scenes: (1) kill the receiver and watch retries, the breaker open
 ## Documentation
 
 - [`docs/PRD-v1.18.md`](docs/PRD-v1.18.md): the product requirements document, covering scope, user stories, deep modules, implementation decisions and locked parameters, testing strategy, phases and risks.
-- [`docs/PRD-task-v1.46.md`](docs/PRD-task-v1.46.md): the implementation task breakdown, with the status of every task.
+- [`docs/PRD-task-v1.47.md`](docs/PRD-task-v1.47.md): the implementation task breakdown, with the status of every task.
 - [`docs/capacity-profile-v0.1.md`](docs/capacity-profile-v0.1.md): where the shared capacity goes under load (Task 50), with its run data in [`docs/load-tests/2026-12-03-profile/`](docs/load-tests/2026-12-03-profile/).
 
 ## License

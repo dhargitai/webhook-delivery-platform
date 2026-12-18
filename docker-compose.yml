@@ -32,7 +32,9 @@ x-app: &app
 # unreachable. A container stopped by hand stays stopped. No retry cap: the
 # backoff between restarts doubles, so a crash loop slows down and shows as
 # "Restarting" in `docker compose ps`. The one-shot migrate and seed use
-# *app and are never restarted.
+# *app and are never restarted. A service that loses its broker connection
+# exits with code 1 for the same reason: it starts again, connected. The data
+# stores below restart on failure too, an out-of-memory kill included.
 x-service: &service
   <<: *app
   restart: on-failure
@@ -40,6 +42,7 @@ x-service: &service
 services:
   postgres:
     image: postgres:17-alpine
+    restart: on-failure
     environment:
       POSTGRES_USER: wdp
       POSTGRES_PASSWORD: wdp
@@ -55,6 +58,7 @@ services:
   # The attempt log: the worker writes one document per delivery attempt.
   mongo:
     image: mongo:8
+    restart: on-failure
     volumes:
       - mongo-data:/data/db
     healthcheck:
@@ -66,6 +70,7 @@ services:
 
   redis:
     image: redis:8
+    restart: on-failure
     healthcheck:
       test: ['CMD', 'redis-cli', 'ping']
       interval: 3s
@@ -76,6 +81,7 @@ services:
     # Pinned to the same minor as vitest.integration.setup.ts: the dispatch
     # retry relies on 4.4's delivery-limit behaviour for requeued messages.
     image: rabbitmq:4.4-management
+    restart: on-failure
     ports:
       # Management UI, login guest / guest.
       - '15672:15672'
