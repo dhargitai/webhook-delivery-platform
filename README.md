@@ -1,5 +1,7 @@
 # Webhook Delivery Platform
 
+[![CI](https://github.com/dhargitai/webhook-delivery-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/dhargitai/webhook-delivery-platform/actions/workflows/ci.yml)
+
 A multi-tenant platform that accepts events through a public REST API and reliably delivers them, as signed HTTP requests, to every endpoint subscribed to that event type. It takes care of retries with exponential backoff and jitter, rate limiting, circuit breaking for dead endpoints, protection against SSRF, replay of failed deliveries, and a dashboard with a live delivery log.
 
 This is a **learning and portfolio project**. It is designed for a realistic production load (1,000 tenants, 5k events/s peak, fan-out 3, about 15k deliveries/s, first attempt within 5 s at p99), but built and demoed as a thin vertical slice at hundreds of events per second. Every simplification is deliberate and has a documented scale-up path.
