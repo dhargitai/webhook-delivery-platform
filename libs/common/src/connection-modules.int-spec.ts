@@ -1,10 +1,13 @@
-import net from 'node:net';
 import { type DynamicModule, Logger } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
 import type { Database } from '@wdp/core';
 import { createTestDatabase, type TestDatabase } from '@wdp/core/testing';
 import type { BrokerConnection } from '@wdp/messaging';
-import { eventually, testingNamespace } from '@wdp/messaging/testing';
+import {
+  eventually,
+  startTcpProxy,
+  testingNamespace,
+} from '@wdp/messaging/testing';
 import { type Kysely, sql } from 'kysely';
 import type { Redis } from 'ioredis';
 import type { MongoClient } from 'mongodb';
@@ -32,60 +35,6 @@ interface TestConfig {
   redisUrl: string;
 }
 
-/** A TCP proxy in front of a server, whose connections a test can cut. */
-interface TcpProxy {
-  /** `target` with its host and port replaced by the proxy's. */
-  url: string;
-  /** Closes every proxied connection, as a broker restart or a network drop would. */
-  dropConnections(): void;
-  close(): Promise<void>;
-}
-
-async function startTcpProxy(target: string): Promise<TcpProxy> {
-  const upstream = new URL(target);
-  const sockets = new Set<net.Socket>();
-  const track = (socket: net.Socket) => {
-    sockets.add(socket);
-    socket.on('close', () => sockets.delete(socket));
-  };
-  const server = net.createServer((client) => {
-    const remote = net.connect(Number(upstream.port), upstream.hostname);
-    track(client);
-    track(remote);
-    client.pipe(remote);
-    remote.pipe(client);
-    // One side failing ends the pair; the error itself is what the test causes.
-    const drop = () => {
-      client.destroy();
-      remote.destroy();
-    };
-    client.on('error', drop);
-    remote.on('error', drop);
-  });
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const address = server.address();
-  if (address === null || typeof address === 'string') {
-    throw new Error('the proxy is not listening on a TCP port');
-  }
-  const url = new URL(target);
-  url.hostname = '127.0.0.1';
-  url.port = String(address.port);
-
-  const dropConnections = () => {
-    for (const socket of sockets) socket.destroy();
-  };
-  return {
-    url: url.toString(),
-    dropConnections,
-    close: async () => {
-      dropConnections();
-      await new Promise<void>((resolve, reject) =>
-        server.close((error) => (error ? reject(error) : resolve())),
-      );
-    },
-  };
-}
-
 /** Stands in for an app's config namespace, as the factories' only input. */
 const CONFIG = Symbol('CONFIG');
 class TestConfigModule {}
@@ -106,6 +55,7 @@ describe('connection modules (real Postgres, RabbitMQ and MongoDB)', () => {
   });
 
   afterEach(async () => {
+    exits = [];
     vi.restoreAllMocks();
     await app?.close();
     app = undefined;
@@ -129,10 +79,14 @@ describe('connection modules (real Postgres, RabbitMQ and MongoDB)', () => {
       inject: [CONFIG],
       url: (c: TestConfig) => c.databaseUrl,
     });
+  // Where the broker module's exit goes: recorded, since a real one would end
+  // the test run.
+  let exits: number[] = [];
   const broker = () =>
     BrokerModule.forRootAsync({
       inject: [CONFIG],
       url: (c: TestConfig) => c.rabbitmqUrl,
+      exit: (code) => exits.push(code),
     });
   const mongo = () =>
     MongoModule.forRootAsync({
@@ -291,6 +245,40 @@ describe('connection modules (real Postgres, RabbitMQ and MongoDB)', () => {
       config = direct;
       await proxy.close();
     }
+  });
+
+  it('exits with code 1 when the broker connection drops, so a restart policy starts the service again', async () => {
+    vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    const fatal = vi
+      .spyOn(Logger.prototype, 'fatal')
+      .mockImplementation(() => undefined);
+    const proxy = await startTcpProxy(config.rabbitmqUrl);
+    const direct = config;
+    config = { ...config, rabbitmqUrl: proxy.url };
+    try {
+      await start(broker());
+
+      proxy.dropConnections();
+
+      await eventually(() => expect(exits).toEqual([1]));
+      expect(fatal).toHaveBeenCalledWith(
+        'broker connection lost, exiting so the service restarts',
+        expect.any(String),
+      );
+    } finally {
+      config = direct;
+      await proxy.close();
+    }
+  });
+
+  it('does not exit when the app shuts down and closes the connection itself', async () => {
+    await start(broker());
+
+    await app?.close();
+    app = undefined;
+
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(exits).toEqual([]);
   });
 
   it('closes the MongoDB client when the app shuts down', async () => {

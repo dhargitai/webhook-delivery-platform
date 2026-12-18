@@ -1,7 +1,7 @@
 **Status:** Approved
 **Date:** 2026-12-18
 **Author:** David Hargitai
-**Version:** 1.46
+**Version:** 1.47
 **Source PRD:** PRD-v1.18
 
 # Implementation Tasks: Multi-tenant Webhook Delivery Platform
@@ -791,6 +791,21 @@ The demo script (retries and breaker, killed worker, duplicate `Idempotency-Key`
 - [x] A scale-up path is written for each simplification
 
 ### Phase 5: Public demo deployment
+
+### Task 53: Fix: a service that loses its broker connection stays down ✅
+
+**Original Story:** 16, 23 (at-least-once delivery; surviving crashes)
+**Scope:** `messaging`, `common`, Compose
+**Blocked by:** None (found while building Task 52, on a `fix/` branch)
+
+**What to build:**
+Found on the dev stack: Docker killed RabbitMQ for running out of memory during an image build, and nothing it served came back. RabbitMQ had no restart policy. Once it was started again, the relay kept failing every publish (`could not publish on the channel`) and the worker consumed nothing, for good: nothing reconnects, and neither process exits, since the relay's poll loop and the worker's HTTP server keep Node alive. The dispatcher, with nothing else keeping Node alive, ended with code 0, which `restart: on-failure` does not restart. The Postgres pool, the MongoDB driver and ioredis reconnect by themselves; only the AMQP connection does not. Built crash-only, rather than reconnecting (which would mean recreating every channel, consumer and declaration): `BrokerConnection.connect` (`@wdp/messaging`) takes an `onLost` callback, called once when the connection ends without its own `close()`, never at shutdown; `BrokerModule` (`@wdp/common`) logs that at `fatal` and exits with code 1 (an `exit` option, `process.exit` by default, which tests record), so the restart policy starts the service fresh, connected and with its topology declared again; the broker has already requeued what the service held unacked. This covers every broker user: relay, dispatcher, worker and gateway. In Compose, RabbitMQ, Postgres, MongoDB and Redis now restart on failure too, an out-of-memory kill included. The TCP proxy the connection modules' spec cut connections with moved to `@wdp/messaging/testing` (`startTcpProxy`), shared by both specs. Not handled: a service exits rather than waiting out a short broker blip, so it restarts with Docker's backoff.
+
+**Acceptance Criteria:**
+
+- [x] A connection the broker or the network ends is reported once, and a service's own close at shutdown is not
+- [x] A service whose broker connection is lost exits with code 1, so its restart policy starts it again
+- [x] RabbitMQ and the other data stores restart after a crash in Compose
 
 ### Task 52: Public demo deployment ⬜
 

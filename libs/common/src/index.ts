@@ -1,4 +1,4 @@
-export { BrokerModule } from './broker.module.js';
+export { BrokerModule, type BrokerModuleOptions } from './broker.module.js';
 export type { ConnectionModuleOptions } from './connection-module-options.js';
 export { DatabaseModule } from './database.module.js';
 export { MongoModule } from './mongo.module.js';
