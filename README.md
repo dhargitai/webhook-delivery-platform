@@ -124,6 +124,7 @@ libs/
   messaging/        @wdp/messaging: broker contracts and topology
   observability/    @wdp/observability: logging and metrics
   common/           @wdp/common: Nest modules for the shared connections (Postgres, RabbitMQ, MongoDB)
+  demo/             @wdp/demo: the three demo scenes, their judges, and the ports they drive (the API, the receiver's controls, the worker kill)
 test/                 system-level e2e specs that span several apps
 migrations/           SQL schema (node-pg-migrate)
 Dockerfile            one image for every service, Node 24 runtime

@@ -1,6 +1,10 @@
 import { deliveryId } from '@wdp/domain';
-import type { PacerClock } from '../load-test/pacer.js';
-import type { DemoApi, ReceiverControl, WorkerKiller } from './demo-api.js';
+import type {
+  DemoApi,
+  DemoClock,
+  ReceiverControl,
+  WorkerKiller,
+} from './demo-api.js';
 import {
   type CircuitState,
   type DemoAttempt,
@@ -14,7 +18,7 @@ export interface SceneDeps {
   api: DemoApi;
   receiver: ReceiverControl;
   killer: WorkerKiller;
-  clock: PacerClock;
+  clock: DemoClock;
   /** One line for the viewer: what happens now, and where to look. */
   narrate: (line: string) => void;
   /** The receiver as the worker reaches it, the base of every demo endpoint. */
@@ -48,7 +52,7 @@ export function sceneEventType(runId: string, scene: 1 | 2 | 3): string {
  * rather than thrown away.
  */
 async function waitFor(
-  clock: PacerClock,
+  clock: DemoClock,
   timeoutMs: number,
   check: () => Promise<boolean>,
   intervalMs = POLL_MS,

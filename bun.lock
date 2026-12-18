@@ -142,6 +142,7 @@
       "version": "0.0.1",
       "dependencies": {
         "@wdp/core": "workspace:*",
+        "@wdp/demo": "workspace:*",
         "@wdp/domain": "workspace:*",
         "@wdp/messaging": "workspace:*",
         "kysely": "^0.29.8",
@@ -222,6 +223,13 @@
         "node-pg-migrate": "^9.0.0",
         "pg": "^8.23.1",
         "uuid": "^14.0.3",
+      },
+    },
+    "libs/demo": {
+      "name": "@wdp/demo",
+      "version": "0.0.1",
+      "dependencies": {
+        "@wdp/domain": "workspace:*",
       },
     },
     "libs/domain": {
@@ -675,6 +683,8 @@
     "@wdp/core": ["@wdp/core@workspace:libs/core"],
 
     "@wdp/dashboard": ["@wdp/dashboard@workspace:apps/dashboard"],
+
+    "@wdp/demo": ["@wdp/demo@workspace:libs/demo"],
 
     "@wdp/dispatcher": ["@wdp/dispatcher@workspace:apps/dispatcher"],
 

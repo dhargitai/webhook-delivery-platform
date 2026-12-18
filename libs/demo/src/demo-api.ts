@@ -1,6 +1,4 @@
-import { execFile } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { promisify } from 'node:util';
 import type { CircuitState, DemoAttempt } from './judge.js';
 
 export interface SendOutcome {
@@ -30,6 +28,13 @@ export interface ReceiverControl {
   setOutage(key: string, down: boolean): Promise<void>;
   /** How often the receiver has seen this `webhook-id`. */
   hits(webhookId: string): Promise<number>;
+}
+
+/** Time for the scenes: they wait for the receiver, the circuit and the log. */
+export interface DemoClock {
+  /** Milliseconds, monotonic. */
+  now(): number;
+  sleep(ms: number): Promise<void>;
 }
 
 /** Stops every worker abruptly and starts it again. */
@@ -188,25 +193,6 @@ export class HttpReceiverControl implements ReceiverControl {
     const byId = isObject(body) ? body['byWebhookId'] : undefined;
     const count = isObject(byId) ? byId[webhookId] : undefined;
     return typeof count === 'number' ? count : 0;
-  }
-}
-
-const run = promisify(execFile);
-
-/**
- * Kills the Compose stack's workers with `SIGKILL` and starts them again.
- * Every replica, since which one holds the call is not known. `docker kill`
- * counts as a manual stop, so the restart policy would leave them down: the
- * start is explicit, as in the fault run's script.
- */
-export class DockerWorkerKiller implements WorkerKiller {
-  async killAndRestart() {
-    const { stdout } = await run('docker', ['compose', 'ps', '-q', 'worker']);
-    const ids = stdout.split('\n').filter((id) => id !== '');
-    if (ids.length === 0) throw new Error('no worker container is running');
-    await run('docker', ['kill', '-s', 'KILL', ...ids]);
-    await run('docker', ['start', ...ids]);
-    return ids.length;
   }
 }
 

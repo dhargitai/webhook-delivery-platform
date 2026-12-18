@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@wdp/core": "workspace:*",
+    "@wdp/demo": "workspace:*",
     "@wdp/domain": "workspace:*",
     "@wdp/messaging": "workspace:*",
     "kysely": "^0.29.8",
