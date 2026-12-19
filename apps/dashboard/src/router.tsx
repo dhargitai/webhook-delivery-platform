@@ -1,10 +1,8 @@
 import Container from '@mui/material/Container';
-import Stack from '@mui/material/Stack';
 import {
   createRootRoute,
   createRoute,
   createRouter,
-  Link,
   Outlet,
   redirect,
   type RouterHistory,
@@ -17,36 +15,12 @@ import { DemoPage } from './demo/demo-page.js';
 import { EndpointPage } from './endpoints/endpoint-page.js';
 import { useAppSelector } from './store.js';
 
-// The navigation sits here, inside the router, rather than in the shell's
-// app bar: the shell is outside the router, so a link there has no router.
+// Every screen, in the page column. The app bar and its page links are the
+// shell's, around the router (see App).
 const rootRoute = createRootRoute({
   component: function Layout() {
-    // Only a public demo guest has scenes to run.
-    const guest = useAppSelector((state) => state.auth.session?.guest === true);
     return (
       <Container component="main" maxWidth="lg" sx={{ py: 3 }}>
-        <Stack
-          component="nav"
-          aria-label="Main"
-          direction="row"
-          spacing={3}
-          sx={{ mb: 3 }}
-        >
-          <Link to="/about" activeProps={{ style: { fontWeight: 'bold' } }}>
-            About this project
-          </Link>
-          <Link to="/endpoints" activeProps={{ style: { fontWeight: 'bold' } }}>
-            Endpoints
-          </Link>
-          <Link to="/attempts" activeProps={{ style: { fontWeight: 'bold' } }}>
-            Delivery log
-          </Link>
-          {guest && (
-            <Link to="/demo" activeProps={{ style: { fontWeight: 'bold' } }}>
-              Demo
-            </Link>
-          )}
-        </Stack>
         <Outlet />
       </Container>
     );
