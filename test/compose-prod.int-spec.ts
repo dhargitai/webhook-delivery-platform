@@ -27,6 +27,8 @@ interface Service {
   environment?: Record<string, string | null>;
   exclude_from_hc?: boolean;
   deploy?: { resources?: { limits?: { cpus?: unknown; memory?: unknown } } };
+  depends_on?: Record<string, { condition?: string }>;
+  healthcheck?: { timeout?: string; start_period?: string };
 }
 
 type Services = Record<string, Service>;
@@ -134,6 +136,31 @@ describe('docker-compose.prod.yml, the public demo', () => {
   it('believes the two proxies in front of the API, Cloudflare and Coolify’s, for the visitor’s address', () => {
     expect(service('api').environment).toMatchObject({
       TRUSTED_PROXY_HOPS: '2',
+    });
+  });
+
+  // A first deploy found Compose giving up on the gateway, left at "Created",
+  // because RabbitMQ read unhealthy for a moment while it booted. A service
+  // that cannot reach the broker exits with code 1 and is restarted, so none
+  // has to wait for the broker's health to be started at all.
+  it("starts the broker's users once RabbitMQ has started, without waiting on its health", () => {
+    for (const name of ['relay', 'dispatcher', 'worker', 'gateway']) {
+      expect({
+        name,
+        condition: service(name).depends_on?.['rabbitmq']?.condition,
+      }).toEqual({ name, condition: 'service_started' });
+    }
+  });
+
+  it('gives RabbitMQ a whole CPU and its health check time to boot', () => {
+    const rabbitmq = service('rabbitmq');
+
+    expect(
+      Number(rabbitmq.deploy?.resources?.limits?.cpus),
+    ).toBeGreaterThanOrEqual(1);
+    expect(rabbitmq.healthcheck).toMatchObject({
+      timeout: '30s',
+      start_period: '1m0s',
     });
   });
 
