@@ -1,5 +1,5 @@
 import Container from '@mui/material/Container';
-import { RouterProvider } from '@tanstack/react-router';
+import { RouterContextProvider, RouterProvider } from '@tanstack/react-router';
 import { AboutPage } from './about/about-page.js';
 import { LoginForm } from './auth/login-form.js';
 import { TryPage } from './auth/try-page.js';
@@ -12,7 +12,7 @@ interface AppProps {
   router: AppRouter;
 }
 
-/** The sign-in form, or the shell and its routed screens while a session lasts. */
+/** The sign-in form, or the routed screens in their shell while a session lasts. */
 export function App({ router }: AppProps) {
   useSessionExpiry();
   const session = useAppSelector((state) => state.auth.session);
@@ -40,9 +40,13 @@ export function App({ router }: AppProps) {
     }
     return <LoginForm />;
   }
+  // The shell renders at once, outside the routes, yet its page links are
+  // router links: the router's context reaches it without rendering a match.
   return (
-    <Shell token={session.token}>
-      <RouterProvider router={router} />
-    </Shell>
+    <RouterContextProvider router={router}>
+      <Shell token={session.token}>
+        <RouterProvider router={router} />
+      </Shell>
+    </RouterContextProvider>
   );
 }
