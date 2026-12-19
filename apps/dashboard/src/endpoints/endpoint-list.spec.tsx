@@ -40,7 +40,7 @@ describe('the endpoint list', () => {
         : undefined,
     );
 
-    renderAt('/', fetch);
+    renderAt('/endpoints', fetch);
 
     expect(
       await screen.findByText('https://hooks.acme.test/billing'),

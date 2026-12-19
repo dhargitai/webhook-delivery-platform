@@ -1,8 +1,15 @@
 import react from '@vitejs/plugin-react';
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
+import { architecturePages } from './dev/architecture-pages.js';
+
+// The repository's diagram pages, which the About page links to.
+const ARCHITECTURE_DIR = fileURLToPath(
+  new URL('../../docs/architecture', import.meta.url),
+);
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), architecturePages(ARCHITECTURE_DIR)],
   server: {
     // The port DASHBOARD_ORIGIN names, so the API and the gateway grant it
     // CORS; another port would be refused rather than silently moved to.
@@ -12,7 +19,7 @@ export default defineConfig({
   test: {
     name: 'dashboard',
     environment: 'jsdom',
-    include: ['src/**/*.spec.{ts,tsx}'],
+    include: ['src/**/*.spec.{ts,tsx}', 'dev/**/*.spec.ts'],
     setupFiles: ['src/test-setup.ts'],
     // A file's first MUI render (style injection, the Data Grid's layout) can
     // take several seconds on a loaded machine; a passing test waits no longer.

@@ -71,6 +71,8 @@ async function signIn(user: ReturnType<typeof userEvent.setup>) {
 describe('signing in to the dashboard', () => {
   beforeEach(() => {
     window.sessionStorage.clear();
+    // Any page but the About page, which is open to visitors signed out.
+    window.history.replaceState(null, '', '/endpoints');
   });
 
   afterEach(() => {

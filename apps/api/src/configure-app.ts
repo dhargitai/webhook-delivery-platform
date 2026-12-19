@@ -1,5 +1,6 @@
 import type { ConfigType } from '@nestjs/config';
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import type { NextFunction, Request, Response } from 'express';
 import { appConfig } from './config/app.config.js';
 
 /** Request body limit: the PRD caps an event payload at 64 KB. */
@@ -11,6 +12,12 @@ export const MAX_BODY_SIZE = '64kb';
  */
 export function configureApp(app: NestExpressApplication): void {
   app.setGlobalPrefix('v1');
+  // The public demo is shared by invite only, so nothing it serves belongs in
+  // a search engine; every answer says so, errors included.
+  app.use((_req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    next();
+  });
   // Express defaults to 100 kb; replace it with the PRD limit.
   app.useBodyParser('json', { limit: MAX_BODY_SIZE });
   const { dashboardOrigin, trustedProxyHops } = app.get<

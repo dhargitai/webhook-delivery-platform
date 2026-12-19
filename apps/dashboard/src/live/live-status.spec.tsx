@@ -129,6 +129,9 @@ describe('the live connection indicator', () => {
 
   it('opens a fresh socket on signing in again, and shows it connecting', async () => {
     storeSession('the-token', Date.now() + 60_000);
+    // Signed out on any page but About, which is open to visitors, the
+    // sign-in form shows.
+    window.history.replaceState(null, '', '/endpoints');
     const live = fakeConnectLive();
     const user = userEvent.setup();
     const signInAnswer = () =>

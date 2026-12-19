@@ -1,0 +1,161 @@
+import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
+import Link from '@mui/material/Link';
+import Stack from '@mui/material/Stack';
+import { createTheme, type Theme, ThemeProvider } from '@mui/material/styles';
+import Typography from '@mui/material/Typography';
+import { Link as RouterLink } from '@tanstack/react-router';
+import {
+  BusinessValue,
+  Guarantees,
+  HowBuilt,
+  Intro,
+  Limits,
+  Problem,
+  ReadMore,
+  REPOSITORY_URL,
+  Section,
+  TechStack,
+  TryIt,
+} from './about-content.js';
+import { useContact } from './about-queries.js';
+
+interface AboutPageProps {
+  /**
+   * Signed in, the page asks the API for the contact address; signed out it
+   * never does, since the API gives it to invite holders only.
+   */
+  signedIn: boolean;
+  /** A public demo guest, who has scenes to run. Only ever signed in. */
+  guest: boolean;
+}
+
+/**
+ * Larger type than the dashboard's screens: this page is read, not worked
+ * in. Body text goes from 1rem to 1.2rem and the rest scales with it.
+ */
+const readingTheme = (outer: Theme) =>
+  createTheme(outer, {
+    typography: {
+      h5: { fontSize: '2.4rem' },
+      h6: { fontSize: '1.6rem' },
+      subtitle1: { fontSize: '1.4rem' },
+      body1: { fontSize: '1.2rem', lineHeight: 1.6 },
+      body2: { fontSize: '1.05rem', lineHeight: 1.55 },
+      button: { fontSize: '1.05rem' },
+    },
+  });
+
+/** What the project is, for someone who has never seen it. */
+export function AboutPage({ signedIn, guest }: AboutPageProps) {
+  return (
+    <ThemeProvider theme={readingTheme}>
+      <Stack spacing={5} sx={{ maxWidth: 880, mx: 'auto' }}>
+        <Stack spacing={2.5}>
+          <Typography variant="h5" component="h1">
+            About this project
+          </Typography>
+          <Intro />
+        </Stack>
+        <Overview />
+        <Stack
+          direction={{ xs: 'column', sm: 'row' }}
+          spacing={2}
+          sx={{ justifyContent: 'center', alignItems: 'center' }}
+        >
+          {guest && <DemoButton />}
+          <Button
+            variant={guest ? 'outlined' : 'contained'}
+            size="large"
+            href={REPOSITORY_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Check it out on GitHub
+          </Button>
+        </Stack>
+        <Problem />
+        <Guarantees />
+        <BusinessValue />
+        <TryIt
+          next={
+            guest ? (
+              <Box sx={{ display: 'flex', justifyContent: 'center', pt: 1 }}>
+                <DemoButton />
+              </Box>
+            ) : signedIn ? (
+              <Typography>
+                Scene runs are open to visitors who come through an invite link.
+              </Typography>
+            ) : null
+          }
+        />
+        <HowBuilt />
+        <Limits />
+        <TechStack />
+        <ReadMore />
+        {signedIn ? (
+          <SignedInContact />
+        ) : (
+          <Section title="Contact">
+            <Typography>
+              Start the demo from your invite link to see contact details.
+            </Typography>
+          </Section>
+        )}
+      </Stack>
+    </ThemeProvider>
+  );
+}
+
+/**
+ * The system at a glance, as a picture; a click opens the full interactive
+ * architecture page beside the dashboard.
+ */
+function Overview() {
+  return (
+    <Link
+      href="/architecture/target-architecture.html"
+      target="_blank"
+      rel="noopener noreferrer"
+      sx={{ display: 'block' }}
+    >
+      <Box
+        component="img"
+        src="/system-overview.svg"
+        title="Simplified diagram of the system. Click to see the full picture."
+        alt="Diagram of the Webhook Delivery Platform: a SaaS product posts events to the public API, which stores each in a PostgreSQL outbox; a relay moves them to RabbitMQ, and delivery workers send signed requests to the customer endpoints, consulting Redis for the circuit breaker and limits, logging every attempt to MongoDB, and retrying failures. The dashboard reads the log live."
+        sx={{
+          display: 'block',
+          width: '100%',
+          height: 'auto',
+          border: 1,
+          borderColor: 'divider',
+          borderRadius: 2,
+        }}
+      />
+    </Link>
+  );
+}
+
+/** Only rendered for a guest, who is always inside the router. */
+function DemoButton() {
+  return (
+    <Button variant="contained" size="large" component={RouterLink} to="/demo">
+      Run the demo scenes
+    </Button>
+  );
+}
+
+/** Nothing until the address arrives, and nothing if there is none. */
+function SignedInContact() {
+  const contact = useContact();
+  if (contact.data === undefined || contact.data === null) return null;
+  return (
+    <Section title="Contact">
+      <Typography>
+        <Link href={`mailto:${contact.data.email}`}>{contact.data.email}</Link>
+      </Typography>
+    </Section>
+  );
+}

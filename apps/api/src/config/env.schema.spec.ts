@@ -212,4 +212,26 @@ describe('api env schema', () => {
       ).toBe(false);
     });
   });
+
+  describe('CONTACT_EMAIL', () => {
+    it('reads the About page contact address', () => {
+      expect(
+        envSchema.parse({ ...required, CONTACT_EMAIL: 'someone@example.test' })
+          .CONTACT_EMAIL,
+      ).toBe('someone@example.test');
+    });
+
+    it('reads an empty value, as .env.example leaves it, as unset', () => {
+      expect(
+        envSchema.parse({ ...required, CONTACT_EMAIL: '' }).CONTACT_EMAIL,
+      ).toBeUndefined();
+    });
+
+    it('refuses an address that is not one, rather than showing it', () => {
+      expect(
+        envSchema.safeParse({ ...required, CONTACT_EMAIL: 'not-an-address' })
+          .success,
+      ).toBe(false);
+    });
+  });
 });

@@ -628,6 +628,31 @@ export class FakeDemoApi {
   };
 }
 
+/**
+ * `GET /v1/about/contact`: the address for a signed-in caller, 401 without a
+ * token, and 404 when the deployment has none configured (`email` null).
+ * Every request is recorded.
+ */
+export class FakeAboutApi {
+  readonly requests: ApiRequest[] = [];
+
+  constructor(readonly email: string | null = 'someone@example.test') {}
+
+  readonly handler: Handler = (request) => {
+    if (request.method !== 'GET' || request.path !== '/v1/about/contact') {
+      return undefined;
+    }
+    this.requests.push(request);
+    if (request.tenantId === null) return problem(401, 'Unauthorized');
+    if (this.email === null) {
+      return problem(404, 'Not Found', { code: 'CONTACT_NOT_CONFIGURED' });
+    }
+    return json(200, { email: this.email });
+  };
+
+  readonly fetch = fakeApi(this.handler);
+}
+
 /** One fetch for several fakes: the first that owns a request answers it. */
 export function combine(...fakes: { handler: Handler }[]) {
   return fakeApi(async (request) => {

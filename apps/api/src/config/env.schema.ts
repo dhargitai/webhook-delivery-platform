@@ -2,7 +2,7 @@ import { parseKek, parseOrigin } from '@wdp/core';
 import { z } from 'zod';
 
 /** An optional setting, where an empty value, as .env.example leaves it, counts as unset. */
-const optionalSetting = (schema: z.ZodString | z.ZodURL) =>
+const optionalSetting = (schema: z.ZodType<string, string>) =>
   z
     .string()
     .optional()
@@ -128,6 +128,10 @@ const envFields = z.object({
   DEMO_RECEIVER_CONTROL_URL: optionalSetting(z.url()),
   DEMO_WORKER_URL: optionalSetting(z.url()),
   CHAOS_TOKEN: optionalSetting(z.string().min(32)),
+  // The address the dashboard's About page gives as the contact, to signed-in
+  // visitors only. Set on the deployment (and in a local .env), never in the
+  // repository. Unset, the page shows no contact.
+  CONTACT_EMAIL: optionalSetting(z.email()),
 });
 
 /** The variables, plus the rules that hold across several of them. */

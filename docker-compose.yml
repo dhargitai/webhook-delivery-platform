@@ -128,6 +128,8 @@ services:
       DEMO_RECEIVER_CONTROL_URL: http://mock-receiver:4000
       DEMO_WORKER_URL: http://worker:3001
       CHAOS_TOKEN: dev-only-chaos-token-not-for-production
+      # The About page's contact, from your own .env, never the repository.
+      CONTACT_EMAIL: ${CONTACT_EMAIL:-}
     ports:
       - '3000:3000'
     depends_on:
@@ -272,6 +274,9 @@ services:
     volumes:
       - ./apps/dashboard/src:/app/apps/dashboard/src:ro
       - ./apps/dashboard/index.html:/app/apps/dashboard/index.html:ro
+      - ./apps/dashboard/public:/app/apps/dashboard/public:ro
+      # The diagram pages, which the dev server serves at /architecture/.
+      - ./docs/architecture:/app/docs/architecture:ro
     ports:
       - '5173:5173'
     depends_on:

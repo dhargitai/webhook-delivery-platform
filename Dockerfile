@@ -69,6 +69,8 @@ RUN test -n "$VITE_API_URL" && test -n "$VITE_GATEWAY_URL" \
 FROM nginx:1.27-alpine AS dashboard
 COPY apps/dashboard/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=dashboard-build /app/apps/dashboard/dist /usr/share/nginx/html
+# The diagram pages the About page links to, as committed.
+COPY docs/architecture /usr/share/nginx/html/architecture
 
 # ---- runtime ---------------------------------------------------------------
 # The last stage, so a build without --target (as docker-compose.yml's) makes
