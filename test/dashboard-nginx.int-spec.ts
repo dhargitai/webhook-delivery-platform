@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
@@ -21,6 +21,10 @@ describe("the dashboard's nginx (integration)", () => {
 
   beforeAll(async () => {
     const html = mkdtempSync(join(tmpdir(), 'dashboard-nginx-'));
+    // mkdtemp makes the folder for its owner alone (0700). nginx's workers run
+    // as another user, so on Linux, where the bind mount keeps the mode, they
+    // could not read it and every page would be 403.
+    chmodSync(html, 0o755);
     writeFileSync(join(html, 'index.html'), '<div id="root"></div>');
     mkdirSync(join(html, 'assets'));
     writeFileSync(join(html, 'assets', 'main-abc123.js'), 'export {};');
