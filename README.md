@@ -491,10 +491,10 @@ CI (`.github/workflows/ci.yml`) runs the checks and the three suites on every pu
 
 `<domain>` below is the domain the demo lives under.
 
-1. **DNS (Cloudflare).** Three `A` records to the VM's address: `webhook-platform`, `api.webhook-platform` and `ws.webhook-platform`. Start them **DNS only** (grey cloud), so Coolify can get its Let's Encrypt certificates.
-2. **GitHub variables.** In *Settings → Secrets and variables → Actions → Variables*, add the repository variables `DEMO_API_URL` = `https://api.webhook-platform.<domain>` and `DEMO_GATEWAY_URL` = `https://ws.webhook-platform.<domain>` (https, no trailing slash). The dashboard's image is built with them, and its build fails without them.
+1. **DNS (Cloudflare).** Three `A` records to the VM's address: `webhook-platform`, `webhook-platform-api` and `webhook-platform-ws`. Keep each name one level below the domain: Cloudflare's free certificate covers `*.<domain>` only, so a proxied `api.webhook-platform.<domain>` fails every TLS handshake (`ERR_SSL_VERSION_OR_CIPHER_MISMATCH`). Start them **DNS only** (grey cloud), so Coolify can get its Let's Encrypt certificates.
+2. **GitHub variables.** In *Settings → Secrets and variables → Actions → Variables*, add the repository variables `DEMO_API_URL` = `https://webhook-platform-api.<domain>` and `DEMO_GATEWAY_URL` = `https://webhook-platform-ws.<domain>` (https, no trailing slash). The dashboard's image is built with them, and its build fails without them.
 3. **Images.** Merge to `main`: CI builds and pushes `ghcr.io/dhargitai/wdp-app` and `wdp-dashboard`. Then either make both packages public (*Packages → package settings*), or give Coolify a GitHub token with `read:packages` (*Coolify → Servers → your server → Docker registries*).
-4. **Coolify.** A new resource from the Git repository, build pack *Docker Compose*, compose file `docker-compose.prod.yml`. Assign the domains: `https://webhook-platform.<domain>` to `dashboard`, `https://api.webhook-platform.<domain>:3000` to `api`, `https://ws.webhook-platform.<domain>:3003` to `gateway`. Set the environment, each secret generated afresh:
+4. **Coolify.** A new resource from the Git repository, build pack *Docker Compose*, compose file `docker-compose.prod.yml`. Assign the domains: `https://webhook-platform.<domain>` to `dashboard`, `https://webhook-platform-api.<domain>:3000` to `api`, `https://webhook-platform-ws.<domain>:3003` to `gateway`. Set the environment, each secret generated afresh:
 
    | Variable | Value |
    | --- | --- |
@@ -510,8 +510,6 @@ CI (`.github/workflows/ci.yml`) runs the checks and the three suites on every pu
 5. **Deploy on merge.** Copy the resource's deploy webhook URL, and create an API token (*Keys & Tokens*). Add them as the repository secrets `COOLIFY_WEBHOOK` and `COOLIFY_TOKEN`. Until they exist, CI's deploy step only says so.
 6. **Cloudflare proxy.** Once the certificates are issued, switch the three records to **Proxied** (orange cloud) and set *SSL/TLS* to **Full (strict)**. The API already trusts two proxies (`TRUSTED_PROXY_HOPS=2`, Cloudflare and Coolify's) for the visitor's address. If a Let's Encrypt renewal fails behind the proxy, switch Coolify's certificates to the DNS challenge with a Cloudflare API token.
 7. **Check.** Open `https://webhook-platform.<domain>/try?invite=<code>`, start the demo, and run the three scenes.
-
-**Hardening, not done:** someone who calls the VM directly, skipping Cloudflare, could pick the address the per-IP limits read (the other limits still hold). Letting only [Cloudflare's address ranges](https://www.cloudflare.com/ips/) reach ports 80 and 443 closes that, for everything on the VM.
 
 ## Roadmap
 
