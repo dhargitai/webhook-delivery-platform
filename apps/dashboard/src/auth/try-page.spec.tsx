@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   combine,
+  FakeAboutApi,
   FakeDemoApi,
   type Handler,
   json,
@@ -39,11 +40,11 @@ afterEach(() => {
 });
 
 describe('the invite page', () => {
-  it('signs the visitor in as a fresh guest and opens the Demo page', async () => {
+  it('signs the visitor in as a fresh guest and opens the About page', async () => {
     const guests = guestApi(signedInGuest);
     const { history } = renderAt(
       '/try?invite=alice-code',
-      combine(guests, new FakeDemoApi()),
+      combine(guests, new FakeDemoApi(), new FakeAboutApi()),
     );
 
     await userEvent.click(
@@ -51,9 +52,12 @@ describe('the invite page', () => {
     );
 
     expect(
-      await screen.findByRole('button', { name: 'Run scene 1' }),
+      await screen.findByRole('heading', {
+        level: 1,
+        name: 'About this project',
+      }),
     ).toBeDefined();
-    expect(history.location.pathname).toBe('/demo');
+    expect(history.location.pathname).toBe('/about');
     expect(guests.invites).toEqual([{ invite: 'alice-code' }]);
     expect(
       JSON.parse(window.sessionStorage.getItem(SESSION_KEY) ?? '{}'),
@@ -95,14 +99,33 @@ describe('the invite page', () => {
     expect(screen.queryByRole('button', { name: 'Start the demo' })).toBeNull();
   });
 
-  it('goes straight to the Demo page for a guest already signed in', async () => {
+  it('goes straight to the About page for a guest already signed in', async () => {
     storeSession('guest-1', { guest: true });
 
     const { history } = renderAt(
       '/try?invite=alice-code',
-      combine(new FakeDemoApi()),
+      combine(new FakeDemoApi(), new FakeAboutApi()),
     );
 
-    await waitFor(() => expect(history.location.pathname).toBe('/demo'));
+    await waitFor(() => expect(history.location.pathname).toBe('/about'));
+  });
+
+  it('starts a fresh guest session from an invite opened by a signed-in tenant user', async () => {
+    storeSession('tenant-a');
+    const guests = guestApi(signedInGuest);
+    const { history } = renderAt(
+      '/try?invite=alice-code',
+      combine(guests, new FakeDemoApi(), new FakeAboutApi()),
+    );
+
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Start the demo' }),
+    );
+
+    await waitFor(() => expect(history.location.pathname).toBe('/about'));
+    expect(guests.invites).toEqual([{ invite: 'alice-code' }]);
+    expect(
+      JSON.parse(window.sessionStorage.getItem(SESSION_KEY) ?? '{}'),
+    ).toMatchObject({ guest: true });
   });
 });

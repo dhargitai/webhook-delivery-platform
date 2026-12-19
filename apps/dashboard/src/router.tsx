@@ -9,6 +9,7 @@ import {
   redirect,
   type RouterHistory,
 } from '@tanstack/react-router';
+import { AboutPage } from './about/about-page.js';
 import { AttemptLog } from './attempts/attempt-log.js';
 import { attemptSearchSchema } from './attempts/attempt-search.js';
 import { EndpointList } from './endpoints/endpoint-list.js';
@@ -31,6 +32,9 @@ const rootRoute = createRootRoute({
           spacing={3}
           sx={{ mb: 3 }}
         >
+          <Link to="/about" activeProps={{ style: { fontWeight: 'bold' } }}>
+            About this project
+          </Link>
           <Link to="/endpoints" activeProps={{ style: { fontWeight: 'bold' } }}>
             Endpoints
           </Link>
@@ -49,12 +53,21 @@ const rootRoute = createRootRoute({
   },
 });
 
-// The endpoints are the dashboard's first screen until there is a home page.
+// The About page is the dashboard's first screen, signed in or not.
 const indexRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/',
   beforeLoad: () => {
-    throw redirect({ to: '/endpoints' });
+    throw redirect({ to: '/about' });
+  },
+});
+
+const aboutRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: 'about',
+  component: function AboutRoute() {
+    const guest = useAppSelector((state) => state.auth.session?.guest === true);
+    return <AboutPage signedIn guest={guest} />;
   },
 });
 
@@ -95,12 +108,13 @@ const tryRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: 'try',
   beforeLoad: () => {
-    throw redirect({ to: '/demo' });
+    throw redirect({ to: '/about' });
   },
 });
 
 const routeTree = rootRoute.addChildren([
   indexRoute,
+  aboutRoute,
   demoRoute,
   tryRoute,
   endpointsRoute,

@@ -274,6 +274,7 @@ services:
     volumes:
       - ./apps/dashboard/src:/app/apps/dashboard/src:ro
       - ./apps/dashboard/index.html:/app/apps/dashboard/index.html:ro
+      - ./apps/dashboard/public:/app/apps/dashboard/public:ro
       # The diagram pages, which the dev server serves at /architecture/.
       - ./docs/architecture:/app/docs/architecture:ro
     ports:
