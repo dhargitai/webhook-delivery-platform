@@ -1,7 +1,7 @@
 **Status:** Approved
 **Date:** 2026-12-18
 **Author:** David Hargitai
-**Version:** 1.47
+**Version:** 1.48
 **Source PRD:** PRD-v1.18
 
 # Implementation Tasks: Multi-tenant Webhook Delivery Platform
@@ -814,11 +814,24 @@ Found on the dev stack: Docker killed RabbitMQ for running out of memory during 
 **Blocked by:** Task 46
 
 **What to build:**
-Deploy the whole stack where anyone with the link can run the three demo scenes without being able to abuse it. Outline decided with the user, details left to this task's own plan: a guest sign-in (behind Cloudflare Turnstile) creates a sandbox tenant that expires after 1 h, with a nightly reset; in public mode an endpoint may target only the internal mock receiver, so the platform cannot send traffic anywhere else; the scenes are started from "Run scene N" buttons in the dashboard through a guarded API route, which drives Task 46's scene functions; the worker kill of scene 2 goes through a small internal chaos sidecar, the only service holding the Docker socket, with one action (kill one worker replica) and a site-wide cooldown, behind the `WorkerKiller` port; one scene run at a time across the site (a Redis lock), a per-tenant event quota on top of the ingest limit, and a per-IP rate limit at the reverse proxy; the receiver's outage switch and statistics reachable only inside the network; Docker Compose with Caddy for TLS on one VM (a VPS or Google Compute Engine; Cloud Run does not fit the long-running workers and broker); the unit, integration and end-to-end suites in GitHub Actions, the README linking their badge and the recorded results.
+Deploy the whole stack where anyone with an invite link can run the three demo scenes without being able to abuse it. Decided with the user:
+
+- **Host:** the user's Hostinger VPS (2 vCPU, 7.8 GB RAM), which already runs Coolify and another app, as a Coolify Docker Compose resource behind Coolify's proxy, which handles TLS (no Caddy of our own). GCP's free e2-micro (1 GB) cannot hold the stack, which uses about 930 MB idle. The stack keeps its own Postgres, MongoDB, Redis and RabbitMQ, and does not join Coolify's shared `coolify` network.
+- **Hostnames:** the dashboard on `webhook-platform.<domain>`, the API on `api.webhook-platform.<domain>`, the gateway on `ws.webhook-platform.<domain>`, with CORS and the dashboard's `VITE_*` URLs as they work today.
+- **Images:** built by GitHub Actions and pushed to GHCR; Coolify only pulls them, so the VPS never compiles.
+- **Getting in:** no account to create. The user shares invite links (`/try?invite=<code>`); "Start the demo" creates a fresh guest tenant with its user and a 1 h token. The codes are a list in `DEMO_INVITE_CODES`, one per person or group, so removing a code revokes its link. The API deletes expired guests every minute, their tenant with everything it owns in Postgres and their attempts in MongoDB; no nightly reset is needed on top.
+- **Endpoints:** in public mode an endpoint may target only the internal mock receiver, checked at registration and at every connection, so the platform cannot send traffic anywhere else.
+- **Scenes:** started from "Run scene N" in the dashboard through a guest-only API route that drives Task 46's scene functions (moved to a library both the API and `ops demo` use), with live narration and the verdict. Scene 2's worker kill is an internal route on the worker that ends its own process with `SIGKILL`, behind a token, so Compose's restart policy brings it back and no container holds the Docker socket (on a shared host that socket is root).
+- **Limits, each an env var with this default:** guest lifetime 1 h; at most 10 guests alive at once; 400 events per guest, replays included (every scene run sends up to 30, scene 1 the most); 20 endpoints per guest at once (every scene run registers one; deleting one frees a place), counted in Postgres so registering one never depends on Redis; one scene run at a time across the site (a Redis lock) and 10 runs per guest; per IP, 5 guest sign-ins and 20 scene runs an hour, counted in the API (decided with the user over proxy labels, which would depend on Coolify's proxy and its conventions and could not be tested): the domain is proxied through Cloudflare, so the API trusts two proxies (`TRUSTED_PROXY_HOPS`) for the visitor's address. A guest's bulk replay needs no cap of its own: its replays count against the event quota.
+- **Not reachable from outside:** the databases, the broker, the worker, and the receiver's outage switch and statistics; the production Compose file publishes no port, gives every service CPU and memory limits, and serves the dashboard as a static build.
+- **CI:** the unit, integration and end-to-end suites in GitHub Actions on every push, the image build, and Coolify's deploy webhook; the README links the badge and the recorded results.
+
+Built on `feat/public-demo-deployment`, slice by slice: public mode, `SSRF_ALLOW_HOSTS_ONLY`, refusing every host but the allowlist by name, before DNS, at registration and at every connection; the worker's `POST /chaos/kills` behind `CHAOS_TOKEN` and `HttpWorkerKiller` (the hand check found Node as PID 1 ignores its own `SIGKILL`, so the worker runs with `init: true`); the scenes, judges and HTTP adapters moved to `@wdp/demo`; `POST /v1/auth/guests` (migration 0011, `tenants.guest_expires_at`, the live-guest cap under an advisory lock) and the API's purge of expired guests, attempts first; `POST /v1/demo/runs` and `GET /v1/demo/runs/:id` under a site-wide Redis lock, with an API key minted per run; the per-guest quotas (events and runs in Redis, endpoints alive in Postgres, after the Redis counter made endpoint registration depend on Redis for every tenant); the dashboard's `/try` page and Demo page; `docker-compose.prod.yml` with a static nginx dashboard image, guarded by `test/compose-prod.int-spec.ts`; the per-IP limits in the API, behind `TRUSTED_PROXY_HOPS`, with the demo's Redis keys under `DEMO_REDIS_PREFIX`; and `.github/workflows/ci.yml`, whose lint now fails on warnings. Found on the way and fixed first on its own branch: Task 53. Checked by hand: every scene through the API on the dev stack, and on the production file run locally (scene 1 in 37 s, scene 2 with a real worker restart, scene 3), public mode refusing another host. The README's "Deployment" is the setup guide. Not handled: a visitor who skips Cloudflare could choose the address the per-IP limits read (locking ports 80 and 443 to Cloudflare's ranges closes it); a run cut short by an API restart reads `running` until it expires, and the dashboard calls it stopped after 10 min; the dashboard was not checked in a browser by me (the extension was not connected).
 
 **Acceptance Criteria:**
 
 - [ ] A visitor can run each scene from the dashboard and see its verdict
-- [ ] A visitor cannot make the platform call any host but the mock receiver
-- [ ] Concurrent visitors cannot exceed the run lock, the quotas or the rate limit
+- [x] A visitor cannot make the platform call any host but the mock receiver
+- [x] Concurrent visitors cannot exceed the run lock, the quotas or the rate limit
+- [ ] The receiver's outage switch and statistics and the worker's kill route cannot be reached from outside
 - [ ] The suites run in CI on every push

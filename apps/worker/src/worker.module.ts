@@ -37,6 +37,8 @@ import type { MongoClient } from 'mongodb';
 import { envSchema } from './config/env.schema.js';
 import { workerConfig } from './config/worker.config.js';
 import { MetricsController } from './metrics.controller.js';
+import { ChaosController } from './chaos.controller.js';
+import { ProcessKiller, SigkillProcessKiller } from './process-killer.js';
 import { StatusController } from './status.controller.js';
 import {
   ATTEMPT_LOG,
@@ -87,8 +89,9 @@ import { WorkerRunner } from './worker-runner.js';
       clientOptions: { enableOfflineQueue: false, maxRetriesPerRequest: 1 },
     }),
   ],
-  controllers: [StatusController, MetricsController],
+  controllers: [StatusController, MetricsController, ChaosController],
   providers: [
+    { provide: ProcessKiller, useClass: SigkillProcessKiller },
     {
       provide: ATTEMPT_LOG,
       inject: [MONGO, workerConfig.KEY],

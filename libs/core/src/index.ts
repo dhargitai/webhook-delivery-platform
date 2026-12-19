@@ -64,6 +64,7 @@ export {
 export { SignatureService } from './signature-service.js';
 export {
   isBlockedAddress,
+  HostNotAllowedError,
   SsrfBlockedError,
   SsrfGuard,
   type HostResolver,
@@ -143,6 +144,18 @@ export {
   type PublishFailure,
 } from './outbox/outbox-relay.js';
 export { RelayLoop, type RelayLoopOptions } from './outbox/relay-loop.js';
+export {
+  type IpLimitAnswer,
+  type IpLimitKind,
+  IpRateLimiter,
+  RedisIpRateLimiter,
+} from './ip-rate-limiter.js';
+export {
+  GuestQuota,
+  type GuestQuotaAnswer,
+  type GuestQuotaKind,
+  RedisGuestQuota,
+} from './guest-quota.js';
 export {
   type DeliveryJob,
   DeliveryPublisher,

@@ -21,7 +21,7 @@ export class CreateEndpointPipe implements PipeTransform<
   >;
 
   constructor(@Inject(ssrfConfig.KEY) config: ConfigType<typeof ssrfConfig>) {
-    this.pipe = new ZodValidationPipe(createEndpointSchema(config.allowHosts));
+    this.pipe = new ZodValidationPipe(createEndpointSchema(config));
   }
 
   transform(value: unknown): CreateEndpointBody {

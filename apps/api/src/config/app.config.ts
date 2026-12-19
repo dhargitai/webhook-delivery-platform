@@ -7,5 +7,7 @@ export const appConfig = registerAs('app', () => {
     port: env.PORT,
     /** The only origin granted CORS. */
     dashboardOrigin: env.DASHBOARD_ORIGIN,
+    /** Proxies in front of the API whose X-Forwarded-For is believed. */
+    trustedProxyHops: env.TRUSTED_PROXY_HOPS,
   };
 });

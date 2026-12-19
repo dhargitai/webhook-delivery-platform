@@ -12,6 +12,7 @@ import {
 import {
   CircuitStatusUnavailableError,
   EndpointNotFoundError,
+  GuestQuotaExceededError,
   SecretRotationInProgressError,
   UrlNotAllowedError,
 } from '@wdp/domain';
@@ -39,6 +40,8 @@ class FakeEndpointsRepository extends EndpointsRepository {
   >();
   /** The overlap each rotation was asked for, in seconds. */
   readonly overlaps: number[] = [];
+  /** Tenants that are public demo guests; only they have an endpoint limit. */
+  readonly guests = new Set<string>();
   now = new Date('2026-11-28T12:00:00Z');
   private counter = 0;
 
@@ -47,7 +50,18 @@ class FakeEndpointsRepository extends EndpointsRepository {
     id: string,
     input: NewEndpoint,
     signingSecret: SealedSecret,
+    { guestLimit }: { guestLimit?: number } = {},
   ): Promise<Endpoint> {
+    const owned = [...this.endpoints.values()].filter(
+      (endpoint) => endpoint.tenantId === tenantId,
+    ).length;
+    if (
+      guestLimit !== undefined &&
+      this.guests.has(tenantId) &&
+      owned >= guestLimit
+    ) {
+      throw new GuestQuotaExceededError('endpoints', guestLimit);
+    }
     this.counter += 1;
     const endpoint: Endpoint = {
       id,
@@ -165,6 +179,7 @@ describe('EndpointsService', () => {
       new SsrfGuard({ resolve: unresolvable }),
       cipher,
       circuits,
+      2,
     );
   });
 
@@ -183,6 +198,41 @@ describe('EndpointsService', () => {
     });
   });
 
+  describe("a public demo guest's endpoint limit", () => {
+    it('refuses a guest at its limit of endpoints alive', async () => {
+      repo.guests.add('guest');
+      await create('guest');
+      await create('guest');
+
+      const refused = service.create('guest', input);
+
+      await expect(refused).rejects.toBeInstanceOf(GuestQuotaExceededError);
+      await expect(refused).rejects.toMatchObject({
+        kind: 'endpoints',
+        limit: 2,
+      });
+      expect(repo.endpoints.size).toBe(2);
+    });
+
+    it('frees a place when the guest deletes an endpoint', async () => {
+      repo.guests.add('guest');
+      const first = await create('guest');
+      await create('guest');
+
+      await service.delete('guest', first.id);
+
+      await expect(create('guest')).resolves.toMatchObject({
+        tenantId: 'guest',
+      });
+    });
+
+    it('leaves a tenant that is not a guest without a limit', async () => {
+      for (let i = 0; i < 3; i++) await create('tenant-a');
+
+      expect(repo.endpoints.size).toBe(3);
+    });
+  });
+
   describe('target check', () => {
     it('refuses a URL whose host resolves to a blocked address, and stores nothing', async () => {
       const guarded = new EndpointsService(
@@ -192,6 +242,7 @@ describe('EndpointsService', () => {
         }),
         cipher,
         circuits,
+        2,
       );
 
       const refused = guarded.create('tenant-a', input);

@@ -1,5 +1,4 @@
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
+import { setTimeout as sleep } from 'node:timers/promises';
 import type { CircuitState, DemoAttempt } from './judge.js';
 
 export interface SendOutcome {
@@ -29,6 +28,13 @@ export interface ReceiverControl {
   setOutage(key: string, down: boolean): Promise<void>;
   /** How often the receiver has seen this `webhook-id`. */
   hits(webhookId: string): Promise<number>;
+}
+
+/** Time for the scenes: they wait for the receiver, the circuit and the log. */
+export interface DemoClock {
+  /** Milliseconds, monotonic. */
+  now(): number;
+  sleep(ms: number): Promise<void>;
 }
 
 /** Stops every worker abruptly and starts it again. */
@@ -190,21 +196,66 @@ export class HttpReceiverControl implements ReceiverControl {
   }
 }
 
-const run = promisify(execFile);
+export interface HttpWorkerKillerOptions {
+  /** How often `/status` is asked while the worker restarts. */
+  pollMs?: number;
+  /** How long the worker may take to go down and come back. */
+  timeoutMs?: number;
+}
 
 /**
- * Kills the Compose stack's workers with `SIGKILL` and starts them again.
- * Every replica, since which one holds the call is not known. `docker kill`
- * counts as a manual stop, so the restart policy would leave them down: the
- * start is explicit, as in the fault run's script.
+ * Kills the worker through its own `POST /chaos/kills`: it ends its process
+ * with `SIGKILL`, and the restart policy starts it again, since Docker did not
+ * stop it. No Docker socket is needed, which matters on a shared host. One
+ * worker: with several replicas the request reaches one of them.
  */
-export class DockerWorkerKiller implements WorkerKiller {
+export class HttpWorkerKiller implements WorkerKiller {
+  private readonly pollMs: number;
+  private readonly timeoutMs: number;
+
+  constructor(
+    private readonly workerUrl: string,
+    private readonly token: string,
+    { pollMs = 250, timeoutMs = 60_000 }: HttpWorkerKillerOptions = {},
+  ) {
+    this.pollMs = pollMs;
+    this.timeoutMs = timeoutMs;
+  }
+
   async killAndRestart() {
-    const { stdout } = await run('docker', ['compose', 'ps', '-q', 'worker']);
-    const ids = stdout.split('\n').filter((id) => id !== '');
-    if (ids.length === 0) throw new Error('no worker container is running');
-    await run('docker', ['kill', '-s', 'KILL', ...ids]);
-    await run('docker', ['start', ...ids]);
-    return ids.length;
+    const response = await fetch(new URL('/chaos/kills', this.workerUrl), {
+      method: 'POST',
+      headers: { authorization: `Bearer ${this.token}` },
+    });
+    if (response.status !== 202) {
+      throw new Error(`the worker refused the kill: HTTP ${response.status}`);
+    }
+    // The process dies just after it answers, so a `/status` that still
+    // answers at first is the dying one: wait for it to go, then to return.
+    const deadline = Date.now() + this.timeoutMs;
+    await this.until(false, deadline);
+    await this.until(true, deadline);
+    return 1;
+  }
+
+  private async until(up: boolean, deadline: number): Promise<void> {
+    while ((await this.isUp()) !== up) {
+      if (Date.now() >= deadline) {
+        throw new Error(
+          `the worker did not go down and come back within ${this.timeoutMs} ms`,
+        );
+      }
+      await sleep(this.pollMs);
+    }
+  }
+
+  private async isUp(): Promise<boolean> {
+    try {
+      const response = await fetch(new URL('/status', this.workerUrl));
+      return response.ok;
+    } catch {
+      // Refused or reset while the container restarts.
+      return false;
+    }
   }
 }

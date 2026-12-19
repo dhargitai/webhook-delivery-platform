@@ -16,13 +16,15 @@ import {
   createEventSchema,
 } from './create-event.schema.js';
 import { IdempotencyKey } from './idempotency-key.decorator.js';
+import { GuestEventQuotaGuard } from './guest-event-quota.guard.js';
 import { IngestRateLimitGuard } from './ingest-rate-limit.guard.js';
 
 // Ingestion is machine-to-machine: an integration's API key, never a
 // dashboard user's token.
 @Controller('events')
 @ApiKeyOnly()
-@UseGuards(IngestRateLimitGuard)
+// In order: the rate limit, then a guest's event quota (replays count too).
+@UseGuards(IngestRateLimitGuard, GuestEventQuotaGuard)
 export class EventsController {
   private readonly logger = new Logger(EventsController.name);
 

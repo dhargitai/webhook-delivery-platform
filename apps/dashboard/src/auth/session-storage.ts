@@ -4,6 +4,7 @@ import type { Session } from './auth-slice.js';
 const sessionSchema = z.object({
   token: z.string().min(1),
   expiresAt: z.number().int().positive(),
+  guest: z.boolean().optional(),
 });
 
 /**

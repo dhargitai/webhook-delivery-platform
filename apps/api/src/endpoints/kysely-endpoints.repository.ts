@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { Database, SealedSecret } from '@wdp/core';
 import { type Kysely, sql } from 'kysely';
 import { DATABASE } from '@wdp/common';
+import { GuestQuotaExceededError } from '@wdp/domain';
 import {
   type Endpoint,
   type EndpointChanges,
@@ -41,8 +42,41 @@ export class KyselyEndpointsRepository extends EndpointsRepository {
     id: string,
     input: NewEndpoint,
     signingSecret: SealedSecret,
+    { guestLimit }: { guestLimit?: number } = {},
   ): Promise<Endpoint> {
-    const row = await this.db
+    return this.db.transaction().execute(async (trx) => {
+      if (guestLimit !== undefined) {
+        // The tenant's row, locked until the insert commits, so concurrent
+        // registrations for it are counted one after the other.
+        const tenant = await trx
+          .selectFrom('tenants')
+          .select('guest_expires_at')
+          .where('id', '=', tenantId)
+          .forUpdate()
+          .executeTakeFirst();
+        if (tenant !== undefined && tenant.guest_expires_at !== null) {
+          const { owned } = await trx
+            .selectFrom('endpoints')
+            .select(sql<string>`count(*)`.as('owned'))
+            .where('tenant_id', '=', tenantId)
+            .executeTakeFirstOrThrow();
+          if (Number(owned) >= guestLimit) {
+            throw new GuestQuotaExceededError('endpoints', guestLimit);
+          }
+        }
+      }
+      return this.insert(trx, tenantId, id, input, signingSecret);
+    });
+  }
+
+  private async insert(
+    db: Kysely<Database>,
+    tenantId: string,
+    id: string,
+    input: NewEndpoint,
+    signingSecret: SealedSecret,
+  ): Promise<Endpoint> {
+    const row = await db
       .insertInto('endpoints')
       .values({
         id,

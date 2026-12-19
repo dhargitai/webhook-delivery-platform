@@ -58,7 +58,7 @@ describe('createEndpointSchema', () => {
 });
 
 describe('createEndpointSchema with allowed hosts', () => {
-  const schema = createEndpointSchema(['mock-receiver']);
+  const schema = createEndpointSchema({ allowHosts: ['mock-receiver'] });
 
   it('accepts an http URL on an allowed host', () => {
     expect(schema.parse({ url: 'http://mock-receiver:4000/hook' }).url).toBe(

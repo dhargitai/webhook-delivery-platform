@@ -21,6 +21,18 @@ describe('api env schema', () => {
       INGEST_RATE_PER_SECOND: 100,
       INGEST_BURST: 200,
       SSRF_ALLOW_HOSTS: [],
+      SSRF_ALLOW_HOSTS_ONLY: false,
+      DEMO_INVITE_CODES: [],
+      DEMO_MAX_GUESTS: 10,
+      DEMO_GUEST_TTL_SECONDS: 3600,
+      DEMO_GUEST_PURGE_INTERVAL_MS: 60_000,
+      DEMO_GUEST_MAX_EVENTS: 400,
+      DEMO_GUEST_MAX_ENDPOINTS: 20,
+      DEMO_GUEST_MAX_RUNS: 10,
+      DEMO_IP_MAX_GUEST_SIGN_INS: 5,
+      DEMO_IP_MAX_SCENE_RUNS: 20,
+      TRUSTED_PROXY_HOPS: 0,
+      DEMO_REDIS_PREFIX: 'demo:',
       MONGO_DB: 'wdp',
       DASHBOARD_ORIGIN: 'http://localhost:5173',
     });
@@ -86,6 +98,118 @@ describe('api env schema', () => {
         envSchema.parse({ ...required, SSRF_ALLOW_HOSTS: raw })
           .SSRF_ALLOW_HOSTS,
       ).toEqual(hosts);
+    });
+  });
+
+  describe('SSRF_ALLOW_HOSTS_ONLY', () => {
+    it('reads true and false', () => {
+      const parse = (value: string) =>
+        envSchema.parse({
+          ...required,
+          SSRF_ALLOW_HOSTS: 'mock-receiver',
+          SSRF_ALLOW_HOSTS_ONLY: value,
+        }).SSRF_ALLOW_HOSTS_ONLY;
+
+      expect(parse('true')).toBe(true);
+      expect(parse('false')).toBe(false);
+    });
+
+    it('refuses any other value rather than reading it as true', () => {
+      expect(
+        envSchema.safeParse({
+          ...required,
+          SSRF_ALLOW_HOSTS: 'mock-receiver',
+          SSRF_ALLOW_HOSTS_ONLY: 'yes',
+        }).success,
+      ).toBe(false);
+    });
+
+    it('refuses true with no allowed host, which would block every delivery', () => {
+      expect(
+        envSchema.safeParse({ ...required, SSRF_ALLOW_HOSTS_ONLY: 'true' })
+          .success,
+      ).toBe(false);
+    });
+  });
+
+  describe('the public demo', () => {
+    it('reads the invite codes, trimmed, keeping their case', () => {
+      expect(
+        envSchema.parse({ ...required, DEMO_INVITE_CODES: ' Alice-X , bob,, ' })
+          .DEMO_INVITE_CODES,
+      ).toEqual(['Alice-X', 'bob']);
+    });
+
+    it('reads the guest cap and lifetime as numbers', () => {
+      const env = envSchema.parse({
+        ...required,
+        DEMO_MAX_GUESTS: '3',
+        DEMO_GUEST_TTL_SECONDS: '600',
+      });
+
+      expect(env.DEMO_MAX_GUESTS).toBe(3);
+      expect(env.DEMO_GUEST_TTL_SECONDS).toBe(600);
+    });
+
+    it('reads how often expired guests are deleted', () => {
+      expect(
+        envSchema.parse({ ...required, DEMO_GUEST_PURGE_INTERVAL_MS: '100' })
+          .DEMO_GUEST_PURGE_INTERVAL_MS,
+      ).toBe(100);
+    });
+
+    it.each([
+      { DEMO_MAX_GUESTS: '0' },
+      { DEMO_GUEST_TTL_SECONDS: '0' },
+      { DEMO_GUEST_TTL_SECONDS: '1.5' },
+      { DEMO_GUEST_PURGE_INTERVAL_MS: '0' },
+    ])('refuses %o', (env) => {
+      expect(envSchema.safeParse({ ...required, ...env }).success).toBe(false);
+    });
+  });
+
+  describe("the demo's scene runs", () => {
+    const scenes = {
+      DEMO_RECEIVER_URL: 'http://mock-receiver:4000',
+      DEMO_RECEIVER_CONTROL_URL: 'http://mock-receiver:4000',
+      DEMO_WORKER_URL: 'http://worker:3001',
+      CHAOS_TOKEN: 'x'.repeat(32),
+    };
+
+    it('reads the addresses and the worker kill token', () => {
+      expect(envSchema.parse({ ...required, ...scenes })).toMatchObject(scenes);
+    });
+
+    it('leaves them out by default, and reads an empty value as unset', () => {
+      const env = envSchema.parse({ ...required, CHAOS_TOKEN: '' });
+
+      expect(env.DEMO_RECEIVER_URL).toBeUndefined();
+      expect(env.DEMO_WORKER_URL).toBeUndefined();
+      expect(env.CHAOS_TOKEN).toBeUndefined();
+    });
+
+    it.each([
+      { DEMO_WORKER_URL: 'not a url' },
+      { CHAOS_TOKEN: 'x'.repeat(31) },
+    ])('refuses %o', (env) => {
+      expect(
+        envSchema.safeParse({ ...required, ...scenes, ...env }).success,
+      ).toBe(false);
+    });
+  });
+
+  describe('TRUSTED_PROXY_HOPS', () => {
+    it('reads how many proxies stand in front of the API', () => {
+      expect(
+        envSchema.parse({ ...required, TRUSTED_PROXY_HOPS: '2' })
+          .TRUSTED_PROXY_HOPS,
+      ).toBe(2);
+    });
+
+    it.each(['-1', '1.5', 'yes'])('refuses %s', (value) => {
+      expect(
+        envSchema.safeParse({ ...required, TRUSTED_PROXY_HOPS: value }).success,
+      ).toBe(false);
     });
   });
 });

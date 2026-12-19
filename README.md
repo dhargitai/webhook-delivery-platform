@@ -1,5 +1,7 @@
 # Webhook Delivery Platform
 
+[![CI](https://github.com/dhargitai/webhook-delivery-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/dhargitai/webhook-delivery-platform/actions/workflows/ci.yml)
+
 A multi-tenant platform that accepts events through a public REST API and reliably delivers them, as signed HTTP requests, to every endpoint subscribed to that event type. It takes care of retries with exponential backoff and jitter, rate limiting, circuit breaking for dead endpoints, protection against SSRF, replay of failed deliveries, and a dashboard with a live delivery log.
 
 This is a **learning and portfolio project**. It is designed for a realistic production load (1,000 tenants, 5k events/s peak, fan-out 3, about 15k deliveries/s, first attempt within 5 s at p99), but built and demoed as a thin vertical slice at hundreds of events per second. Every simplification is deliberate and has a documented scale-up path.
@@ -31,6 +33,8 @@ This is a **learning and portfolio project**. It is designed for a realistic pro
   - [Scale-up paths](#scale-up-paths)
   - [Configuration](#configuration)
   - [Deployment](#deployment)
+    - [Setting it up](#setting-it-up)
+    - [Not built](#not-built)
   - [Roadmap](#roadmap)
   - [Documentation](#documentation)
   - [License](#license)
@@ -124,13 +128,14 @@ libs/
   messaging/        @wdp/messaging: broker contracts and topology
   observability/    @wdp/observability: logging and metrics
   common/           @wdp/common: Nest modules for the shared connections (Postgres, RabbitMQ, MongoDB)
+  demo/             @wdp/demo: the three demo scenes, their judges, and the ports they drive (the API, the receiver's controls, the worker kill)
 test/                 system-level e2e specs that span several apps
 migrations/           SQL schema (node-pg-migrate)
 Dockerfile            one image for every service, Node 24 runtime
 docker-compose.yml    the full stack
 docs/
   PRD-v1.18.md       product requirements and locked design parameters
-  PRD-task-v1.47.md  implementation task breakdown, with status per task
+  PRD-task-v1.48.md  implementation task breakdown, with status per task
   capacity-profile-v0.1.md  where the shared capacity goes under load (Task 50)
 tsconfig.base.json  shared compiler options and @wdp/* path aliases
 tsconfig.json       root typecheck over apps/ and libs/
@@ -460,12 +465,44 @@ See [`docs/PRD-v1.18.md`](docs/PRD-v1.18.md), section 6, "Locked parameters", fo
 
 ## Deployment
 
-There is no deployment yet. The plan:
+The public demo (Task 52) runs the whole stack with `docker-compose.prod.yml` on one VM under [Coolify](https://coolify.io), behind Cloudflare. A visitor opens an invite link, gets a guest tenant of their own for an hour, and runs the three demo scenes from the dashboard's Demo page. What keeps it safe to share:
 
-- **Local and demo:** Docker Compose for the whole stack (built, see [Full stack](#full-stack)), with graceful shutdown of 30 s (`stop_grace_period: 30s`) so in-flight work finishes.
-- **Not built, documented as the next phase:** Kubernetes (k3s) with Helm or Kustomize, GitLab CI/CD, dedicated queues and worker pools for heavy tenants, a partitioned outbox, and payload offloading.
+- **Nothing but the mock receiver is ever called:** in public mode (`SSRF_ALLOW_HOSTS_ONLY`) an endpoint may target the internal mock receiver only, refused by name at registration and at every connection.
+- **Nothing internal is reachable:** no service publishes a port. Coolify's proxy reaches the dashboard, the API and the gateway by domain; the databases, the broker, the worker's kill route and the receiver's outage switch have no route.
+- **No container holds the Docker socket:** scene 2's worker kill is the worker ending its own process (`POST /chaos/kills`, behind `CHAOS_TOKEN`), and the restart policy brings it back.
+- **Limits:** invite codes (`DEMO_INVITE_CODES`, one per person or group, removed to revoke), at most 10 live guests, one scene run at a time across the site, per guest 400 events, 20 endpoints and 10 runs, per visitor's IP 5 sign-ins and 20 runs an hour. Expired guests are deleted every minute.
+- **Every service restarts by itself,** a lost broker connection included, and has CPU and memory limits, so the demo cannot starve whatever else the VM runs.
 
-Production readiness notes from the design: three RabbitMQ nodes for quorum queues, network-level egress rules as defence in depth for SSRF, and a KMS-backed `KeyProvider` in place of the environment key.
+CI (`.github/workflows/ci.yml`) runs the checks and the three suites on every push; on `main` it pushes the images to GHCR and asks Coolify to deploy.
+
+### Setting it up
+
+`<domain>` below is the domain the demo lives under.
+
+1. **DNS (Cloudflare).** Three `A` records to the VM's address: `webhook-platform`, `api.webhook-platform` and `ws.webhook-platform`. Start them **DNS only** (grey cloud), so Coolify can get its Let's Encrypt certificates.
+2. **GitHub variables.** In *Settings → Secrets and variables → Actions → Variables*, add the repository variables `DEMO_API_URL` = `https://api.webhook-platform.<domain>` and `DEMO_GATEWAY_URL` = `https://ws.webhook-platform.<domain>` (https, no trailing slash). The dashboard's image is built with them, and its build fails without them.
+3. **Images.** Merge to `main`: CI builds and pushes `ghcr.io/dhargitai/wdp-app` and `wdp-dashboard`. Then either make both packages public (*Packages → package settings*), or give Coolify a GitHub token with `read:packages` (*Coolify → Servers → your server → Docker registries*).
+4. **Coolify.** A new resource from the Git repository, build pack *Docker Compose*, compose file `docker-compose.prod.yml`. Assign the domains: `https://webhook-platform.<domain>` to `dashboard`, `https://api.webhook-platform.<domain>:3000` to `api`, `https://ws.webhook-platform.<domain>:3003` to `gateway`. Set the environment, each secret generated afresh:
+
+   | Variable | Value |
+   | --- | --- |
+   | `IMAGE_TAG` | `latest` |
+   | `POSTGRES_PASSWORD`, `RABBITMQ_PASSWORD` | `openssl rand -hex 24` (URL-safe) |
+   | `SECRETS_KEK_V1` | `openssl rand -base64 32` |
+   | `DASHBOARD_JWT_SECRET`, `CHAOS_TOKEN` | `openssl rand -hex 32` |
+   | `DEMO_INVITE_CODES` | comma-separated codes, e.g. `openssl rand -hex 8` each |
+   | `DASHBOARD_ORIGIN` | `https://webhook-platform.<domain>` |
+
+   Deploy. A missing variable stops the deploy with its name.
+5. **Deploy on merge.** Copy the resource's deploy webhook URL, and create an API token (*Keys & Tokens*). Add them as the repository secrets `COOLIFY_WEBHOOK` and `COOLIFY_TOKEN`. Until they exist, CI's deploy step only says so.
+6. **Cloudflare proxy.** Once the certificates are issued, switch the three records to **Proxied** (orange cloud) and set *SSL/TLS* to **Full (strict)**. The API already trusts two proxies (`TRUSTED_PROXY_HOPS=2`, Cloudflare and Coolify's) for the visitor's address. If a Let's Encrypt renewal fails behind the proxy, switch Coolify's certificates to the DNS challenge with a Cloudflare API token.
+7. **Check.** Open `https://webhook-platform.<domain>/try?invite=<code>`, start the demo, and run the three scenes.
+
+**Hardening, not done:** someone who calls the VM directly, skipping Cloudflare, could pick the address the per-IP limits read (the other limits still hold). Letting only [Cloudflare's address ranges](https://www.cloudflare.com/ips/) reach ports 80 and 443 closes that, for everything on the VM.
+
+### Not built
+
+Kubernetes (k3s) with Helm or Kustomize, dedicated queues and worker pools for heavy tenants, a partitioned outbox, and payload offloading are the documented next phase (see [Scale-up paths](#scale-up-paths)). Production readiness notes from the design: three RabbitMQ nodes for quorum queues, network-level egress rules as defence in depth for SSRF, and a KMS-backed `KeyProvider` in place of the environment key.
 
 ## Roadmap
 
@@ -481,7 +518,7 @@ The three demo scenes: (1) kill the receiver and watch retries, the breaker open
 ## Documentation
 
 - [`docs/PRD-v1.18.md`](docs/PRD-v1.18.md): the product requirements document, covering scope, user stories, deep modules, implementation decisions and locked parameters, testing strategy, phases and risks.
-- [`docs/PRD-task-v1.47.md`](docs/PRD-task-v1.47.md): the implementation task breakdown, with the status of every task.
+- [`docs/PRD-task-v1.48.md`](docs/PRD-task-v1.48.md): the implementation task breakdown, with the status of every task.
 - [`docs/capacity-profile-v0.1.md`](docs/capacity-profile-v0.1.md): where the shared capacity goes under load (Task 50), with its run data in [`docs/load-tests/2026-12-03-profile/`](docs/load-tests/2026-12-03-profile/).
 
 ## License

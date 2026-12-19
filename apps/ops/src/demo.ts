@@ -1,16 +1,14 @@
 import { describeError, parseDemoArgs, readDemoEnv } from './cli.js';
 import {
-  DockerWorkerKiller,
   HttpDemoApi,
   HttpReceiverControl,
-} from './demo/demo-api.js';
-import {
   idempotencyScene,
   receiverDownScene,
   type SceneDeps,
   type SceneRun,
   workerKillScene,
-} from './demo/scenes.js';
+} from '@wdp/demo';
+import { DockerWorkerKiller } from './demo/docker-worker-killer.js';
 import { systemClock } from './load-test/pacer.js';
 
 const SCENES = {

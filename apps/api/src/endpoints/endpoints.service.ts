@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import {
   type CircuitStatus,
   generateEndpointSecret,
@@ -34,6 +34,9 @@ export interface RotatedSecret {
   previousExpiresAt: Date;
 }
 
+/** How many endpoints a public demo guest may have at once. */
+export const GUEST_ENDPOINT_LIMIT = Symbol('GUEST_ENDPOINT_LIMIT');
+
 @Injectable()
 export class EndpointsService {
   constructor(
@@ -41,6 +44,7 @@ export class EndpointsService {
     private readonly guard: SsrfGuard,
     private readonly cipher: SecretCipher,
     private readonly circuits: CircuitStatusReader,
+    @Inject(GUEST_ENDPOINT_LIMIT) private readonly guestLimit: number,
   ) {}
 
   /**
@@ -58,7 +62,9 @@ export class EndpointsService {
     const id = randomUUID();
     const secret = generateEndpointSecret();
     const sealed = await this.cipher.seal(secret, secretAad(tenantId, id));
-    const endpoint = await this.endpoints.create(tenantId, id, input, sealed);
+    const endpoint = await this.endpoints.create(tenantId, id, input, sealed, {
+      guestLimit: this.guestLimit,
+    });
     return { endpoint, secret };
   }
 

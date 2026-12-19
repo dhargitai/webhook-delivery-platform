@@ -6,6 +6,7 @@ const libs = [
   'messaging',
   'observability',
   'common',
+  'demo',
 ] as const;
 
 const fromRoot = (path: string) =>

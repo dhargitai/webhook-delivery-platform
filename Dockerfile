@@ -20,6 +20,7 @@ COPY libs/core/package.json libs/core/
 COPY libs/messaging/package.json libs/messaging/
 COPY libs/observability/package.json libs/observability/
 COPY libs/common/package.json libs/common/
+COPY libs/demo/package.json libs/demo/
 COPY apps/api/package.json apps/api/
 COPY apps/relay/package.json apps/relay/
 COPY apps/dispatcher/package.json apps/dispatcher/
@@ -51,7 +52,27 @@ RUN rm -rf apps/*/src apps/*/test libs/*/src \
  && rm -rf node_modules apps/*/node_modules libs/*/node_modules \
  && bun install --frozen-lockfile --production
 
+# ---- dashboard -------------------------------------------------------------
+# The dashboard built for a deployment. Vite writes the API's and the gateway's
+# public addresses into the bundle, so they are build arguments, and a build
+# without them fails rather than shipping localhost:
+#   docker build --target dashboard \
+#     --build-arg VITE_API_URL=https://api.example.com \
+#     --build-arg VITE_GATEWAY_URL=https://ws.example.com .
+FROM build AS dashboard-build
+ARG VITE_API_URL
+ARG VITE_GATEWAY_URL
+RUN test -n "$VITE_API_URL" && test -n "$VITE_GATEWAY_URL" \
+ && cd apps/dashboard && bun run build
+
+# Served as static files: no Node in this image.
+FROM nginx:1.27-alpine AS dashboard
+COPY apps/dashboard/nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=dashboard-build /app/apps/dashboard/dist /usr/share/nginx/html
+
 # ---- runtime ---------------------------------------------------------------
+# The last stage, so a build without --target (as docker-compose.yml's) makes
+# the services' image.
 FROM node:24-slim AS runtime
 ENV NODE_ENV=production
 WORKDIR /app

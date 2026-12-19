@@ -119,6 +119,15 @@ services:
       SSRF_ALLOW_HOSTS: mock-receiver
       # The attempt log the worker writes, read by the attempt routes.
       MONGO_URL: mongodb://mongo:27017
+      # Development only: the invite code of the guest sign-in, as in
+      # http://localhost:5173/try?invite=dev-invite.
+      DEMO_INVITE_CODES: dev-invite
+      # Development only: what a guest's scene runs reach, as on the public
+      # demo. The token is the worker's.
+      DEMO_RECEIVER_URL: http://mock-receiver:4000
+      DEMO_RECEIVER_CONTROL_URL: http://mock-receiver:4000
+      DEMO_WORKER_URL: http://worker:3001
+      CHAOS_TOKEN: dev-only-chaos-token-not-for-production
     ports:
       - '3000:3000'
     depends_on:
@@ -169,6 +178,10 @@ services:
   worker:
     <<: *service
     command: ['node', 'apps/worker/dist/main.js']
+    # An init process as PID 1, which forwards signals to Node. Without it Node
+    # is PID 1, and the kernel ignores the SIGKILL that POST /chaos/kills sends
+    # it from inside the container, so the demo's kill would do nothing.
+    init: true
     environment:
       <<: *env
       PORT: '3001'
@@ -181,6 +194,10 @@ services:
       TIME_SCALE: ${TIME_SCALE:-1}
       RETRY_MIN_DELAY_MS: ${RETRY_MIN_DELAY_MS:-0}
       CIRCUIT_DEFERRAL_BUDGET_MS: ${CIRCUIT_DEFERRAL_BUDGET_MS:-40000}
+      # Development only: the bearer token of POST /chaos/kills, which ends the
+      # worker's process for the demo's scene 2; the restart policy brings it
+      # back. Unset, the route answers 404.
+      CHAOS_TOKEN: dev-only-chaos-token-not-for-production
     ports:
       # A range, so `docker compose up --scale worker=2` (the load test's
       # second run) gives each replica a host port instead of clashing.

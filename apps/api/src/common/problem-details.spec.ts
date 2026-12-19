@@ -1,8 +1,15 @@
 import { NotFoundException, UnauthorizedException } from '@nestjs/common';
 import {
   CircuitStatusUnavailableError,
+  DemoBusyError,
+  DemoNotAvailableError,
+  DemoRunNotFoundError,
   EndpointNotFoundError,
+  GuestCapacityReachedError,
+  GuestQuotaExceededError,
   IdempotencyConflictError,
+  InvalidInviteError,
+  IpRateLimitedError,
   InvalidCursorError,
   RateLimitExceededError,
   InvalidCredentialsError,
@@ -129,6 +136,70 @@ describe('toProblem', () => {
       code: 'CIRCUIT_STATUS_UNAVAILABLE',
     });
     expect(JSON.stringify(problem.body)).not.toContain('redis.internal');
+  });
+
+  it('maps an invite that is not valid to 403', () => {
+    const problem = toProblem(new InvalidInviteError());
+
+    expect(problem.status).toBe(403);
+    expect(problem.body).toMatchObject({
+      status: 403,
+      code: 'INVALID_INVITE',
+      detail: 'This invite link is not valid',
+    });
+  });
+
+  it('maps a full demo to 503 with a Retry-After header', () => {
+    const problem = toProblem(new GuestCapacityReachedError(42));
+
+    expect(problem.status).toBe(503);
+    expect(problem.headers).toEqual({ 'Retry-After': '42' });
+    expect(problem.body).toMatchObject({
+      status: 503,
+      code: 'GUEST_CAPACITY_REACHED',
+    });
+  });
+
+  it('maps a busy demo to 409 with a Retry-After header', () => {
+    const problem = toProblem(new DemoBusyError(90));
+
+    expect(problem.status).toBe(409);
+    expect(problem.headers).toEqual({ 'Retry-After': '90' });
+    expect(problem.body).toMatchObject({ status: 409, code: 'DEMO_BUSY' });
+  });
+
+  it.each([
+    [new DemoNotAvailableError(), 'DEMO_NOT_AVAILABLE'],
+    [new DemoRunNotFoundError('run-1'), 'DEMO_RUN_NOT_FOUND'],
+  ])('maps %s to 404', (error, code) => {
+    const problem = toProblem(error);
+
+    expect(problem.status).toBe(404);
+    expect(problem.body).toMatchObject({ code });
+  });
+
+  it("maps a guest's used-up quota to 429, with no Retry-After since it never refills", () => {
+    const problem = toProblem(new GuestQuotaExceededError('events', 400));
+
+    expect(problem.status).toBe(429);
+    expect(problem.headers).toEqual({});
+    expect(problem.body).toMatchObject({
+      status: 429,
+      code: 'GUEST_QUOTA_EXCEEDED',
+      detail:
+        'This guest session has used all its 400 events. Open your invite link again for a fresh one.',
+    });
+  });
+
+  it("maps a visitor's IP over its limit to 429 with a Retry-After header", () => {
+    const problem = toProblem(new IpRateLimitedError(1800));
+
+    expect(problem.status).toBe(429);
+    expect(problem.headers).toEqual({ 'Retry-After': '1800' });
+    expect(problem.body).toMatchObject({
+      status: 429,
+      code: 'IP_RATE_LIMITED',
+    });
   });
 
   it('maps a rate limit to 429 with a Retry-After header', () => {

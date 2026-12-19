@@ -1,0 +1,124 @@
+# Every push and pull request: the checks and the three test suites. On main,
+# once they pass: the images, pushed to GHCR, then the public demo's deploy.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+# A newer push to the same branch makes the older run moot.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Typecheck, lint, format, unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - run: bun run lint
+      - run: bun run format:check
+      - run: bun run test
+
+  integration:
+    name: Integration tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: bun install --frozen-lockfile
+      # Real Postgres, Redis, RabbitMQ and MongoDB, through Testcontainers.
+      - run: bun run test:integration
+
+  e2e:
+    name: End-to-end tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: bun install --frozen-lockfile
+      - run: bun run test:e2e
+
+  images:
+    name: Images
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [checks, integration, e2e]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: The services' image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ghcr.io/dhargitai/wdp-app:latest
+            ghcr.io/dhargitai/wdp-app:${{ github.sha }}
+          cache-from: type=gha,scope=app
+          cache-to: type=gha,scope=app,mode=max
+      # The dashboard's public addresses are written into its bundle at build
+      # time: repository variables, set to the demo's api. and ws. hostnames.
+      - name: The dashboard's image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: dashboard
+          push: true
+          build-args: |
+            VITE_API_URL=${{ vars.DEMO_API_URL }}
+            VITE_GATEWAY_URL=${{ vars.DEMO_GATEWAY_URL }}
+          tags: |
+            ghcr.io/dhargitai/wdp-dashboard:latest
+            ghcr.io/dhargitai/wdp-dashboard:${{ github.sha }}
+          cache-from: type=gha,scope=dashboard
+          cache-to: type=gha,scope=dashboard,mode=max
+
+  deploy:
+    name: Deploy the public demo
+    needs: images
+    runs-on: ubuntu-latest
+    env:
+      COOLIFY_WEBHOOK: ${{ secrets.COOLIFY_WEBHOOK }}
+      COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
+    steps:
+      # Coolify pulls the images again before it restarts the stack, so the
+      # latest tag it runs becomes the images just pushed.
+      - name: Ask Coolify to deploy
+        if: env.COOLIFY_WEBHOOK != ''
+        run: |
+          curl --fail --silent --show-error --request POST "$COOLIFY_WEBHOOK" \
+            --header "Authorization: Bearer $COOLIFY_TOKEN"
+      - name: No deploy webhook yet
+        if: env.COOLIFY_WEBHOOK == ''
+        run: echo "COOLIFY_WEBHOOK is not set, so nothing was deployed."
