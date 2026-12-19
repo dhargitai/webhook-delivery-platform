@@ -62,6 +62,8 @@ class FakeLock extends DemoRunLock {
 
 class FakeStore extends DemoRunStore {
   readonly runs = new Map<string, DemoRun>();
+  /** Called as an outcome is stored, to see what else is true at that moment. */
+  onFinish: () => void = () => {};
 
   create(run: Pick<DemoRun, 'id' | 'tenantId' | 'scene' | 'startedAt'>) {
     this.runs.set(run.id, {
@@ -80,6 +82,7 @@ class FakeStore extends DemoRunStore {
   }
 
   finish(runId: string, outcome: DemoRunOutcome) {
+    this.onFinish();
     const run = this.runs.get(runId);
     if (run) {
       Object.assign(run, {
@@ -175,6 +178,29 @@ describe('DemoRunsService', () => {
     expect(lock.holder).toBeNull();
     expect(tenants.keys.size).toBe(0);
   });
+
+  it.each([
+    [
+      'passes',
+      (runner: FakeRunner) =>
+        runner.finish({ pass: true, evidence: [], reasons: [] }),
+    ],
+    ['breaks', (runner: FakeRunner) => runner.fail(new Error('scene broke'))],
+  ])(
+    'has deleted the run’s key and freed the lock by the time a run that %s shows as ended',
+    async (_how, end) => {
+      const { tenants, lock, store, runner, service } = setUp();
+      const seen: { keys: number; holder: string | null }[] = [];
+      store.onFinish = () =>
+        seen.push({ keys: tenants.keys.size, holder: lock.holder });
+      await service.start('guest-1', 3);
+
+      end(runner);
+      await service.settled();
+
+      expect(seen).toEqual([{ keys: 0, holder: null }]);
+    },
+  );
 
   it('stores a failed verdict with its reasons', async () => {
     const { runner, service } = setUp();
