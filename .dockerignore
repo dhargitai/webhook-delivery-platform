@@ -6,6 +6,8 @@
 .env.*
 coverage
 docs
+# The diagram pages the dashboard's image serves at /architecture/.
+!docs/architecture
 test
 *.md
 .fault-run
