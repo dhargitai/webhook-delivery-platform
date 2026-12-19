@@ -429,6 +429,7 @@ The worker reads `DATABASE_URL`, `RABBITMQ_URL`, `BROKER_NAMESPACE`, `LANE_COUNT
 | `TIME_SCALE`            | `1`      | Divides every retry delay: 1 in production, 30 for a demo, 1000 in tests. Part of the retry queues' names, so a new value makes new queues |
 | `CIRCUIT_DEFERRAL_BUDGET_MS` | `40000` | How long, in real time, one attempt may wait on an open circuit, parked until about when it can reopen (park queues from 5 s, scaled, doubling up to this budget). A circuit that reopens later than the budget left counts as a failed attempt at once. Not scaled by `TIME_SCALE` |
 | `RETRY_MIN_DELAY_MS`    | `0`      | No retry delay is shorter than this, however large the scale (demo 500, tests 20)                                                          |
+| `CONTACT_EMAIL`          | empty    | The contact address the dashboard's About page shows, given only to a signed-in visitor (`GET /v1/about/contact`). Kept out of the repository: set it in your own `.env` and on the deployment. Empty, the page shows no contact |
 | `MONGO_URL`             | required | MongoDB connection string of the attempt log                                                                                               |
 | `MONGO_DB`              | `wdp`    | Database of the `attempts` collection                                                                                                      |
 
@@ -503,6 +504,7 @@ CI (`.github/workflows/ci.yml`) runs the checks and the three suites on every pu
 ### Not built
 
 Kubernetes (k3s) with Helm or Kustomize, dedicated queues and worker pools for heavy tenants, a partitioned outbox, and payload offloading are the documented next phase (see [Scale-up paths](#scale-up-paths)). Production readiness notes from the design: three RabbitMQ nodes for quorum queues, network-level egress rules as defence in depth for SSRF, and a KMS-backed `KeyProvider` in place of the environment key.
+   | `CONTACT_EMAIL` | optional: the About page's contact address, shown to signed-in visitors only |
 
 ## Roadmap
 

@@ -138,6 +138,9 @@ services:
       # Cloudflare, then Coolify's proxy: the visitor's address, which the
       # per-IP limits count by, is the one before these two in X-Forwarded-For.
       TRUSTED_PROXY_HOPS: '2'
+      # The About page's contact, shown to signed-in visitors only. Optional:
+      # unset, the page shows none.
+      CONTACT_EMAIL: ${CONTACT_EMAIL:-}
     depends_on:
       postgres:
         condition: service_healthy
