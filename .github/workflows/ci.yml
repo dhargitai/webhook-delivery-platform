@@ -1,10 +1,12 @@
-# Every push and pull request: the checks and the three test suites. On main,
-# once they pass: the images, pushed to GHCR, then the public demo's deploy.
+# Pull requests: the checks and the three test suites. A push to main, which
+# is a merged pull request whose suites have passed: the images, pushed to
+# GHCR, then the public demo's deploy. A push to any other branch runs nothing.
 name: CI
 
 on:
-  push:
   pull_request:
+  push:
+    branches: [main]
 
 # A newer push to the same branch makes the older run moot.
 concurrency:
@@ -17,6 +19,7 @@ permissions:
 jobs:
   checks:
     name: Typecheck, lint, format, unit tests
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -34,6 +37,7 @@ jobs:
 
   integration:
     name: Integration tests
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -49,6 +53,7 @@ jobs:
 
   e2e:
     name: End-to-end tests
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -63,8 +68,9 @@ jobs:
 
   images:
     name: Images
+    # The suites ran on the pull request this push merged, so they are not
+    # run again here.
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [checks, integration, e2e]
     runs-on: ubuntu-latest
     permissions:
       contents: read

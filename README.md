@@ -485,7 +485,7 @@ The public demo (Task 52) runs the whole stack with `docker-compose.prod.yml` on
 - **Limits:** invite codes (`DEMO_INVITE_CODES`, one per person or group, removed to revoke), at most 10 live guests, one scene run at a time across the site, per guest 400 events, 20 endpoints and 10 runs, per visitor's IP 5 sign-ins and 20 runs an hour. Expired guests are deleted every minute.
 - **Every service restarts by itself,** a lost broker connection included, and has CPU and memory limits, so the demo cannot starve whatever else the VM runs.
 
-CI (`.github/workflows/ci.yml`) runs the checks and the three suites on every push; on `main` it pushes the images to GHCR and asks Coolify to deploy.
+CI (`.github/workflows/ci.yml`) runs the checks and the three suites on every pull request; a push to `main`, a merged pull request, pushes the images to GHCR and asks Coolify to deploy, without running the suites again.
 
 ### Setting it up
 
