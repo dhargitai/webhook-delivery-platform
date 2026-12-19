@@ -826,10 +826,12 @@ Deploy the whole stack where anyone with an invite link can run the three demo s
 - **Not reachable from outside:** the databases, the broker, the worker, and the receiver's outage switch and statistics; the production Compose file publishes no port, gives every service CPU and memory limits, and serves the dashboard as a static build.
 - **CI:** the unit, integration and end-to-end suites in GitHub Actions on every push, the image build, and Coolify's deploy webhook; the README links the badge and the recorded results.
 
+Built on `feat/public-demo-deployment`, slice by slice: public mode, `SSRF_ALLOW_HOSTS_ONLY`, refusing every host but the allowlist by name, before DNS, at registration and at every connection; the worker's `POST /chaos/kills` behind `CHAOS_TOKEN` and `HttpWorkerKiller` (the hand check found Node as PID 1 ignores its own `SIGKILL`, so the worker runs with `init: true`); the scenes, judges and HTTP adapters moved to `@wdp/demo`; `POST /v1/auth/guests` (migration 0011, `tenants.guest_expires_at`, the live-guest cap under an advisory lock) and the API's purge of expired guests, attempts first; `POST /v1/demo/runs` and `GET /v1/demo/runs/:id` under a site-wide Redis lock, with an API key minted per run; the per-guest quotas (events and runs in Redis, endpoints alive in Postgres, after the Redis counter made endpoint registration depend on Redis for every tenant); the dashboard's `/try` page and Demo page; `docker-compose.prod.yml` with a static nginx dashboard image, guarded by `test/compose-prod.int-spec.ts`; the per-IP limits in the API, behind `TRUSTED_PROXY_HOPS`, with the demo's Redis keys under `DEMO_REDIS_PREFIX`; and `.github/workflows/ci.yml`, whose lint now fails on warnings. Found on the way and fixed first on its own branch: Task 53. Checked by hand: every scene through the API on the dev stack, and on the production file run locally (scene 1 in 37 s, scene 2 with a real worker restart, scene 3), public mode refusing another host. The README's "Deployment" is the setup guide. Not handled: a visitor who skips Cloudflare could choose the address the per-IP limits read (locking ports 80 and 443 to Cloudflare's ranges closes it); a run cut short by an API restart reads `running` until it expires, and the dashboard calls it stopped after 10 min; the dashboard was not checked in a browser by me (the extension was not connected).
+
 **Acceptance Criteria:**
 
 - [ ] A visitor can run each scene from the dashboard and see its verdict
-- [ ] A visitor cannot make the platform call any host but the mock receiver
-- [ ] Concurrent visitors cannot exceed the run lock, the quotas or the rate limit
+- [x] A visitor cannot make the platform call any host but the mock receiver
+- [x] Concurrent visitors cannot exceed the run lock, the quotas or the rate limit
 - [ ] The receiver's outage switch and statistics and the worker's kill route cannot be reached from outside
 - [ ] The suites run in CI on every push
