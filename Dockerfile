@@ -68,6 +68,9 @@ RUN test -n "$VITE_API_URL" && test -n "$VITE_GATEWAY_URL" \
 # Served as static files: no Node in this image.
 FROM nginx:1.27-alpine AS dashboard
 COPY apps/dashboard/nginx.conf /etc/nginx/conf.d/default.conf
+# Run by the image's entrypoint before nginx: the Clarity tag, when
+# CLARITY_PROJECT_ID is set.
+COPY --chmod=755 apps/dashboard/clarity.sh /docker-entrypoint.d/40-clarity.sh
 COPY --from=dashboard-build /app/apps/dashboard/dist /usr/share/nginx/html
 # The diagram pages the About page links to, as committed.
 COPY docs/architecture /usr/share/nginx/html/architecture

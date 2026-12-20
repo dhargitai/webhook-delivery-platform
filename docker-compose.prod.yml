@@ -259,6 +259,9 @@ services:
   dashboard:
     image: ghcr.io/dhargitai/wdp-dashboard:${IMAGE_TAG:?set IMAGE_TAG to the image tag to deploy}
     restart: unless-stopped
+    environment:
+      # Optional: the Microsoft Clarity project whose tag the app's pages carry.
+      CLARITY_PROJECT_ID: ${CLARITY_PROJECT_ID:-}
     healthcheck:
       test: ['CMD', 'wget', '-q', '--spider', 'http://127.0.0.1/']
       interval: 10s
