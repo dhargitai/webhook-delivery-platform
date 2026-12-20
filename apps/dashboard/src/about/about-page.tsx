@@ -154,7 +154,10 @@ function SignedInContact() {
   return (
     <Section title="Contact">
       <Typography>
-        <Link href={`mailto:${contact.data.email}`}>{contact.data.email}</Link>
+        {/* Clarity records the page's text; the address stays out of it. */}
+        <Link href={`mailto:${contact.data.email}`} data-clarity-mask="true">
+          {contact.data.email}
+        </Link>
       </Typography>
     </Section>
   );

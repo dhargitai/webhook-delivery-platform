@@ -166,8 +166,10 @@ function SecretDialog({ secret, onStored }: SecretDialogProps) {
             Your receiver verifies every request with this secret. It is shown
             only now: store it before you close this window.
           </DialogContentText>
+          {/* Clarity records the page's text, so it masks the secret. */}
           <Typography
             component="code"
+            data-clarity-mask="true"
             sx={{ fontFamily: 'monospace', wordBreak: 'break-all' }}
           >
             {secret}
