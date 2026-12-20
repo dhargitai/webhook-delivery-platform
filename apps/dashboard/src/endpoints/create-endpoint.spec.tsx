@@ -70,7 +70,12 @@ describe('creating an endpoint', () => {
     const secret = await screen.findByRole('dialog', {
       name: 'Signing secret',
     });
-    expect(within(secret).getByText('whsec_secret1')).toBeDefined();
+    // Masked, so no session recording (Microsoft Clarity) holds the secret.
+    expect(
+      within(secret)
+        .getByText('whsec_secret1')
+        .getAttribute('data-clarity-mask'),
+    ).toBe('true');
     expect(within(secret).getByText(/shown only now/i)).toBeDefined();
 
     // The list behind the dialog is hidden from assistive tech until it closes.

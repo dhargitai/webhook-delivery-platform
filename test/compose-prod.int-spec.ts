@@ -164,6 +164,17 @@ describe('docker-compose.prod.yml, the public demo', () => {
     });
   });
 
+  it("hands the dashboard the deployment's Clarity project, and none when it is unset", async () => {
+    const tagged = await config({ ...SECRETS, CLARITY_PROJECT_ID: 'abc123' });
+    expect(tagged['dashboard']?.environment).toMatchObject({
+      CLARITY_PROJECT_ID: 'abc123',
+    });
+
+    expect(service('dashboard').environment).toMatchObject({
+      CLARITY_PROJECT_ID: '',
+    });
+  });
+
   it('takes each secret from the deployment, never a default', async () => {
     for (const name of Object.keys(SECRETS)) {
       await expect(

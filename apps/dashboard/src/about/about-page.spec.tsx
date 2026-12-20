@@ -108,6 +108,8 @@ describe('the About page, signed in', () => {
       name: 'someone@example.test',
     });
     expect(link.getAttribute('href')).toBe('mailto:someone@example.test');
+    // Masked, so no session recording (Microsoft Clarity) holds the address.
+    expect(link.getAttribute('data-clarity-mask')).toBe('true');
   });
 
   it('shows no contact when the deployment has none', async () => {

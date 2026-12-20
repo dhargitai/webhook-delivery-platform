@@ -448,6 +448,8 @@ The gateway reads `PORT` (default `3003`), the HTTP port of `GET /status` and of
 
 The dashboard reads `VITE_API_URL` (default `http://localhost:3000`) and `VITE_GATEWAY_URL` (default `http://localhost:3003`), inlined by Vite and checked at startup. They are the addresses the browser reaches, so in Compose they are the host's ports, not the service names. Its dev server keeps port 5173 (`strictPort`), the origin the API and the gateway grant; if the port is taken it stops rather than moving.
 
+The dashboard's production image (nginx) reads `CLARITY_PROJECT_ID` (default empty) when it starts: set, its app pages carry Microsoft Clarity's tag for that project, and the diagram pages under `/architecture/` do not; empty, no page is tagged, so the dev stack and the tests report nothing. An id that is not lowercase letters and digits stops the container. With no consent banner, Clarity runs without cookies for visitors from the EEA, the UK and Switzerland, each page view its own session.
+
 The relay reads `DATABASE_URL` too, plus:
 
 | Variable                   | Default  | Purpose                                                                    |
@@ -505,6 +507,7 @@ CI (`.github/workflows/ci.yml`) runs the checks and the three suites on every pu
    | `DEMO_INVITE_CODES` | comma-separated codes, e.g. `openssl rand -hex 8` each |
    | `DASHBOARD_ORIGIN` | `https://webhook-platform.<domain>` |
    | `CONTACT_EMAIL` | optional: the About page's contact address, shown to signed-in visitors only |
+   | `CLARITY_PROJECT_ID` | optional: a Microsoft Clarity project id; the dashboard's nginx then adds Clarity's tag to the app's pages (not the diagram pages). Empty, nothing is tagged |
 
    Deploy. A missing variable stops the deploy with its name.
 5. **Deploy on merge.** Copy the resource's deploy webhook URL, and create an API token (*Keys & Tokens*). Add them as the repository secrets `COOLIFY_WEBHOOK` and `COOLIFY_TOKEN`. Until they exist, CI's deploy step only says so.
