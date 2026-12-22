@@ -8,8 +8,20 @@ import { RetryPolicy } from '@wdp/core/retry-policy';
 const MIN_WAIT_MS = 500;
 
 /**
+ * How many times faster than production retries run, unless told otherwise. A
+ * delivery that never gets through then reaches the dead-letter queue after
+ * about 33 s of waiting, while the last four waits still visibly grow.
+ */
+export const DEFAULT_TIME_SCALE = 2_000;
+
+/** The platform's retry policy, its waits divided by `timeScale`. */
+export function compressedPolicy(timeScale: number): RetryPolicy {
+  return new RetryPolicy({ timeScale, minDelayMs: MIN_WAIT_MS });
+}
+
+/**
  * Picks the middle of the policy's three jitter buckets, its base delay. The
- * schedule shows the plan; the simulator will roll real dice.
+ * schedule shows the plan; the simulator rolls the dice.
  */
 const middleBucket = () => 0.5;
 
@@ -28,7 +40,7 @@ export interface RetryStep {
  */
 export function retrySchedule(timeScale: number): RetryStep[] {
   const real = new RetryPolicy();
-  const simulated = new RetryPolicy({ timeScale, minDelayMs: MIN_WAIT_MS });
+  const simulated = compressedPolicy(timeScale);
 
   const steps: RetryStep[] = [];
   for (let attempt = 1; ; attempt++) {

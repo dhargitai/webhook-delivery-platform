@@ -1,10 +1,9 @@
 import { useState } from 'react';
-import { EventList } from './event-list.js';
-import { retrySchedule } from './simulator/retry-schedule.js';
-
-// A first guess: the whole schedule fits in about two minutes. Step 0.7 picks
-// the real one, with traffic to watch.
-const INITIAL_TIME_SCALE = 600;
+import { LiveLog } from './live-log.js';
+import {
+  DEFAULT_TIME_SCALE,
+  retrySchedule,
+} from './simulator/retry-schedule.js';
 
 const UNITS = [
   { ms: 3_600_000, name: 'h' },
@@ -21,7 +20,7 @@ function formatDuration(ms: number): string {
 }
 
 export function App() {
-  const [timeScale, setTimeScale] = useState(INITIAL_TIME_SCALE);
+  const [timeScale, setTimeScale] = useState(DEFAULT_TIME_SCALE);
 
   return (
     <main>
@@ -32,7 +31,7 @@ export function App() {
         <input
           type="range"
           min={10}
-          max={2000}
+          max={4000}
           step={10}
           value={timeScale}
           onChange={(event) => setTimeScale(Number(event.target.value))}
@@ -62,7 +61,7 @@ export function App() {
           ))}
         </tbody>
       </table>
-      <EventList />
+      <LiveLog timeScale={timeScale} />
     </main>
   );
 }

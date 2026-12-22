@@ -1,5 +1,6 @@
 import type { VizEvent } from '../contract/viz-event.js';
 import { Agenda } from './agenda.js';
+import { callEndpoint, type EndpointBehaviour } from './behaviour.js';
 import {
   createRandom,
   exponential,
@@ -7,6 +8,7 @@ import {
   pick,
   type Random,
 } from './random.js';
+import { compressedPolicy, DEFAULT_TIME_SCALE } from './retry-schedule.js';
 import {
   type SimEndpoint,
   type SimTenant,
@@ -40,6 +42,8 @@ export interface SimulatorOptions {
   /** A whole number: the same one always tells the same story. */
   seed: number;
   world?: World;
+  /** Divides every retry wait; calls take as long as they do in reality. */
+  timeScale?: number;
 }
 
 /**
@@ -54,6 +58,9 @@ export interface SimulatorOptions {
 export class Simulator {
   private readonly random: Random;
   private readonly agenda = new Agenda<() => void>();
+  private readonly retryPolicy: ReturnType<typeof compressedPolicy>;
+  /** Every endpoint's behaviour, by id. */
+  private readonly behaviours = new Map<string, EndpointBehaviour>();
   private clock = 0;
   private seq = 0;
   private eventCount = 0;
@@ -61,9 +68,17 @@ export class Simulator {
   /** What the current `advance` has produced so far. */
   private emitted: VizEvent[] = [];
 
-  constructor({ seed, world = WORLD }: SimulatorOptions) {
+  constructor({
+    seed,
+    world = WORLD,
+    timeScale = DEFAULT_TIME_SCALE,
+  }: SimulatorOptions) {
     this.random = createRandom(seed);
-    for (const tenant of world.tenants) this.scheduleNextEvent(tenant);
+    this.retryPolicy = compressedPolicy(timeScale);
+    for (const tenant of world.tenants) {
+      for (const { id } of tenant.endpoints) this.behaviours.set(id, 'healthy');
+      this.scheduleNextEvent(tenant);
+    }
   }
 
   /** Every event since the last call, up to and including the moment `toMs`. */
@@ -80,6 +95,15 @@ export class Simulator {
     }
     this.clock = toMs;
     return this.emitted;
+  }
+
+  /**
+   * Changes how an endpoint answers from now on. A call already under way ends
+   * as it was going to.
+   */
+  setEndpointBehaviour(endpointId: string, behaviour: EndpointBehaviour): void {
+    this.behaviourOf(endpointId);
+    this.behaviours.set(endpointId, behaviour);
   }
 
   private scheduleNextEvent(tenant: SimTenant): void {
@@ -123,18 +147,66 @@ export class Simulator {
     );
   }
 
-  private attempt({ endpoint, ref }: Delivery, attempt: number): void {
+  private attempt(delivery: Delivery, attempt: number): void {
+    const { endpoint, ref } = delivery;
     this.emit({ type: 'attempt.started', ...ref, attempt });
-    const latencyMs = Math.round(logNormal(this.random, endpoint.latency));
-    this.after(latencyMs, () =>
+    const behaviour = this.behaviourOf(endpoint.id);
+    // Decided when the call starts, told when it ends.
+    const result = callEndpoint(endpoint, behaviour, this.random);
+    this.after(result.latencyMs, () => {
+      if (result.ok) {
+        const { status, latencyMs } = result;
+        this.emit({
+          type: 'attempt.succeeded',
+          ...ref,
+          attempt,
+          status,
+          latencyMs,
+        });
+        return;
+      }
+      const { reason, status, latencyMs } = result;
       this.emit({
-        type: 'attempt.succeeded',
+        type: 'attempt.failed',
         ...ref,
         attempt,
-        status: 200,
+        reason,
+        ...(status !== undefined && { status }),
         latencyMs,
-      }),
-    );
+      });
+      this.retryOrGiveUp(delivery, attempt);
+    });
+  }
+
+  /** The platform's own policy decides; this only carries it out. */
+  private retryOrGiveUp(delivery: Delivery, failedAttempt: number): void {
+    const { ref } = delivery;
+    const next = this.retryPolicy.next(failedAttempt, this.random);
+    if (next.action === 'dead') {
+      this.emit({
+        type: 'delivery.dead_lettered',
+        ...ref,
+        attempts: failedAttempt,
+      });
+      return;
+    }
+    const nextAttempt = failedAttempt + 1;
+    this.emit({
+      type: 'retry.scheduled',
+      ...ref,
+      nextAttempt,
+      delayMs: next.delay,
+      tier: next.tier,
+    });
+    this.after(next.delay, () => this.attempt(delivery, nextAttempt));
+  }
+
+  private behaviourOf(endpointId: string): EndpointBehaviour {
+    const behaviour = this.behaviours.get(endpointId);
+    if (behaviour === undefined) {
+      throw new RangeError(`no endpoint ${endpointId}`);
+    }
+    return behaviour;
   }
 
   private after(delayMs: number, step: () => void): void {
