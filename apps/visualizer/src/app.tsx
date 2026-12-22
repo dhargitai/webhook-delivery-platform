@@ -4,6 +4,7 @@ import {
   DEFAULT_TIME_SCALE,
   retrySchedule,
 } from './simulator/retry-schedule.js';
+import type { OpenStory } from './sources/event-source.js';
 
 const UNITS = [
   { ms: 3_600_000, name: 'h' },
@@ -19,7 +20,7 @@ function formatDuration(ms: number): string {
   return `${Math.round((ms / unit.ms) * 10) / 10} ${unit.name}`;
 }
 
-export function App() {
+export function App({ openStory }: { openStory: OpenStory }) {
   const [timeScale, setTimeScale] = useState(DEFAULT_TIME_SCALE);
 
   return (
@@ -61,7 +62,7 @@ export function App() {
           ))}
         </tbody>
       </table>
-      <LiveLog timeScale={timeScale} />
+      <LiveLog timeScale={timeScale} openStory={openStory} />
     </main>
   );
 }

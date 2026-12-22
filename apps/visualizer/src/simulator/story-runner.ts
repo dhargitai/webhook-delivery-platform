@@ -1,0 +1,77 @@
+import type { VizEvent } from '../contract/viz-event.js';
+import type { EndpointBehaviour } from './behaviour.js';
+import { Simulator } from './simulator.js';
+
+/** What a viewer can do to a story while it plays. */
+export type StoryCommand =
+  | {
+      type: 'setEndpointBehaviour';
+      endpointId: string;
+      behaviour: EndpointBehaviour;
+    }
+  /** Sends a dead letter on its way again. */
+  | { type: 'replay'; deliveryId: string }
+  /** Story time per unit of the viewer's time: 1 is real time, 0 a pause. */
+  | { type: 'setSpeed'; speed: number };
+
+/**
+ * The most of the viewer's time one tick may cover, in ms. After a laptop's
+ * sleep the story goes on from about where it was, instead of telling hours of
+ * it at once.
+ */
+const MAX_STEP_MS = 1_000;
+
+/**
+ * Plays a simulated story against the viewer's clock, and carries out commands.
+ * It has no timer and reads no clock: whoever owns the timer passes the time
+ * in, so a test can play an hour at once.
+ */
+export class StoryRunner {
+  private readonly simulator: Simulator;
+  private lastTick: number;
+  private storyMs = 0;
+  private speed = 1;
+
+  constructor({
+    seed,
+    timeScale,
+    startedAt,
+  }: {
+    seed: number;
+    timeScale?: number;
+    /** The viewer's clock at the start, in ms; its zero can be anywhere. */
+    startedAt: number;
+  }) {
+    this.simulator = new Simulator({ seed, timeScale });
+    this.lastTick = startedAt;
+  }
+
+  /** What happened since the last tick; `now` is the viewer's clock, in ms. */
+  tick(now: number): VizEvent[] {
+    // Moves on during a pause too, so that resuming does not jump ahead.
+    const elapsed = Math.min(now - this.lastTick, MAX_STEP_MS);
+    this.lastTick = now;
+    this.storyMs += elapsed * this.speed;
+    return this.simulator.advance(this.storyMs);
+  }
+
+  handle(command: StoryCommand): void {
+    switch (command.type) {
+      case 'setEndpointBehaviour':
+        this.simulator.setEndpointBehaviour(
+          command.endpointId,
+          command.behaviour,
+        );
+        return;
+      case 'replay':
+        this.simulator.replay(command.deliveryId);
+        return;
+      case 'setSpeed':
+        if (!Number.isFinite(command.speed) || command.speed < 0) {
+          throw new RangeError(`speed must be 0 or more, got ${command.speed}`);
+        }
+        this.speed = command.speed;
+        return;
+    }
+  }
+}

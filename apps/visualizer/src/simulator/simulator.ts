@@ -36,6 +36,8 @@ interface Delivery {
     eventId: string;
     tenantId: string;
     endpointId: string;
+    /** Set on a replay, which otherwise has the ids of the original. */
+    replayId?: string;
   };
 }
 
@@ -71,6 +73,9 @@ export class Simulator {
   private seq = 0;
   private eventCount = 0;
   private deliveryCount = 0;
+  private replayCount = 0;
+  /** The dead-letter queue, by delivery id. A replay takes nothing out of it. */
+  private readonly dead = new Map<string, Delivery>();
   /** What the current `advance` has produced so far. */
   private emitted: VizEvent[] = [];
 
@@ -109,6 +114,28 @@ export class Simulator {
    */
   setEndpointBehaviour(endpointId: string, behaviour: EndpointBehaviour): void {
     this.stateOf(endpointId).behaviour = behaviour;
+  }
+
+  /**
+   * Sends a dead letter on its way again, as the platform does: the same
+   * delivery with a new replay id, fanned out anew, its attempts from 1. The
+   * platform would also replay a delivery that is not dead; here that is
+   * refused, since only a dead letter gives a viewer a reason to.
+   */
+  replay(deliveryId: string): void {
+    const original = this.dead.get(deliveryId);
+    if (original === undefined) {
+      throw new RangeError(`${deliveryId} is not in the dead-letter queue`);
+    }
+    const replayId = `rpl-${++this.replayCount}`;
+    const { endpoint, ref } = original;
+    const delivery = { endpoint, ref: { ...ref, replayId } };
+    // Told by the next `advance`, like everything else. The clock may stand
+    // between two whole ms, where nothing happens.
+    this.agenda.add(Math.ceil(this.clock), () => {
+      this.emit({ type: 'delivery.replayed', ...delivery.ref });
+      this.after(logNormal(this.random, FAN_OUT), () => this.queue(delivery));
+    });
   }
 
   private addEndpoint(endpointId: string): void {
@@ -155,9 +182,13 @@ export class Simulator {
       tenantId: tenant.id,
       endpointId: endpoint.id,
     };
-    this.emit({ type: 'delivery.created', ...ref });
+    this.queue({ endpoint, ref });
+  }
+
+  private queue(delivery: Delivery): void {
+    this.emit({ type: 'delivery.created', ...delivery.ref });
     this.after(logNormal(this.random, PICK_UP), () =>
-      this.attempt({ endpoint, ref }, 1),
+      this.attempt(delivery, 1),
     );
   }
 
@@ -255,6 +286,7 @@ export class Simulator {
         ...ref,
         attempts: failedAttempt,
       });
+      this.dead.set(ref.deliveryId, delivery);
       return;
     }
     const nextAttempt = failedAttempt + 1;

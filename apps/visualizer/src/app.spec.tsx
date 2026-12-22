@@ -8,6 +8,7 @@ import {
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './app.js';
+import { openInPageSource } from './testing/in-page-source.js';
 
 afterEach(cleanup);
 
@@ -23,7 +24,7 @@ function rows(): string[][] {
 
 describe('App', () => {
   it('names the page and says its traffic is simulated', () => {
-    render(<App />);
+    render(<App openStory={openInPageSource} />);
 
     const heading = screen.getByRole('heading', { level: 1 });
     expect(heading.textContent).toBe('Webhook visualizer');
@@ -31,7 +32,7 @@ describe('App', () => {
   });
 
   it('lists the waits at the chosen time scale, up to the dead-letter queue', () => {
-    render(<App />);
+    render(<App openStory={openInPageSource} />);
 
     fireEvent.change(screen.getByRole('slider', { name: /time scale/i }), {
       target: { value: '30' },
@@ -62,7 +63,7 @@ describe('App', () => {
       screen.queryAllByRole('listitem').map((line) => line.textContent);
 
     it('plays the story in real time', () => {
-      render(<App />);
+      render(<App openStory={openInPageSource} />);
       expect(lines()).toEqual([]);
 
       play(5_000);
@@ -76,7 +77,7 @@ describe('App', () => {
     });
 
     it('breaks the endpoint whose button is pressed, and can show only trouble', () => {
-      render(<App />);
+      render(<App openStory={openInPageSource} />);
       fireEvent.click(screen.getByRole('checkbox', { name: /only trouble/i }));
       play(5_000);
       expect(lines()).toEqual([]);
@@ -93,7 +94,7 @@ describe('App', () => {
     });
 
     it('shows a circuit open beside the endpoint it belongs to', () => {
-      render(<App />);
+      render(<App openStory={openInPageSource} />);
       const row = screen.getByRole('group', { name: 'bakery-accounts' });
       expect(within(row).getByText('circuit closed')).toBeDefined();
 
@@ -104,8 +105,56 @@ describe('App', () => {
       expect(screen.getAllByText('circuit closed')).toHaveLength(5);
     });
 
+    it('stands still while paused, and plays faster when told to', () => {
+      render(<App openStory={openInPageSource} />);
+      const speed = screen.getByRole('group', { name: /speed/i });
+      const newest = () => Number.parseFloat(lines()[0] ?? '');
+      play(5_000);
+      const before = lines();
+
+      fireEvent.click(within(speed).getByRole('button', { name: 'pause' }));
+      play(10_000);
+      expect(lines()).toEqual(before);
+
+      fireEvent.click(within(speed).getByRole('button', { name: '4x' }));
+      play(5_000);
+      expect(newest()).toBeGreaterThan(23);
+      expect(newest()).toBeLessThanOrEqual(25);
+    });
+
+    it('keeps its speed when another story starts', () => {
+      render(<App openStory={openInPageSource} />);
+      const speed = screen.getByRole('group', { name: /speed/i });
+      fireEvent.click(within(speed).getByRole('button', { name: 'pause' }));
+
+      fireEvent.change(screen.getByRole('spinbutton', { name: /seed/i }), {
+        target: { value: '2' },
+      });
+      play(10_000);
+
+      expect(lines()).toEqual([]);
+    });
+
+    it('replays the dead letter whose button is pressed', () => {
+      render(<App openStory={openInPageSource} />);
+      fireEvent.click(screen.getByRole('checkbox', { name: /only trouble/i }));
+      const row = screen.getByRole('group', { name: 'bakery-accounts' });
+      fireEvent.click(within(row).getByRole('button', { name: 'down' }));
+      play(45_000);
+
+      const [button] = screen.getAllByRole('button', { name: /^replay dlv-/i });
+      if (button === undefined) throw new Error('no dead letter to replay');
+      const deliveryId = button.textContent.replace(/^replay /i, '');
+      fireEvent.click(button);
+      play(200);
+
+      const replayed = lines().filter((l) => l.includes('delivery.replayed'));
+      expect(replayed).toHaveLength(1);
+      expect(replayed[0]).toContain(`${deliveryId} (rpl-1) to bakery-accounts`);
+    });
+
     it('starts over with another story when the seed changes', () => {
-      render(<App />);
+      render(<App openStory={openInPageSource} />);
       play(5_000);
       const first = lines();
 
