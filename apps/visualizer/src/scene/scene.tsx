@@ -3,6 +3,8 @@ import { Canvas, useThree } from '@react-three/fiber';
 import { Leva, useControls } from 'leva';
 import { CAMERA } from '../tuning/camera.js';
 import { LAYOUT, type LayoutItem } from '../tuning/layout.js';
+import { MOON, SKY } from '../tuning/lights.js';
+import { PALETTE } from '../tuning/palette.js';
 import { cameraPosition } from './camera-position.js';
 import { fitView } from './fit-view.js';
 import { SHAPES } from './shapes.js';
@@ -32,6 +34,36 @@ function SceneCamera() {
       // Runs after every change of the props: moving a camera does not turn it.
       onUpdate={(camera) => camera.lookAt(...view.target)}
     />
+  );
+}
+
+/** One soft light from everywhere, and one that comes from a direction. */
+function Lights() {
+  const { sky, moon, moonAzimuth, moonElevation } = useControls('Lights', {
+    sky: { value: SKY.intensity, min: 0, max: 6, step: 0.1 },
+    moon: { value: MOON.intensity, min: 0, max: 8, step: 0.1 },
+    moonAzimuth: { value: MOON.azimuth, min: 0, max: 360, step: 1 },
+    moonElevation: { value: MOON.elevation, min: 0, max: 90, step: 1 },
+  });
+  return (
+    <>
+      <hemisphereLight
+        color={PALETTE.sky}
+        groundColor={PALETTE.ground}
+        intensity={sky}
+      />
+      <directionalLight
+        color={PALETTE.moon}
+        intensity={moon}
+        // It shines from here towards the origin, with parallel rays. So only
+        // the direction counts, and any distance gives the same picture.
+        position={cameraPosition({
+          azimuth: moonAzimuth,
+          elevation: moonElevation,
+          distance: 10,
+        })}
+      />
+    </>
   );
 }
 
@@ -108,10 +140,11 @@ const PANEL_FOLDED = window.innerWidth < 600;
 /** The post office, drawn from the layout. */
 export function Scene() {
   return (
-    <div style={{ height: '70vh', background: '#11131a' }}>
+    <div style={{ height: '70vh', background: PALETTE.night }}>
       <Leva collapsed={PANEL_FOLDED} />
       <Canvas>
         <SceneCamera />
+        <Lights />
         <Helpers />
         {LAYOUT.map((item) => (
           <Item key={item.id} {...item} />
