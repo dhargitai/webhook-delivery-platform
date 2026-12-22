@@ -28,10 +28,12 @@ const SLOW_LATENCY = { median: 3_500, spread: 0.5 };
 const REFUSED_LATENCY = { median: 5, spread: 0.4 };
 
 /**
- * The share of a flaky endpoint's calls that fail. Below the half at which the
- * platform's circuit breaker opens: flaky is a nuisance, not an outage.
+ * The share of a flaky endpoint's calls that fail: a nuisance, not an outage.
+ * The circuit opens at half, but judges as few as 10 calls, so an unlucky run
+ * can open it too: measured, about every 6 minutes at 0.2, but every 40 s at
+ * 0.35.
  */
-const FLAKY_FAILURE_RATE = 0.35;
+const FLAKY_FAILURE_RATE = 0.2;
 
 /**
  * Decides how one call to `endpoint` goes. Latencies are what a viewer sees:

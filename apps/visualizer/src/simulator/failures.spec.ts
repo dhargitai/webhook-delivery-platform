@@ -45,6 +45,10 @@ function ofType<T extends VizEvent['type']>(events: VizEvent[], type: T) {
   );
 }
 
+/** Failures of a real call, not of an attempt that waited too long to make one. */
+const failedCalls = (events: VizEvent[]) =>
+  ofType(events, 'attempt.failed').filter((e) => e.reason !== 'circuit_open');
+
 describe('a failing endpoint', () => {
   it.each([
     ['down', 'network_error', undefined],
@@ -53,9 +57,9 @@ describe('a failing endpoint', () => {
     '%s fails every call with %s, and no other endpoint',
     (behaviour, reason, status) => {
       const events = simulator({ [TARGET]: behaviour }).advance(MINUTE);
-      const failed = ofType(events, 'attempt.failed');
+      const failed = failedCalls(events);
 
-      expect(failed.length).toBeGreaterThan(20);
+      expect(failed.length).toBeGreaterThanOrEqual(10);
       for (const event of failed) {
         expect(event).toMatchObject({ endpointId: TARGET, reason });
         expect(event.status).toBe(status);
@@ -68,14 +72,13 @@ describe('a failing endpoint', () => {
 
   it('flaky fails some calls and not others', () => {
     const events = simulator({ [TARGET]: 'flaky' }).advance(5 * MINUTE);
-    const failed = ofType(events, 'attempt.failed').length;
+    const failed = failedCalls(events).length;
     const succeeded = ofType(events, 'attempt.succeeded').filter(
       (event) => event.endpointId === TARGET,
     ).length;
 
-    // Below the half that opens a circuit on the platform.
-    expect(failed / (failed + succeeded)).toBeGreaterThan(0.2);
-    expect(failed / (failed + succeeded)).toBeLessThan(0.5);
+    expect(failed / (failed + succeeded)).toBeGreaterThan(0.1);
+    expect(failed / (failed + succeeded)).toBeLessThan(0.3);
   });
 
   it("slow takes seconds, and times out at the platform's 10 s", () => {
@@ -126,8 +129,13 @@ describe('retries', () => {
 
   it('count attempts without a gap, and give up after exactly 8', () => {
     const all = stories(simulator(MIXED).advance(5 * MINUTE));
+    // Those that ended: one that made no call has no start.
     const attemptsOf = (story: DeliveryEvent[]) =>
-      ofType(story, 'attempt.started').map((event) => event.attempt);
+      story.flatMap((event) =>
+        event.type === 'attempt.failed' || event.type === 'attempt.succeeded'
+          ? [event.attempt]
+          : [],
+      );
 
     for (const story of all) {
       expect(attemptsOf(story)).toEqual(attemptsOf(story).map((_, i) => i + 1));
@@ -154,13 +162,14 @@ describe('retries', () => {
     const lastTier = new Set<number>();
 
     for (const story of stories(events)) {
-      const starts = ofType(story, 'attempt.started');
-      for (const retry of ofType(story, 'retry.scheduled')) {
-        expect(retry.tier).toBe(retry.nextAttempt - 2);
-        expect(allowed[retry.tier]).toContain(retry.delayMs);
-        if (retry.tier === 6) lastTier.add(retry.delayMs);
-        const next = starts.find((e) => e.attempt === retry.nextAttempt);
-        if (next) expect(next.at).toBe(retry.at + retry.delayMs);
+      for (const [index, event] of story.entries()) {
+        if (event.type !== 'retry.scheduled') continue;
+        expect(event.tier).toBe(event.nextAttempt - 2);
+        expect(allowed[event.tier]).toContain(event.delayMs);
+        if (event.tier === 6) lastTier.add(event.delayMs);
+        // Called, parked, or failed without a call: due at that moment.
+        const next = story[index + 1];
+        if (next) expect(next.at).toBe(event.at + event.delayMs);
       }
     }
     expect([...lastTier].sort((a, b) => a - b)).toEqual([
@@ -206,5 +215,116 @@ describe('retries', () => {
 
     expect(ofType(events, 'delivery.dead_lettered').length).toBeGreaterThan(0);
     expect(events.map(parseVizEvent).filter((r) => !r.ok)).toEqual([]);
+  });
+});
+
+describe('the circuit breaker', () => {
+  const circuitOf = (events: VizEvent[], endpointId: string) =>
+    ofType(events, 'circuit.changed').filter(
+      (event) => event.endpointId === endpointId,
+    );
+
+  it('never opens while every endpoint is healthy', () => {
+    const events = simulator({}).advance(10 * MINUTE);
+
+    expect(ofType(events, 'circuit.changed')).toEqual([]);
+    expect(ofType(events, 'delivery.parked')).toEqual([]);
+  });
+
+  it('seldom opens for a flaky endpoint, which is a nuisance and not an outage', () => {
+    const minutes = 60;
+    const opened = ofType(
+      simulator(everyEndpoint('flaky')).advance(minutes * MINUTE),
+      'circuit.changed',
+    ).filter((event) => event.state === 'open').length;
+
+    expect(opened / (minutes * ENDPOINTS.length)).toBeLessThan(0.35);
+  });
+
+  it.each(ENDPOINTS)('opens for %s alone once it is down', (endpointId) => {
+    const events = simulator({ [endpointId]: 'down' }).advance(MINUTE);
+    const changed = ofType(events, 'circuit.changed');
+
+    expect(changed[0]).toMatchObject({ endpointId, state: 'open' });
+    expect(changed.every((e) => e.endpointId === endpointId)).toBe(true);
+  });
+
+  it('stops the calls while open, then lets a single probe through', () => {
+    const events = simulator({ [TARGET]: 'down' }).advance(5 * MINUTE);
+    const calls = ofType(events, 'attempt.started').filter(
+      (event) => event.endpointId === TARGET,
+    );
+    const changes = circuitOf(events, TARGET);
+
+    expect(changes.length).toBeGreaterThan(5);
+    for (const [index, change] of changes.entries()) {
+      const next = changes[index + 1];
+      if (!next) break;
+      const between = calls.filter(
+        (call) => call.seq > change.seq && call.seq < next.seq,
+      );
+      expect(between).toHaveLength(change.state === 'half_open' ? 1 : 0);
+    }
+  });
+
+  it('parks a delivery with its attempt number, for a bounded time per attempt', () => {
+    const events = simulator({ [TARGET]: 'down' }).advance(5 * MINUTE);
+    const parked = ofType(events, 'delivery.parked');
+
+    expect(parked.length).toBeGreaterThan(20);
+    for (const story of stories(events)) {
+      let waited = 0;
+      let expected = 1;
+      for (const event of story) {
+        if (event.type === 'delivery.parked') {
+          expect(event.reason).toBe('circuit_open');
+          waited += event.delayMs;
+        }
+        if (event.type === 'attempt.started') {
+          expect(event.attempt).toBe(expected);
+        }
+        if (event.type === 'retry.scheduled') {
+          expected = event.nextAttempt;
+          waited = 0;
+        }
+        // The platform's 40 s, divided by the breaker's 6. It is checked
+        // before a wait, so the last one may end a little past it.
+        expect(waited).toBeLessThanOrEqual(6_667 + 500);
+      }
+    }
+  });
+
+  it('counts an attempt as failed, without a call, when the wait would be too long', () => {
+    const events = simulator({ [TARGET]: 'down' }).advance(5 * MINUTE);
+    const uncalled = ofType(events, 'attempt.failed').filter(
+      (event) => event.reason === 'circuit_open',
+    );
+    const started = new Set(
+      ofType(events, 'attempt.started').map(
+        (event) => `${event.deliveryId} ${event.attempt}`,
+      ),
+    );
+
+    expect(uncalled.length).toBeGreaterThan(20);
+    for (const event of uncalled) {
+      expect(event.latencyMs).toBe(0);
+      expect(event.status).toBeUndefined();
+      expect(started.has(`${event.deliveryId} ${event.attempt}`)).toBe(false);
+    }
+  });
+
+  it('closes after the endpoint recovers, and what was parked gets through', () => {
+    const sim = simulator({ [TARGET]: 'down' });
+    const events = sim.advance(12_000);
+    expect(circuitOf(events, TARGET).at(-1)?.state).toBe('open');
+    sim.setEndpointBehaviour(TARGET, 'healthy');
+    events.push(...sim.advance(2 * MINUTE));
+    const parked = stories(events).filter((s) => has(s, 'delivery.parked'));
+
+    expect(circuitOf(events, TARGET).at(-1)?.state).toBe('closed');
+    expect(parked.length).toBeGreaterThan(3);
+    for (const story of parked) {
+      expect(story.at(-1)?.type).toBe('attempt.succeeded');
+    }
   });
 });

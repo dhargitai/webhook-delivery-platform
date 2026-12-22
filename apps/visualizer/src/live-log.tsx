@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { VizEvent } from './contract/viz-event.js';
+import type { CircuitState, VizEvent } from './contract/viz-event.js';
 import {
   ENDPOINT_BEHAVIOURS,
   type EndpointBehaviour,
@@ -22,19 +22,23 @@ const ENDPOINT_IDS = WORLD.tenants.flatMap((tenant) =>
 );
 
 type Behaviours = Record<string, EndpointBehaviour>;
+/** By endpoint id; one that never changed is missing, and closed. */
+type Circuits = Record<string, CircuitState>;
 
 /**
- * Plays a story in real time, and returns its latest events, oldest first. A
- * new seed or time scale starts it over; a changed behaviour does not.
+ * Plays a story in real time, and returns its latest events, oldest first, and
+ * the state of its circuits. A new seed or time scale starts it over; a changed behaviour does not.
  */
 function useStory(seed: number, timeScale: number, behaviours: Behaviours) {
   const [events, setEvents] = useState<VizEvent[]>([]);
+  const [circuits, setCircuits] = useState<Circuits>({});
   const simulator = useRef<Simulator | null>(null);
 
   useEffect(() => {
     const current = new Simulator({ seed, timeScale });
     simulator.current = current;
     setEvents([]);
+    setCircuits({});
     let storyMs = 0;
     let lastTick = performance.now();
     const timer = setInterval(() => {
@@ -44,6 +48,17 @@ function useStory(seed: number, timeScale: number, behaviours: Behaviours) {
       const fresh = current.advance(storyMs);
       if (fresh.length > 0) {
         setEvents((before) => [...before, ...fresh].slice(-KEPT));
+      }
+      const changed = fresh.flatMap((event) =>
+        event.type === 'circuit.changed'
+          ? [[event.endpointId, event.state] as const]
+          : [],
+      );
+      if (changed.length > 0) {
+        setCircuits((before) => ({
+          ...before,
+          ...Object.fromEntries(changed),
+        }));
       }
     }, TICK_MS);
     return () => clearInterval(timer);
@@ -56,7 +71,7 @@ function useStory(seed: number, timeScale: number, behaviours: Behaviours) {
     }
   }, [seed, timeScale, behaviours]);
 
-  return events;
+  return { events, circuits };
 }
 
 /** Failures and what follows from them, up to the success that ends it. */
@@ -64,7 +79,9 @@ function isTrouble(event: VizEvent): boolean {
   switch (event.type) {
     case 'attempt.failed':
     case 'retry.scheduled':
+    case 'delivery.parked':
     case 'delivery.dead_lettered':
+    case 'circuit.changed':
       return true;
     case 'attempt.succeeded':
       return event.attempt > 1;
@@ -78,13 +95,15 @@ function describeEvent(event: VizEvent): string {
     case 'event.published':
       return `${event.eventId} ${event.eventType} from ${event.tenantId}`;
     case 'circuit.changed':
-      return `${event.endpointId} is ${event.state}`;
+      return `${event.endpointId} is ${event.state.replace('_', '-')}`;
     case 'attempt.succeeded':
       return `${event.deliveryId} to ${event.endpointId}, attempt ${event.attempt}: ${event.status} in ${event.latencyMs} ms`;
     case 'attempt.failed':
       return `${event.deliveryId} to ${event.endpointId}, attempt ${event.attempt}: ${event.reason} ${event.status ?? ''} after ${event.latencyMs} ms`;
     case 'retry.scheduled':
       return `${event.deliveryId} to ${event.endpointId}, attempt ${event.nextAttempt} in ${(event.delayMs / 1_000).toFixed(1)} s`;
+    case 'delivery.parked':
+      return `${event.deliveryId} to ${event.endpointId}, ${event.reason}, for ${(event.delayMs / 1_000).toFixed(1)} s`;
     case 'delivery.dead_lettered':
       return `${event.deliveryId} to ${event.endpointId}, after ${event.attempts} attempts`;
     default:
@@ -97,7 +116,7 @@ export function LiveLog({ timeScale }: { timeScale: number }) {
   const [seed, setSeed] = useState(1);
   const [onlyTrouble, setOnlyTrouble] = useState(false);
   const [behaviours, setBehaviours] = useState<Behaviours>({});
-  const events = useStory(seed, timeScale, behaviours);
+  const { events, circuits } = useStory(seed, timeScale, behaviours);
   const shown = events
     .filter((event) => !onlyTrouble || isTrouble(event))
     .slice(-SHOWN)
@@ -126,7 +145,10 @@ export function LiveLog({ timeScale }: { timeScale: number }) {
               {behaviour}
             </button>
           ))}{' '}
-          {endpointId}
+          {endpointId}{' '}
+          <em>
+            circuit {(circuits[endpointId] ?? 'closed').replace('_', '-')}
+          </em>
         </div>
       ))}
       <p>

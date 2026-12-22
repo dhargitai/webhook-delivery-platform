@@ -1,4 +1,8 @@
-import { RetryPolicy } from '@wdp/core/retry-policy';
+import {
+  CIRCUIT_DEFERRAL_BUDGET_MS,
+  RetryPolicy,
+} from '@wdp/core/retry-policy';
+import { BREAKER_TIME_SCALE } from './circuit-breaker.js';
 
 /**
  * No simulated wait is shorter than this, in ms, however far time is
@@ -14,9 +18,19 @@ const MIN_WAIT_MS = 500;
  */
 export const DEFAULT_TIME_SCALE = 2_000;
 
-/** The platform's retry policy, its waits divided by `timeScale`. */
+/**
+ * The platform's retry policy, its waits divided by `timeScale`. How long an
+ * attempt may wait on an open circuit follows the breaker's scale instead: it
+ * only makes sense next to the length of a cooldown.
+ */
 export function compressedPolicy(timeScale: number): RetryPolicy {
-  return new RetryPolicy({ timeScale, minDelayMs: MIN_WAIT_MS });
+  return new RetryPolicy({
+    timeScale,
+    minDelayMs: MIN_WAIT_MS,
+    circuitDeferralBudgetMs: Math.round(
+      CIRCUIT_DEFERRAL_BUDGET_MS / BREAKER_TIME_SCALE,
+    ),
+  });
 }
 
 /**

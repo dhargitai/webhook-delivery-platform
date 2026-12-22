@@ -1,6 +1,7 @@
 import type { VizEvent } from '../contract/viz-event.js';
 import { Agenda } from './agenda.js';
 import { callEndpoint, type EndpointBehaviour } from './behaviour.js';
+import { CircuitBreaker, SIMULATED_BREAKER } from './circuit-breaker.js';
 import {
   createRandom,
   exponential,
@@ -38,6 +39,12 @@ interface Delivery {
   };
 }
 
+/** What changes about an endpoint as the story goes on. */
+interface EndpointState {
+  behaviour: EndpointBehaviour;
+  breaker: CircuitBreaker;
+}
+
 export interface SimulatorOptions {
   /** A whole number: the same one always tells the same story. */
   seed: number;
@@ -59,8 +66,7 @@ export class Simulator {
   private readonly random: Random;
   private readonly agenda = new Agenda<() => void>();
   private readonly retryPolicy: ReturnType<typeof compressedPolicy>;
-  /** Every endpoint's behaviour, by id. */
-  private readonly behaviours = new Map<string, EndpointBehaviour>();
+  private readonly endpoints = new Map<string, EndpointState>();
   private clock = 0;
   private seq = 0;
   private eventCount = 0;
@@ -76,7 +82,7 @@ export class Simulator {
     this.random = createRandom(seed);
     this.retryPolicy = compressedPolicy(timeScale);
     for (const tenant of world.tenants) {
-      for (const { id } of tenant.endpoints) this.behaviours.set(id, 'healthy');
+      for (const { id } of tenant.endpoints) this.addEndpoint(id);
       this.scheduleNextEvent(tenant);
     }
   }
@@ -102,8 +108,16 @@ export class Simulator {
    * as it was going to.
    */
   setEndpointBehaviour(endpointId: string, behaviour: EndpointBehaviour): void {
-    this.behaviourOf(endpointId);
-    this.behaviours.set(endpointId, behaviour);
+    this.stateOf(endpointId).behaviour = behaviour;
+  }
+
+  private addEndpoint(endpointId: string): void {
+    const breaker = new CircuitBreaker(
+      SIMULATED_BREAKER,
+      this.random,
+      (change) => this.emit({ type: 'circuit.changed', endpointId, ...change }),
+    );
+    this.endpoints.set(endpointId, { behaviour: 'healthy', breaker });
   }
 
   private scheduleNextEvent(tenant: SimTenant): void {
@@ -147,15 +161,65 @@ export class Simulator {
     );
   }
 
-  private attempt(delivery: Delivery, attempt: number): void {
+  /**
+   * Makes an attempt, if the endpoint's circuit lets it. `waitedMs` is how long
+   * this attempt has already been parked.
+   */
+  private attempt(delivery: Delivery, attempt: number, waitedMs = 0): void {
+    const { breaker } = this.stateOf(delivery.endpoint.id);
+    const decision = breaker.allow(this.clock);
+    if (decision.kind === 'deny') {
+      this.parkOrFail(delivery, attempt, waitedMs, decision.retryAfterMs);
+    } else {
+      const token = decision.kind === 'probe' ? decision.token : undefined;
+      this.call(delivery, attempt, token);
+    }
+  }
+
+  /**
+   * The circuit is open, so there is no call. The attempt waits until about
+   * when the circuit can be tested, without being used up. If that is further
+   * off than an attempt may wait, it counts as failed at once: the circuit of
+   * an endpoint that never recovers never closes, and its deliveries would
+   * otherwise go round for ever.
+   */
+  private parkOrFail(
+    delivery: Delivery,
+    attempt: number,
+    waitedMs: number,
+    retryAfterMs: number,
+  ): void {
+    const { ref } = delivery;
+    const reason = 'circuit_open';
+    const leftMs = this.retryPolicy.circuitDeferralBudgetMs - waitedMs;
+    if (leftMs <= 0 || retryAfterMs > leftMs) {
+      this.emit({
+        type: 'attempt.failed',
+        ...ref,
+        attempt,
+        reason,
+        latencyMs: 0,
+      });
+      this.retryOrGiveUp(delivery, attempt);
+      return;
+    }
+    const delayMs = this.retryPolicy.circuitParkDelay(retryAfterMs);
+    this.emit({ type: 'delivery.parked', ...ref, reason, delayMs });
+    this.after(delayMs, () =>
+      this.attempt(delivery, attempt, waitedMs + delayMs),
+    );
+  }
+
+  private call(delivery: Delivery, attempt: number, probe?: number): void {
     const { endpoint, ref } = delivery;
+    const { behaviour, breaker } = this.stateOf(endpoint.id);
     this.emit({ type: 'attempt.started', ...ref, attempt });
-    const behaviour = this.behaviourOf(endpoint.id);
     // Decided when the call starts, told when it ends.
     const result = callEndpoint(endpoint, behaviour, this.random);
     this.after(result.latencyMs, () => {
+      const { latencyMs } = result;
       if (result.ok) {
-        const { status, latencyMs } = result;
+        const { status } = result;
         this.emit({
           type: 'attempt.succeeded',
           ...ref,
@@ -163,18 +227,21 @@ export class Simulator {
           status,
           latencyMs,
         });
-        return;
+      } else {
+        const { reason, status } = result;
+        this.emit({
+          type: 'attempt.failed',
+          ...ref,
+          attempt,
+          reason,
+          ...(status !== undefined && { status }),
+          latencyMs,
+        });
       }
-      const { reason, status, latencyMs } = result;
-      this.emit({
-        type: 'attempt.failed',
-        ...ref,
-        attempt,
-        reason,
-        ...(status !== undefined && { status }),
-        latencyMs,
-      });
-      this.retryOrGiveUp(delivery, attempt);
+      // Every failure the behaviours can produce (a timeout, a refusal, a 5xx)
+      // is one the platform's breaker counts against the endpoint too.
+      breaker.record(this.clock, result.ok, probe);
+      if (!result.ok) this.retryOrGiveUp(delivery, attempt);
     });
   }
 
@@ -201,12 +268,10 @@ export class Simulator {
     this.after(next.delay, () => this.attempt(delivery, nextAttempt));
   }
 
-  private behaviourOf(endpointId: string): EndpointBehaviour {
-    const behaviour = this.behaviours.get(endpointId);
-    if (behaviour === undefined) {
-      throw new RangeError(`no endpoint ${endpointId}`);
-    }
-    return behaviour;
+  private stateOf(endpointId: string): EndpointState {
+    const state = this.endpoints.get(endpointId);
+    if (state === undefined) throw new RangeError(`no endpoint ${endpointId}`);
+    return state;
   }
 
   private after(delayMs: number, step: () => void): void {

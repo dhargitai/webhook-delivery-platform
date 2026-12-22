@@ -92,6 +92,18 @@ describe('App', () => {
       expect(lines().every((l) => l.includes('bakery-accounts'))).toBe(true);
     });
 
+    it('shows a circuit open beside the endpoint it belongs to', () => {
+      render(<App />);
+      const row = screen.getByRole('group', { name: 'bakery-accounts' });
+      expect(within(row).getByText('circuit closed')).toBeDefined();
+
+      fireEvent.click(within(row).getByRole('button', { name: 'down' }));
+      play(12_000);
+
+      expect(within(row).getByText('circuit open')).toBeDefined();
+      expect(screen.getAllByText('circuit closed')).toHaveLength(5);
+    });
+
     it('starts over with another story when the seed changes', () => {
       render(<App />);
       play(5_000);
