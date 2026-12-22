@@ -37,6 +37,10 @@ export const PALETTE = {
   ground: '#3a3346',
   moon: '#eceffa',
 
+  label: '#d3d9e6',
+  /** For the less important part of a label. */
+  labelMuted: '#8f98ab',
+
   /** The first of the vivid ones: what the lamps say about a circuit. */
   circuitOpen: '#ff1205',
   circuitHalfOpen: '#ff8c00',

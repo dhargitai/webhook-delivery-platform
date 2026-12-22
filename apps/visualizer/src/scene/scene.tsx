@@ -1,7 +1,9 @@
-import { Line, OrthographicCamera } from '@react-three/drei';
+import { Html, Line, OrthographicCamera } from '@react-three/drei';
 import { Canvas, useThree } from '@react-three/fiber';
 import { Leva, useControls } from 'leva';
 import { CAMERA } from '../tuning/camera.js';
+import { WORLD } from '../simulator/world.js';
+import { LABELS } from '../tuning/labels.js';
 import { LAYOUT, type LayoutItem } from '../tuning/layout.js';
 import { MOON, SKY } from '../tuning/lights.js';
 import { PALETTE } from '../tuning/palette.js';
@@ -9,6 +11,7 @@ import type { ShownCircuits } from '../playback/shown-circuits.js';
 import { cameraPosition } from './camera-position.js';
 import { CircuitsContext } from './circuits-context.js';
 import { fitView } from './fit-view.js';
+import { labelsOf } from './labels.js';
 import { SHAPES } from './shapes.js';
 import { socketsOf } from './sockets.js';
 
@@ -136,6 +139,52 @@ function Sockets() {
   );
 }
 
+const LABEL_LIST = labelsOf(LAYOUT, WORLD);
+
+/**
+ * Who sends and who receives, as HTML over the canvas: sharp at any size, and
+ * text that a screen reader can find. `Html` works out where its point is on
+ * the screen before every frame, and moves the text there.
+ */
+function Labels() {
+  const { labels, labelSize } = useControls('Labels', {
+    labels: true,
+    // Times the size in `tuning/labels.ts`.
+    labelSize: { value: 1, min: 0.5, max: 2, step: 0.05 },
+  });
+  const narrow = useThree(({ size }) => size.width < LABELS.narrowBelow);
+  if (!labels) return null;
+
+  return LABEL_LIST.map(({ id, side, tenant, name, at }) => (
+    <Html
+      key={id}
+      position={at}
+      // Under the tweak panel. Drei would put them on top of everything.
+      zIndexRange={[1, 0]}
+      style={{
+        // Senders' names grow to the left and down from their point, and
+        // receivers' to the right and up: away from the middle of the scene.
+        ...(side === 'sender'
+          ? { right: 0, top: LABELS.gap }
+          : {
+              left: narrow ? -LABELS.narrowShift : 0,
+              bottom: LABELS.gap,
+            }),
+        color: PALETTE.label,
+        font: `500 ${(narrow ? LABELS.narrowSize : LABELS.size) * labelSize}px/1.2 system-ui, sans-serif`,
+        whiteSpace: 'nowrap',
+        // A click goes through to the scene.
+        pointerEvents: 'none',
+      }}
+    >
+      {tenant !== undefined && !narrow && (
+        <span style={{ color: PALETTE.labelMuted }}>{tenant} </span>
+      )}
+      {name}
+    </Html>
+  ));
+}
+
 /** Open, the tweak panel would cover a phone's canvas: there it starts folded. */
 const PANEL_FOLDED = window.innerWidth < 600;
 
@@ -154,6 +203,7 @@ export function Scene({ circuits }: { circuits: ShownCircuits }) {
           ))}
         </CircuitsContext>
         <Sockets />
+        <Labels />
       </Canvas>
     </div>
   );
