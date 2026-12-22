@@ -12,12 +12,17 @@ export default defineConfig({
         test: {
           name: 'node',
           include: ['apps/**/*.spec.ts', 'libs/**/*.spec.ts'],
-          // A browser app, with a jsdom environment of its own.
-          exclude: ['apps/dashboard/**', '**/node_modules/**'],
+          // Browser apps, each with a jsdom environment of its own.
+          exclude: [
+            'apps/dashboard/**',
+            'apps/visualizer/**',
+            '**/node_modules/**',
+          ],
         },
       },
-      // Its own vite.config.ts, with the React plugin and jsdom.
+      // Their own vite.config.ts, with the React plugin and jsdom.
       'apps/dashboard',
+      'apps/visualizer',
     ],
   },
 });

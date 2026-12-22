@@ -171,6 +171,22 @@
         "amqplib": "^2.3.1",
       },
     },
+    "apps/visualizer": {
+      "name": "@wdp/visualizer",
+      "version": "0.0.1",
+      "dependencies": {
+        "react": "^19.3.1",
+        "react-dom": "^19.3.1",
+      },
+      "devDependencies": {
+        "@testing-library/react": "^16.3.3",
+        "@types/react": "^19.3.4",
+        "@types/react-dom": "^19.3.0",
+        "@vitejs/plugin-react": "^6.3.1",
+        "jsdom": "^31.3.0",
+        "vite": "^8.0.0",
+      },
+    },
     "apps/worker": {
       "name": "@wdp/worker",
       "version": "0.0.1",
@@ -702,6 +718,8 @@
     "@wdp/ops": ["@wdp/ops@workspace:apps/ops"],
 
     "@wdp/relay": ["@wdp/relay@workspace:apps/relay"],
+
+    "@wdp/visualizer": ["@wdp/visualizer@workspace:apps/visualizer"],
 
     "@wdp/worker": ["@wdp/worker@workspace:apps/worker"],
 

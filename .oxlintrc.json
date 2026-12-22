@@ -10,7 +10,7 @@
   },
   "overrides": [
     {
-      "files": ["apps/dashboard/**"],
+      "files": ["apps/dashboard/**", "apps/visualizer/**"],
       "env": { "browser": true, "node": false }
     }
   ]

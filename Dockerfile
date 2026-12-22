@@ -29,6 +29,7 @@ COPY apps/ops/package.json apps/ops/
 COPY apps/worker/package.json apps/worker/
 COPY apps/gateway/package.json apps/gateway/
 COPY apps/dashboard/package.json apps/dashboard/
+COPY apps/visualizer/package.json apps/visualizer/
 RUN bun install --frozen-lockfile
 
 COPY tsconfig.base.json tsconfig.json ./
