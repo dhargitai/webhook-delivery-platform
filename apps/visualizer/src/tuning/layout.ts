@@ -26,16 +26,16 @@ const BUILDING = [1.4, 1.8, 1.4] as const;
  */
 export const LAYOUT: readonly LayoutItem[] = [
   // Its top is at 0, where the others stand.
-  { id: 'base', role: 'base', position: [0, -0.4, 0], size: [13, 0.4, 13] },
+  { id: 'base', role: 'base', position: [0, -0.4, 0], size: [16, 0.4, 13] },
 
   { id: 'bakery', role: 'station', position: [-4.5, 0, 5], size: STATION },
-  { id: 'bookshop', role: 'station', position: [-1.5, 0, 5], size: STATION },
-  { id: 'clinic', role: 'station', position: [1.5, 0, 5], size: STATION },
+  { id: 'bookshop', role: 'station', position: [0, 0, 5], size: STATION },
+  { id: 'clinic', role: 'station', position: [4.5, 0, 5], size: STATION },
 
   { id: 'sorter', role: 'sorter', position: [0, 0, 0], size: [3, 2.4, 3] },
   // Raised, so that the sorter does not hide it.
-  { id: 'loop', role: 'loop', position: [-4, 2, 0], size: [3, 0.3, 3] },
-  { id: 'bin', role: 'bin', position: [4.5, 0, 3.5], size: [2, 0.8, 2] },
+  { id: 'loop', role: 'loop', position: [-5.5, 2, 0], size: [3, 0.3, 3] },
+  { id: 'bin', role: 'bin', position: [6.5, 0, 0], size: [2, 0.8, 2] },
 
   // The two buildings of a tenant are neighbours.
   {

@@ -91,7 +91,7 @@ function Helpers() {
       {/* x is red, y (up) is green, z is blue. */}
       <axesHelper args={[6]} />
       <gridHelper
-        args={[12, 12, '#4a5068', '#4a5068']}
+        args={[14, 14, '#4a5068', '#4a5068']}
         position={[0, -0.01, 0]}
       />
     </group>
