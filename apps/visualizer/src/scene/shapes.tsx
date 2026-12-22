@@ -1,9 +1,13 @@
+import { useFrame } from '@react-three/fiber';
 import { useControls } from 'leva';
-import type { ComponentType } from 'react';
+import { type ComponentType, type Ref, useContext, useRef } from 'react';
+import { MathUtils, type MeshStandardMaterial } from 'three';
 import type { LayoutItem, Role } from '../tuning/layout.js';
-import { WINDOWS } from '../tuning/lights.js';
+import { LIGHT_FADE, WINDOWS } from '../tuning/lights.js';
 import { PALETTE } from '../tuning/palette.js';
 import { BUILDING, SORTER, STATION } from '../tuning/proportions.js';
+import { circuitLight } from './circuit-light.js';
+import { CircuitsContext } from './circuits-context.js';
 import type { Vector } from './vector.js';
 
 /**
@@ -14,23 +18,26 @@ import type { Vector } from './vector.js';
  * long as every part stays within that size.
  */
 
-type ShapeProps = Pick<LayoutItem, 'size'>;
+type ShapeProps = Pick<LayoutItem, 'id' | 'size'>;
 
 interface SurfaceProps {
   color: string;
   /** Light of its own, which it shows whatever falls on it. None by default. */
   emissive?: string;
-  /** How strong that light is: 0 is off. */
-  glow?: number;
+  /** For a surface whose light changes: the material to change, each frame. */
+  material?: Ref<MeshStandardMaterial>;
 }
 
 /** Matte: Three.js's standard material is fully rough and not a metal. */
-function Surface({ color, emissive = '#000000', glow = 0 }: SurfaceProps) {
+function Surface({ color, emissive = '#000000', material }: SurfaceProps) {
   return (
     <meshStandardMaterial
+      ref={material}
       color={color}
       emissive={emissive}
-      emissiveIntensity={glow}
+      // Off until someone turns it on through `material`. React sets a prop
+      // again only when its value changes, so this does not undo that.
+      emissiveIntensity={0}
     />
   );
 }
@@ -157,12 +164,43 @@ function Bin({ size: [w, h, d] }: ShapeProps) {
   );
 }
 
+const REDUCED_MOTION = window.matchMedia('(prefers-reduced-motion: reduce)');
+
 /** A house with its hatch and windows on the +z face, and a lamp on the roof. */
-function Building({ size: [w, h, d] }: ShapeProps) {
+function Building({ id, size: [w, h, d] }: ShapeProps) {
   // Every building asks for the same control, so one slider sets them all.
   const { windowGlow } = useControls('Lights', {
     windowGlow: { value: WINDOWS.glow, min: 0, max: 5, step: 0.1 },
   });
+  const circuits = useContext(CircuitsContext);
+  const leftWindow = useRef<MeshStandardMaterial>(null);
+  const rightWindow = useRef<MeshStandardMaterial>(null);
+  const lamp = useRef<MeshStandardMaterial>(null);
+
+  // Runs before every frame, about 60 times a second. It changes the materials
+  // themselves, so React has nothing to render.
+  useFrame(({ clock }, seconds) => {
+    const now = clock.elapsedTime * 1_000;
+    const light = circuitLight(
+      circuits.at(id, now),
+      now,
+      REDUCED_MOTION.matches,
+    );
+    const fade = (material: MeshStandardMaterial | null, glow: number) => {
+      if (material === null) return;
+      material.emissiveIntensity = MathUtils.damp(
+        material.emissiveIntensity,
+        glow,
+        LIGHT_FADE,
+        seconds,
+      );
+    };
+    fade(leftWindow.current, windowGlow * light.windows);
+    fade(rightWindow.current, windowGlow * light.windows);
+    fade(lamp.current, light.glow);
+    if (light.color !== undefined) lamp.current?.emissive.set(light.color);
+  });
+
   const { bodyWidth, relief, hatchBottom, hatchHeight } = BUILDING;
   const body = [w * bodyWidth, h * 0.72, d * bodyWidth] as const;
   const thin = d * relief;
@@ -180,14 +218,17 @@ function Building({ size: [w, h, d] }: ShapeProps) {
         size={[w * 0.4, h * hatchHeight, thin]}
         color={PALETTE.hatch}
       />
-      {[-w * 0.2, w * 0.2].map((x) => (
+      {[
+        { x: -w * 0.2, material: leftWindow },
+        { x: w * 0.2, material: rightWindow },
+      ].map(({ x, material }) => (
         <Block
           key={x}
           at={[x, h * 0.46, front]}
           size={[w * 0.2, h * 0.16, thin]}
           color={PALETTE.windowGlass}
           emissive={PALETTE.windowLight}
-          glow={windowGlow}
+          material={material}
         />
       ))}
       <Drum
@@ -195,6 +236,7 @@ function Building({ size: [w, h, d] }: ShapeProps) {
         radius={w * 0.12}
         height={h * 0.2}
         color={PALETTE.lamp}
+        material={lamp}
       />
     </>
   );

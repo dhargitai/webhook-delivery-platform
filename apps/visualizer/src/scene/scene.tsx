@@ -5,7 +5,9 @@ import { CAMERA } from '../tuning/camera.js';
 import { LAYOUT, type LayoutItem } from '../tuning/layout.js';
 import { MOON, SKY } from '../tuning/lights.js';
 import { PALETTE } from '../tuning/palette.js';
+import type { ShownCircuits } from '../playback/shown-circuits.js';
 import { cameraPosition } from './camera-position.js';
+import { CircuitsContext } from './circuits-context.js';
 import { fitView } from './fit-view.js';
 import { SHAPES } from './shapes.js';
 import { socketsOf } from './sockets.js';
@@ -68,11 +70,11 @@ function Lights() {
 }
 
 /** One object of the layout: the shape of its role, moved to its place. */
-function Item({ role, position, size }: LayoutItem) {
+function Item({ id, role, position, size }: LayoutItem) {
   const Shape = SHAPES[role];
   return (
     <group position={position}>
-      <Shape size={size} />
+      <Shape id={id} size={size} />
     </group>
   );
 }
@@ -137,8 +139,8 @@ function Sockets() {
 /** Open, the tweak panel would cover a phone's canvas: there it starts folded. */
 const PANEL_FOLDED = window.innerWidth < 600;
 
-/** The post office, drawn from the layout. */
-export function Scene() {
+/** The post office, drawn from the layout, with lights that follow `circuits`. */
+export function Scene({ circuits }: { circuits: ShownCircuits }) {
   return (
     <div style={{ height: '70vh', background: PALETTE.night }}>
       <Leva collapsed={PANEL_FOLDED} />
@@ -146,9 +148,11 @@ export function Scene() {
         <SceneCamera />
         <Lights />
         <Helpers />
-        {LAYOUT.map((item) => (
-          <Item key={item.id} {...item} />
-        ))}
+        <CircuitsContext value={circuits}>
+          {LAYOUT.map((item) => (
+            <Item key={item.id} {...item} />
+          ))}
+        </CircuitsContext>
         <Sockets />
       </Canvas>
     </div>

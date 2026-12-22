@@ -22,8 +22,11 @@ export const PALETTE = {
   metal: '#b5a78a',
   bin: '#5c5a5e',
   hatch: '#262c39',
-  /** Until the lamps show the state of the circuit. */
-  lamp: '#a2a8b4',
+  /**
+   * A lamp that is off, as it is while the circuit is closed. Dark, because
+   * what it reflects is added to its glow, and would make red look pink.
+   */
+  lamp: '#2f343f',
 
   /** A window without light: what is left when `windowLight` goes out. */
   windowGlass: '#1a1f2a',
@@ -33,4 +36,8 @@ export const PALETTE = {
   sky: '#b9c3da',
   ground: '#3a3346',
   moon: '#eceffa',
+
+  /** The first of the vivid ones: what the lamps say about a circuit. */
+  circuitOpen: '#ff1205',
+  circuitHalfOpen: '#ff8c00',
 } as const;
