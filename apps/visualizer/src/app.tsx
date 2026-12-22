@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { EventList } from './event-list.js';
 import { retrySchedule } from './simulator/retry-schedule.js';
 
 // A first guess: the whole schedule fits in about two minutes. Step 0.7 picks
@@ -61,6 +62,7 @@ export function App() {
           ))}
         </tbody>
       </table>
+      <EventList />
     </main>
   );
 }

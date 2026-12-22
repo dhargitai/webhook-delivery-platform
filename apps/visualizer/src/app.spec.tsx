@@ -41,4 +41,20 @@ describe('App', () => {
       ['8', 'dead-letter queue', 'dead-letter queue'],
     ]);
   });
+
+  it('lists the first 50 events of a seed, and others for another seed', () => {
+    render(<App />);
+    const lines = () =>
+      screen.getAllByRole('listitem').map((line) => line.textContent);
+    const first = lines();
+
+    fireEvent.change(screen.getByRole('spinbutton', { name: /seed/i }), {
+      target: { value: '2' },
+    });
+
+    expect(first).toHaveLength(50);
+    expect(first[0]).toContain('event.published');
+    expect(lines()).toHaveLength(50);
+    expect(lines()).not.toEqual(first);
+  });
 });
