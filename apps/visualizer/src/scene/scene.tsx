@@ -1,7 +1,8 @@
-import { OrthographicCamera } from '@react-three/drei';
+import { Edges, OrthographicCamera } from '@react-three/drei';
 import { Canvas } from '@react-three/fiber';
 import { useControls } from 'leva';
 import { CAMERA } from '../tuning/camera.js';
+import { LAYOUT, type LayoutItem } from '../tuning/layout.js';
 import { cameraPosition } from './camera-position.js';
 
 /** The fixed view of the scene, with its numbers in the tweak panel. */
@@ -27,29 +28,46 @@ function SceneCamera() {
   );
 }
 
-/** The post office. For now only what is needed to judge the camera. */
+/** One object of the layout, as a plain box for now. */
+function Item({ position: [x, y, z], size }: LayoutItem) {
+  const [width, height, depth] = size;
+  return (
+    // A box is centred on its position, and the layout gives the underside.
+    <mesh position={[x, y + height / 2, z]}>
+      <boxGeometry args={[width, height, depth]} />
+      <meshNormalMaterial />
+      {/* This material colours by direction, so all tops look alike. */}
+      <Edges color="#11131a" />
+    </mesh>
+  );
+}
+
+/** The axes and a grid of 1 by 1 units, for reading positions off the floor. */
+function Helpers() {
+  const { helpers } = useControls('Layout', { helpers: true });
+  return (
+    // Just above the base: in the same plane the two would flicker.
+    <group visible={helpers} position={[0, 0.02, 0]}>
+      {/* x is red, y (up) is green, z is blue. */}
+      <axesHelper args={[6]} />
+      <gridHelper
+        args={[12, 12, '#4a5068', '#4a5068']}
+        position={[0, -0.01, 0]}
+      />
+    </group>
+  );
+}
+
+/** The post office, drawn from the layout. */
 export function Scene() {
   return (
     <div style={{ height: '70vh', background: '#11131a' }}>
       <Canvas>
         <SceneCamera />
-        {/* x is red, y (up) is green, z is blue. */}
-        <axesHelper args={[5]} />
-        {/* A floor of 10 by 10 units, in squares of 1. Just below 0, or its
-            middle lines would hide the axes, which lie in the same plane. */}
-        <gridHelper
-          args={[10, 10, '#4a5068', '#2a2e3d']}
-          position={[0, -0.02, 0]}
-        />
-        {/* Same size, near and far: orthographic keeps them equal on screen. */}
-        <mesh position={[3, 0.5, 3]}>
-          <boxGeometry />
-          <meshNormalMaterial />
-        </mesh>
-        <mesh position={[-3, 0.5, -3]}>
-          <boxGeometry />
-          <meshNormalMaterial />
-        </mesh>
+        <Helpers />
+        {LAYOUT.map((item) => (
+          <Item key={item.id} {...item} />
+        ))}
       </Canvas>
     </div>
   );

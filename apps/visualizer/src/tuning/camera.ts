@@ -14,5 +14,5 @@ export const CAMERA = {
   elevation: (Math.atan(Math.SQRT1_2) * 180) / Math.PI,
   distance: 30,
   /** Screen pixels per world unit. */
-  zoom: 60,
+  zoom: 42,
 } as const satisfies CameraAngles & { zoom: number };
