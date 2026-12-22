@@ -12,7 +12,11 @@
     "isolatedModules": true,
     "verbatimModuleSyntax": true,
     "skipLibCheck": true,
-    "types": ["vite/client"]
+    "types": ["vite/client"],
+    // The one part of @wdp/core that runs in a browser, read from its source.
+    "paths": {
+      "@wdp/core/retry-policy": ["../../libs/core/src/retry-policy.ts"]
+    }
   },
   "include": ["src", "vite.config.ts"]
 }

@@ -143,7 +143,7 @@ tsconfig.json       root typecheck over apps/ and libs/
 
 `@wdp/messaging` holds the RabbitMQ layer (topology including the retry tier and delay queues, confirmed publisher, consumer, message contracts); `@wdp/observability` holds the correlation fields every log line about an event or a delivery carries, and the delivery metrics. `@wdp/common` holds the Nest modules that open, log and close the connections the services share, and is the only library that imports Nest.
 
-`migrations/` holds the SQL schema. `apps/dashboard` and `apps/visualizer` are browser apps: each has a tsconfig of its own (bundler resolution, DOM libraries), imports no `@wdp/*` library, and has its specs run in a jsdom Vitest project of their own.
+`migrations/` holds the SQL schema. `apps/dashboard` and `apps/visualizer` are browser apps: each has a tsconfig of its own (bundler resolution, DOM libraries), and has its specs run in a jsdom Vitest project of their own. The dashboard imports no `@wdp/*` library. The visualizer imports only `@wdp/core/retry-policy`, an entry point of its own because the rest of `@wdp/core` needs Node.
 
 ### How workspace libraries resolve
 

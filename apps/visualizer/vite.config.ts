@@ -1,8 +1,27 @@
+import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vitest/config';
 
-export default defineConfig({
+const RETRY_POLICY_SOURCE = fileURLToPath(
+  new URL('../../libs/core/src/retry-policy.ts', import.meta.url),
+);
+
+export default defineConfig(({ command }) => ({
   plugins: [react()],
+  resolve: {
+    // The dev server and the tests read the platform's retry policy from its
+    // source, so neither needs @wdp/core built first. A build goes through
+    // the package's export to its dist, as every other app's does.
+    alias:
+      command === 'serve'
+        ? [
+            {
+              find: '@wdp/core/retry-policy',
+              replacement: RETRY_POLICY_SOURCE,
+            },
+          ]
+        : [],
+  },
   server: {
     // Next to the dashboard's 5173, so both dev servers can run at once.
     port: 5174,
@@ -13,4 +32,4 @@ export default defineConfig({
     environment: 'jsdom',
     include: ['src/**/*.spec.{ts,tsx}'],
   },
-});
+}));
