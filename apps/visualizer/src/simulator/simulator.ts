@@ -44,6 +44,8 @@ interface Delivery {
 /** What changes about an endpoint as the story goes on. */
 interface EndpointState {
   behaviour: EndpointBehaviour;
+  /** When it began to behave this way. */
+  behaviourSince: number;
   breaker: CircuitBreaker;
 }
 
@@ -110,10 +112,14 @@ export class Simulator {
 
   /**
    * Changes how an endpoint answers from now on. A call already under way ends
-   * as it was going to.
+   * as it was going to. Being told the same again changes nothing, so an
+   * endpoint that is recovering does not start over.
    */
   setEndpointBehaviour(endpointId: string, behaviour: EndpointBehaviour): void {
-    this.stateOf(endpointId).behaviour = behaviour;
+    const state = this.stateOf(endpointId);
+    if (state.behaviour === behaviour) return;
+    state.behaviour = behaviour;
+    state.behaviourSince = this.clock;
   }
 
   /**
@@ -144,7 +150,11 @@ export class Simulator {
       this.random,
       (change) => this.emit({ type: 'circuit.changed', endpointId, ...change }),
     );
-    this.endpoints.set(endpointId, { behaviour: 'healthy', breaker });
+    this.endpoints.set(endpointId, {
+      behaviour: 'healthy',
+      behaviourSince: 0,
+      breaker,
+    });
   }
 
   private scheduleNextEvent(tenant: SimTenant): void {
@@ -243,10 +253,15 @@ export class Simulator {
 
   private call(delivery: Delivery, attempt: number, probe?: number): void {
     const { endpoint, ref } = delivery;
-    const { behaviour, breaker } = this.stateOf(endpoint.id);
+    const { behaviour, behaviourSince, breaker } = this.stateOf(endpoint.id);
     this.emit({ type: 'attempt.started', ...ref, attempt });
     // Decided when the call starts, told when it ends.
-    const result = callEndpoint(endpoint, behaviour, this.random);
+    const result = callEndpoint(
+      endpoint,
+      behaviour,
+      this.clock - behaviourSince,
+      this.random,
+    );
     this.after(result.latencyMs, () => {
       const { latencyMs } = result;
       if (result.ok) {

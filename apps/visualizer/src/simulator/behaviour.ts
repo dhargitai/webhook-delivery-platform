@@ -8,6 +8,7 @@ export const ENDPOINT_BEHAVIOURS = [
   'flaky',
   'down',
   'error500',
+  'recovering',
 ] as const;
 
 /** How an endpoint answers calls, which a viewer can change at any moment. */
@@ -35,17 +36,29 @@ const REFUSED_LATENCY = { median: 5, spread: 0.4 };
  */
 const FLAKY_FAILURE_RATE = 0.2;
 
+/** How long a recovering endpoint takes to go from failing every call to none, in ms. */
+const RECOVERY_MS = 20_000;
+
 /**
  * Decides how one call to `endpoint` goes. Latencies are what a viewer sees:
  * only retry waits are compressed, or a slow endpoint would not look slow.
+ * `sinceMs` is how long the endpoint has behaved this way.
  */
 export function callEndpoint(
   endpoint: SimEndpoint,
   behaviour: EndpointBehaviour,
+  sinceMs: number,
   random: Random,
 ): CallResult {
   const latency = (of: { median: number; spread: number }) =>
     Math.round(logNormal(random, of));
+  /** Fails this share of the calls, from 0 to 1. */
+  const failSome = (share: number): CallResult => {
+    const latencyMs = latency(endpoint.latency);
+    return random() < share
+      ? { ok: false, reason: 'http_error', status: 503, latencyMs }
+      : { ok: true, status: 200, latencyMs };
+  };
 
   switch (behaviour) {
     case 'healthy':
@@ -56,12 +69,11 @@ export function callEndpoint(
         ? { ok: true, status: 200, latencyMs }
         : { ok: false, reason: 'timeout', latencyMs: TIMEOUT_MS };
     }
-    case 'flaky': {
-      const latencyMs = latency(endpoint.latency);
-      return random() < FLAKY_FAILURE_RATE
-        ? { ok: false, reason: 'http_error', status: 503, latencyMs }
-        : { ok: true, status: 200, latencyMs };
-    }
+    case 'flaky':
+      return failSome(FLAKY_FAILURE_RATE);
+    case 'recovering':
+      // A straight line from 1 down to 0. Below 0 no call fails.
+      return failSome(1 - sinceMs / RECOVERY_MS);
     case 'down':
       return {
         ok: false,
