@@ -153,6 +153,37 @@ describe('App', () => {
       expect(replayed[0]).toContain(`${deliveryId} (rpl-1) to bakery-accounts`);
     });
 
+    it('counts what became of the deliveries, beside their endpoint', () => {
+      render(<App openStory={openInPageSource} />);
+      const count = (endpointId: string, name: string) =>
+        Number.parseInt(
+          within(screen.getByRole('group', { name: endpointId })).getByText(
+            new RegExp(`^\\d+ ${name}$`),
+          ).textContent,
+        );
+      expect(count('bakery-accounts', 'delivered')).toBe(0);
+      play(10_000);
+      const delivered = count('bakery-accounts', 'delivered');
+      expect(delivered).toBeGreaterThan(3);
+
+      const row = screen.getByRole('group', { name: 'bakery-accounts' });
+      fireEvent.click(within(row).getByRole('button', { name: 'down' }));
+      play(60_000);
+
+      expect(count('bakery-accounts', 'dead')).toBeGreaterThan(5);
+      expect(count('bakery-accounts', 'retrying')).toBeGreaterThan(5);
+      // At most the one call that was under way got through.
+      expect(count('bakery-accounts', 'delivered')).toBeLessThanOrEqual(
+        delivered + 1,
+      );
+      expect(count('bakery-kitchen', 'dead')).toBe(0);
+
+      fireEvent.change(screen.getByRole('spinbutton', { name: /seed/i }), {
+        target: { value: '2' },
+      });
+      expect(count('bakery-accounts', 'dead')).toBe(0);
+    });
+
     it('starts over with another story when the seed changes', () => {
       render(<App openStory={openInPageSource} />);
       play(5_000);
