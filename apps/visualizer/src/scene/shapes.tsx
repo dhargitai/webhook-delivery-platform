@@ -1,0 +1,136 @@
+import { Edges } from '@react-three/drei';
+import type { ComponentType } from 'react';
+import type { LayoutItem, Role } from '../tuning/layout.js';
+
+/**
+ * What each role looks like, built from boxes and cylinders until the Blender
+ * models replace them. Every shape is drawn around its own origin, the centre
+ * of its underside, and its parts are shares of the size it is given. So the
+ * layout can move or resize an object without knowing what it is made of, as
+ * long as every part stays within that size.
+ */
+
+type Vector = readonly [x: number, y: number, z: number];
+type ShapeProps = Pick<LayoutItem, 'size'>;
+
+const OUTLINE = '#11131a';
+
+/** A box standing on `at`, the centre of its underside. */
+function Block({ at: [x, y, z], size }: { at: Vector; size: Vector }) {
+  const [width, height, depth] = size;
+  return (
+    // Three.js centres a box on its position, hence half the height.
+    <mesh position={[x, y + height / 2, z]}>
+      <boxGeometry args={[width, height, depth]} />
+      <meshNormalMaterial />
+      <Edges color={OUTLINE} />
+    </mesh>
+  );
+}
+
+/** An upright cylinder standing on `at`. */
+function Drum({
+  at: [x, y, z],
+  radius,
+  height,
+}: {
+  at: Vector;
+  radius: number;
+  height: number;
+}) {
+  return (
+    <mesh position={[x, y + height / 2, z]}>
+      {/* Radius at the top and at the bottom, height, and the number of flat
+          sides that pass for round. */}
+      <cylinderGeometry args={[radius, radius, height, 32]} />
+      <meshNormalMaterial />
+      <Edges color={OUTLINE} />
+    </mesh>
+  );
+}
+
+function Base({ size }: ShapeProps) {
+  return <Block at={[0, 0, 0]} size={size} />;
+}
+
+/** A counter, with the tube that takes the capsules in. */
+function Station({ size: [w, h, d] }: ShapeProps) {
+  return (
+    <>
+      <Block at={[0, 0, 0]} size={[w, h * 0.55, d]} />
+      <Drum at={[0, h * 0.55, 0]} radius={w * 0.28} height={h * 0.45} />
+    </>
+  );
+}
+
+/** A wide body, with the wheel that sorts on top. */
+function Sorter({ size: [w, h, d] }: ShapeProps) {
+  return (
+    <>
+      <Block at={[0, 0, 0]} size={[w, h * 0.5, d]} />
+      <Drum at={[0, h * 0.5, 0]} radius={w * 0.42} height={h * 0.35} />
+      <Drum at={[0, h * 0.85, 0]} radius={w * 0.15} height={h * 0.15} />
+    </>
+  );
+}
+
+/** A ring of tube, lying flat. */
+function Loop({ size: [w, h] }: ShapeProps) {
+  const tube = h / 2;
+  return (
+    // A torus is made standing up, facing z: a quarter turn lays it down.
+    <mesh position={[0, tube, 0]} rotation={[Math.PI / 2, 0, 0]}>
+      {/* Radius to the middle of the tube, the tube's own radius, then the
+          number of sides around the tube and around the ring. */}
+      <torusGeometry args={[w / 2 - tube, tube, 16, 64]} />
+      <meshNormalMaterial />
+    </mesh>
+  );
+}
+
+/** Four walls and a floor, open at the top. */
+function Bin({ size: [w, h, d] }: ShapeProps) {
+  const wall = 0.12;
+  const x = (w - wall) / 2;
+  const z = (d - wall) / 2;
+  return (
+    <>
+      <Block at={[0, 0, 0]} size={[w - 2 * wall, wall, d - 2 * wall]} />
+      <Block at={[-x, 0, 0]} size={[wall, h, d]} />
+      <Block at={[x, 0, 0]} size={[wall, h, d]} />
+      <Block at={[0, 0, -z]} size={[w - 2 * wall, h, wall]} />
+      <Block at={[0, 0, z]} size={[w - 2 * wall, h, wall]} />
+    </>
+  );
+}
+
+/** A house with its hatch and windows on the +z face, and a lamp on the roof. */
+function Building({ size: [w, h, d] }: ShapeProps) {
+  // Narrower than the roof, which leaves room for what sticks out in front.
+  const body = [w * 0.84, h * 0.72, d * 0.84] as const;
+  const thin = d * 0.05;
+  const front = body[2] / 2 + thin / 2;
+  return (
+    <>
+      <Block at={[0, 0, 0]} size={body} />
+      <Block at={[0, h * 0.72, 0]} size={[w, h * 0.08, d]} />
+      <Block at={[0, h * 0.12, front]} size={[w * 0.4, h * 0.22, thin]} />
+      <Block
+        at={[-w * 0.2, h * 0.46, front]}
+        size={[w * 0.2, h * 0.16, thin]}
+      />
+      <Block at={[w * 0.2, h * 0.46, front]} size={[w * 0.2, h * 0.16, thin]} />
+      <Drum at={[0, h * 0.8, 0]} radius={w * 0.12} height={h * 0.2} />
+    </>
+  );
+}
+
+/** By role, so that a new role does not compile until it has a shape. */
+export const SHAPES: Record<Role, ComponentType<ShapeProps>> = {
+  base: Base,
+  station: Station,
+  sorter: Sorter,
+  loop: Loop,
+  bin: Bin,
+  building: Building,
+};

@@ -1,9 +1,10 @@
-import { Edges, OrthographicCamera } from '@react-three/drei';
+import { OrthographicCamera } from '@react-three/drei';
 import { Canvas } from '@react-three/fiber';
 import { useControls } from 'leva';
 import { CAMERA } from '../tuning/camera.js';
 import { LAYOUT, type LayoutItem } from '../tuning/layout.js';
 import { cameraPosition } from './camera-position.js';
+import { SHAPES } from './shapes.js';
 
 /** The fixed view of the scene, with its numbers in the tweak panel. */
 function SceneCamera() {
@@ -28,17 +29,13 @@ function SceneCamera() {
   );
 }
 
-/** One object of the layout, as a plain box for now. */
-function Item({ position: [x, y, z], size }: LayoutItem) {
-  const [width, height, depth] = size;
+/** One object of the layout: the shape of its role, moved to its place. */
+function Item({ role, position, size }: LayoutItem) {
+  const Shape = SHAPES[role];
   return (
-    // A box is centred on its position, and the layout gives the underside.
-    <mesh position={[x, y + height / 2, z]}>
-      <boxGeometry args={[width, height, depth]} />
-      <meshNormalMaterial />
-      {/* This material colours by direction, so all tops look alike. */}
-      <Edges color="#11131a" />
-    </mesh>
+    <group position={position}>
+      <Shape size={size} />
+    </group>
   );
 }
 
