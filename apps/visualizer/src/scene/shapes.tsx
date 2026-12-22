@@ -2,6 +2,7 @@ import { Edges } from '@react-three/drei';
 import type { ComponentType } from 'react';
 import type { LayoutItem, Role } from '../tuning/layout.js';
 import { BUILDING, SORTER, STATION } from '../tuning/proportions.js';
+import type { Vector } from './vector.js';
 
 /**
  * What each role looks like, built from boxes and cylinders until the Blender
@@ -11,7 +12,6 @@ import { BUILDING, SORTER, STATION } from '../tuning/proportions.js';
  * long as every part stays within that size.
  */
 
-type Vector = readonly [x: number, y: number, z: number];
 type ShapeProps = Pick<LayoutItem, 'size'>;
 
 const OUTLINE = '#11131a';

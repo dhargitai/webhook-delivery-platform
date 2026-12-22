@@ -1,31 +1,36 @@
 import { Line, OrthographicCamera } from '@react-three/drei';
-import { Canvas } from '@react-three/fiber';
-import { useControls } from 'leva';
+import { Canvas, useThree } from '@react-three/fiber';
+import { Leva, useControls } from 'leva';
 import { CAMERA } from '../tuning/camera.js';
 import { LAYOUT, type LayoutItem } from '../tuning/layout.js';
 import { cameraPosition } from './camera-position.js';
+import { fitView } from './fit-view.js';
 import { SHAPES } from './shapes.js';
 import { socketsOf } from './sockets.js';
 
-/** The fixed view of the scene, with its numbers in the tweak panel. */
+/** The fixed view of the scene, fitted to the canvas whatever its size. */
 function SceneCamera() {
-  const { zoom, ...angles } = useControls('Camera', {
-    zoom: { value: CAMERA.zoom, min: 10, max: 200, step: 1 },
+  const { zoom, margin, ...angles } = useControls('Camera', {
+    zoom: { value: CAMERA.zoom, min: 0.5, max: 4, step: 0.05 },
+    margin: { value: CAMERA.margin, min: 0, max: 0.4, step: 0.01 },
     azimuth: { value: CAMERA.azimuth, min: 0, max: 360, step: 1 },
     // Short of 90: straight above, "up" on the screen has no direction.
     elevation: { value: CAMERA.elevation, min: 0, max: 89, step: 0.01 },
     distance: { value: CAMERA.distance, min: 1, max: 100, step: 1 },
   });
+  // In CSS pixels. A resize changes it, which renders this component again.
+  const canvas = useThree((state) => state.size);
+  const view = fitView(LAYOUT, angles, canvas, margin);
 
   return (
     <OrthographicCamera
       makeDefault
-      position={cameraPosition(angles)}
-      zoom={zoom}
+      position={cameraPosition(angles, view.target)}
+      zoom={view.zoom * zoom}
       near={0.1}
       far={200}
       // Runs after every change of the props: moving a camera does not turn it.
-      onUpdate={(camera) => camera.lookAt(0, 0, 0)}
+      onUpdate={(camera) => camera.lookAt(...view.target)}
     />
   );
 }
@@ -97,10 +102,14 @@ function Sockets() {
   );
 }
 
+/** Open, the tweak panel would cover a phone's canvas: there it starts folded. */
+const PANEL_FOLDED = window.innerWidth < 600;
+
 /** The post office, drawn from the layout. */
 export function Scene() {
   return (
     <div style={{ height: '70vh', background: '#11131a' }}>
+      <Leva collapsed={PANEL_FOLDED} />
       <Canvas>
         <SceneCamera />
         <Helpers />

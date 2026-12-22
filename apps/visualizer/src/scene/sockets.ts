@@ -1,7 +1,6 @@
 import type { LayoutItem } from '../tuning/layout.js';
 import { BUILDING, SORTER } from '../tuning/proportions.js';
-
-type Vector = readonly [x: number, y: number, z: number];
+import { add, type Vector } from './vector.js';
 
 /** A point where a tube connects. */
 export interface Socket {
@@ -145,8 +144,4 @@ function spread(
   width: number,
 ): [id: string, x: number][] {
   return ids.map((id, i) => [id, ((i + 0.5) / ids.length - 0.5) * width]);
-}
-
-function add(a: Vector, b: Vector): Vector {
-  return [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 }
