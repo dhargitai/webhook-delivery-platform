@@ -1,6 +1,7 @@
 import { Edges } from '@react-three/drei';
 import type { ComponentType } from 'react';
 import type { LayoutItem, Role } from '../tuning/layout.js';
+import { BUILDING, SORTER, STATION } from '../tuning/proportions.js';
 
 /**
  * What each role looks like, built from boxes and cylinders until the Blender
@@ -55,21 +56,32 @@ function Base({ size }: ShapeProps) {
 
 /** A counter, with the tube that takes the capsules in. */
 function Station({ size: [w, h, d] }: ShapeProps) {
+  const counter = h * STATION.counterHeight;
   return (
     <>
-      <Block at={[0, 0, 0]} size={[w, h * 0.55, d]} />
-      <Drum at={[0, h * 0.55, 0]} radius={w * 0.28} height={h * 0.45} />
+      <Block at={[0, 0, 0]} size={[w, counter, d]} />
+      <Drum
+        at={[0, counter, 0]}
+        radius={w * STATION.tubeRadius}
+        height={h - counter}
+      />
     </>
   );
 }
 
 /** A wide body, with the wheel that sorts on top. */
 function Sorter({ size: [w, h, d] }: ShapeProps) {
+  const body = h * SORTER.bodyHeight;
+  const wheel = h * 0.35;
   return (
     <>
-      <Block at={[0, 0, 0]} size={[w, h * 0.5, d]} />
-      <Drum at={[0, h * 0.5, 0]} radius={w * 0.42} height={h * 0.35} />
-      <Drum at={[0, h * 0.85, 0]} radius={w * 0.15} height={h * 0.15} />
+      <Block at={[0, 0, 0]} size={[w, body, d]} />
+      <Drum at={[0, body, 0]} radius={w * 0.42} height={wheel} />
+      <Drum
+        at={[0, body + wheel, 0]}
+        radius={w * 0.15}
+        height={h - body - wheel}
+      />
     </>
   );
 }
@@ -106,15 +118,18 @@ function Bin({ size: [w, h, d] }: ShapeProps) {
 
 /** A house with its hatch and windows on the +z face, and a lamp on the roof. */
 function Building({ size: [w, h, d] }: ShapeProps) {
-  // Narrower than the roof, which leaves room for what sticks out in front.
-  const body = [w * 0.84, h * 0.72, d * 0.84] as const;
-  const thin = d * 0.05;
+  const { bodyWidth, relief, hatchBottom, hatchHeight } = BUILDING;
+  const body = [w * bodyWidth, h * 0.72, d * bodyWidth] as const;
+  const thin = d * relief;
   const front = body[2] / 2 + thin / 2;
   return (
     <>
       <Block at={[0, 0, 0]} size={body} />
       <Block at={[0, h * 0.72, 0]} size={[w, h * 0.08, d]} />
-      <Block at={[0, h * 0.12, front]} size={[w * 0.4, h * 0.22, thin]} />
+      <Block
+        at={[0, h * hatchBottom, front]}
+        size={[w * 0.4, h * hatchHeight, thin]}
+      />
       <Block
         at={[-w * 0.2, h * 0.46, front]}
         size={[w * 0.2, h * 0.16, thin]}

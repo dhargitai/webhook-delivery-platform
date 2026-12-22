@@ -1,10 +1,11 @@
-import { OrthographicCamera } from '@react-three/drei';
+import { Line, OrthographicCamera } from '@react-three/drei';
 import { Canvas } from '@react-three/fiber';
 import { useControls } from 'leva';
 import { CAMERA } from '../tuning/camera.js';
 import { LAYOUT, type LayoutItem } from '../tuning/layout.js';
 import { cameraPosition } from './camera-position.js';
 import { SHAPES } from './shapes.js';
+import { socketsOf } from './sockets.js';
 
 /** The fixed view of the scene, with its numbers in the tweak panel. */
 function SceneCamera() {
@@ -55,6 +56,47 @@ function Helpers() {
   );
 }
 
+const SOCKETS = socketsOf(LAYOUT);
+
+/**
+ * Where the tubes will connect: orange where capsules come out of an object,
+ * crimson where they go in, with a line in the socket's direction.
+ */
+function Sockets() {
+  const { sockets } = useControls('Layout', { sockets: true });
+  return (
+    <group visible={sockets}>
+      {SOCKETS.map(({ id, flow, position: [x, y, z], direction }) => {
+        const color = flow === 'out' ? '#ff8c00' : '#d0006f';
+        const [dx, dy, dz] = direction;
+        const length = 0.5;
+        // Without the depth test they show through walls. Transparent objects
+        // are drawn last, so nothing is painted over them afterwards.
+        const onTop = { depthTest: false, transparent: true };
+        // The renderer would soften the colour, as it does for lit surfaces.
+        const exact = { color, toneMapped: false };
+        return (
+          <group key={id} position={[x, y, z]}>
+            <mesh>
+              <sphereGeometry args={[0.1, 16, 16]} />
+              <meshBasicMaterial {...exact} {...onTop} />
+            </mesh>
+            <Line
+              points={[
+                [0, 0, 0],
+                [dx * length, dy * length, dz * length],
+              ]}
+              lineWidth={2}
+              {...exact}
+              {...onTop}
+            />
+          </group>
+        );
+      })}
+    </group>
+  );
+}
+
 /** The post office, drawn from the layout. */
 export function Scene() {
   return (
@@ -65,6 +107,7 @@ export function Scene() {
         {LAYOUT.map((item) => (
           <Item key={item.id} {...item} />
         ))}
+        <Sockets />
       </Canvas>
     </div>
   );
