@@ -8,6 +8,11 @@ export interface View {
   zoom: number;
   /** The point to look at, which ends up in the middle of the canvas. */
   target: Vector;
+  /**
+   * From the middle of the scene to its edges, as the camera sees it, in world
+   * units.
+   */
+  reach: { x: number; y: number };
 }
 
 /**
@@ -36,6 +41,7 @@ export function fitView(
       free *
       Math.min(canvas.width / across.length, canvas.height / along.length),
     target: add(scale(right, across.middle), scale(up, along.middle)),
+    reach: { x: across.length / 2, y: along.length / 2 },
   };
 }
 

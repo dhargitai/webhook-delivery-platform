@@ -17,4 +17,8 @@ export const CAMERA = {
   zoom: 1,
   /** The share of the canvas to keep free on each side of the scene. */
   margin: 0.05,
-} as const satisfies CameraAngles & { zoom: number; margin: number };
+  /** How many times closer than the whole scene a visitor can go. */
+  maxZoom: 6,
+  /** How many times closer one press of the + button goes. */
+  zoomStep: 1.5,
+} as const satisfies CameraAngles & Record<string, number>;

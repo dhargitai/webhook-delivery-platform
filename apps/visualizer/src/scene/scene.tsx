@@ -1,8 +1,14 @@
 import { Html, Line, OrthographicCamera } from '@react-three/drei';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Leva, useControls } from 'leva';
-import { useMemo, useRef } from 'react';
-import type { Mesh } from 'three';
+import {
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
+import type { Mesh, OrthographicCamera as Camera } from 'three';
 import { CAMERA } from '../tuning/camera.js';
 import { CAPSULES } from '../tuning/capsules.js';
 import { WORLD } from '../simulator/world.js';
@@ -12,7 +18,7 @@ import { MOON, SKY } from '../tuning/lights.js';
 import { PALETTE } from '../tuning/palette.js';
 import { TUBES } from '../tuning/tubes.js';
 import type { ShownCircuits } from '../playback/shown-circuits.js';
-import { cameraPosition } from './camera-position.js';
+import { cameraAxes, cameraPosition } from './camera-position.js';
 import { CircuitsContext } from './circuits-context.js';
 import { fitView } from './fit-view.js';
 import { Glass } from './glass.js';
@@ -22,9 +28,16 @@ import { SHAPES } from './shapes.js';
 import { socketsOf } from './sockets.js';
 import { tubeCurve } from './tube-curve.js';
 import { type Tube, tubesOf } from './tubes.js';
+import { add, scale } from './vector.js';
+import { useVisitorGestures } from './visitor-gestures.js';
+import { VisitorView } from './visitor-view.js';
+import { ZoomButtons } from './zoom-buttons.js';
 
-/** The fixed view of the scene, fitted to the canvas whatever its size. */
-function SceneCamera() {
+/**
+ * Shows the whole scene from a fixed angle, whatever the size of the canvas,
+ * and from there whatever part of it the visitor went to.
+ */
+function SceneCamera({ visitor }: { visitor: VisitorView }) {
   const { zoom, margin, ...angles } = useControls('Camera', {
     zoom: { value: CAMERA.zoom, min: 0.5, max: 4, step: 0.05 },
     margin: { value: CAMERA.margin, min: 0, max: 0.4, step: 0.01 },
@@ -35,19 +48,33 @@ function SceneCamera() {
   });
   // In CSS pixels. A resize changes it, which renders this component again.
   const canvas = useThree((state) => state.size);
-  const view = fitView(LAYOUT, angles, canvas, margin);
+  const { target, reach, ...fit } = fitView(LAYOUT, angles, canvas, margin);
+  const fitted = fit.zoom * zoom;
+  const { x, y } = reach;
+  useLayoutEffect(() => {
+    visitor.fitTo({ zoom: fitted, reach: { x, y } });
+  }, [visitor, fitted, x, y]);
 
-  return (
-    <OrthographicCamera
-      makeDefault
-      position={cameraPosition(angles, view.target)}
-      zoom={view.zoom * zoom}
-      near={0.1}
-      far={200}
-      // Runs after every change of the props: moving a camera does not turn it.
-      onUpdate={(camera) => camera.lookAt(...view.target)}
-    />
-  );
+  const ref = useRef<Camera>(null);
+  // The camera is moved here rather than by its props, since a gesture may
+  // change the visitor's view on every frame.
+  useFrame(() => {
+    const camera = ref.current;
+    if (camera === null) return;
+    const { right, up } = cameraAxes(angles);
+    const { offset } = visitor;
+    // Along the screen, so the angle stays the same.
+    const lookingAt = add(
+      target,
+      add(scale(right, offset.x), scale(up, offset.y)),
+    );
+    camera.position.set(...cameraPosition(angles, lookingAt));
+    camera.lookAt(...lookingAt);
+    camera.zoom = fitted * visitor.zoom;
+    camera.updateProjectionMatrix();
+  });
+
+  return <OrthographicCamera ref={ref} makeDefault near={0.1} far={200} />;
 }
 
 /** One soft light from everywhere, and one that comes from a direction. */
@@ -305,23 +332,46 @@ const PANEL_FOLDED = window.innerWidth < 600;
 
 /** The post office, drawn from the layout, with lights that follow `circuits`. */
 export function Scene({ circuits }: { circuits: ShownCircuits }) {
+  const [visitor] = useState(() => new VisitorView(CAMERA.maxZoom));
+  const zoomedIn = useSyncExternalStore(visitor.subscribe, visitor.isZoomedIn);
+  const area = useRef<HTMLDivElement>(null);
+  useVisitorGestures(area, visitor);
+
   return (
-    <div style={{ height: '70vh', background: PALETTE.night }}>
+    <div
+      style={{
+        position: 'relative',
+        height: '70vh',
+        background: PALETTE.night,
+      }}
+    >
       <Leva collapsed={PANEL_FOLDED} />
-      <Canvas>
-        <SceneCamera />
-        <Lights />
-        <Helpers />
-        <CircuitsContext value={circuits}>
-          {LAYOUT.map((item) => (
-            <Item key={item.id} {...item} />
-          ))}
-        </CircuitsContext>
-        <Tubes />
-        <Capsule />
-        <Sockets />
-        <Labels />
-      </Canvas>
+      <div
+        ref={area}
+        style={{
+          height: '100%',
+          cursor: zoomedIn ? 'grab' : 'auto',
+          // What the browser may still do with a finger that starts here: at
+          // first scroll the page, and once zoomed in nothing.
+          touchAction: zoomedIn ? 'none' : 'pan-x pan-y',
+        }}
+      >
+        <Canvas>
+          <SceneCamera visitor={visitor} />
+          <Lights />
+          <Helpers />
+          <CircuitsContext value={circuits}>
+            {LAYOUT.map((item) => (
+              <Item key={item.id} {...item} />
+            ))}
+          </CircuitsContext>
+          <Tubes />
+          <Capsule />
+          <Sockets />
+          <Labels />
+        </Canvas>
+      </div>
+      <ZoomButtons view={visitor} />
     </div>
   );
 }
