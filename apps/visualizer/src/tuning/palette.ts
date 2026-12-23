@@ -22,6 +22,8 @@ export const PALETTE = {
   metal: '#b5a78a',
   bin: '#5c5a5e',
   hatch: '#262c39',
+  /** Glass: pale and cool, so that it tints what is inside only a little. */
+  tube: '#b9d3e6',
   /**
    * A lamp that is off, as it is while the circuit is closed. Dark, because
    * what it reflects is added to its glow, and would make red look pink.

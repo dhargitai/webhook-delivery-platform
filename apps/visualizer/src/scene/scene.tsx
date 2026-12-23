@@ -1,6 +1,7 @@
 import { Html, Line, OrthographicCamera } from '@react-three/drei';
 import { Canvas, useThree } from '@react-three/fiber';
 import { Leva, useControls } from 'leva';
+import { useMemo } from 'react';
 import { CAMERA } from '../tuning/camera.js';
 import { WORLD } from '../simulator/world.js';
 import { LABELS } from '../tuning/labels.js';
@@ -150,14 +151,41 @@ function socket(id: string): Socket {
 const EXIT = socket('sorter:out:bakery-kitchen');
 const HATCH = socket('bakery-kitchen:hatch');
 
-/** The path of one tube, as a line. */
-function TubePath() {
-  const { handle } = useControls('Tubes', {
-    handle: { value: TUBES.handle, min: 0, max: 1.5, step: 0.05 },
-  });
-  // A line on the screen is made of straight pieces: 40 look smooth.
-  const points = tubeCurve(EXIT, HATCH, handle).getPoints(40);
-  return <Line points={points} color="#7fd4ff" lineWidth={3} />;
+/** A glass tube, with its path as a line for comparison. */
+function Tube() {
+  const { handle, radius, segments, sides, opacity, path } = useControls(
+    'Tubes',
+    {
+      handle: { value: TUBES.handle, min: 0, max: 1.5, step: 0.05 },
+      radius: { value: TUBES.radius, min: 0.05, max: 0.6, step: 0.005 },
+      segments: { value: TUBES.segments, min: 1, max: 128, step: 1 },
+      sides: { value: TUBES.sides, min: 3, max: 32, step: 1 },
+      opacity: { value: TUBES.opacity, min: 0, max: 1, step: 0.05 },
+      path: false,
+    },
+  );
+  // A new curve makes a new geometry, so keep it while it stays the same.
+  const curve = useMemo(() => tubeCurve(EXIT, HATCH, handle), [handle]);
+  return (
+    <>
+      <mesh>
+        {/* The path, the pieces along it, the radius, the sides around it. */}
+        <tubeGeometry args={[curve, segments, radius, sides]} />
+        <meshStandardMaterial
+          color={PALETTE.tube}
+          roughness={0.3}
+          transparent
+          opacity={opacity}
+          // The tube still goes behind what is in front of it, but does not
+          // count as in front of anything: what is inside it stays visible.
+          depthWrite={false}
+        />
+      </mesh>
+      {path && (
+        <Line points={curve.getPoints(40)} color="#7fd4ff" lineWidth={3} />
+      )}
+    </>
+  );
 }
 
 const LABEL_LIST = labelsOf(LAYOUT, WORLD);
@@ -223,7 +251,7 @@ export function Scene({ circuits }: { circuits: ShownCircuits }) {
             <Item key={item.id} {...item} />
           ))}
         </CircuitsContext>
-        <TubePath />
+        <Tube />
         <Sockets />
         <Labels />
       </Canvas>

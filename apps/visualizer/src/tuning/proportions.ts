@@ -17,6 +17,7 @@ export const BUILDING = {
   bodyWidth: 0.84,
   /** How far the hatch and the windows stick out of the wall. */
   relief: 0.05,
-  hatchBottom: 0.12,
-  hatchHeight: 0.22,
+  hatchWidth: 0.46,
+  hatchBottom: 0.06,
+  hatchHeight: 0.34,
 } as const;

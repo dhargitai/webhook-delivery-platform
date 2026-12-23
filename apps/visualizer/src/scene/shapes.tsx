@@ -203,7 +203,7 @@ function Building({ id, size: [w, h, d] }: ShapeProps) {
     if (light.color !== undefined) lamp.current?.emissive.set(light.color);
   });
 
-  const { bodyWidth, relief, hatchBottom, hatchHeight } = BUILDING;
+  const { bodyWidth, relief, hatchWidth, hatchBottom, hatchHeight } = BUILDING;
   const body = [w * bodyWidth, h * 0.72, d * bodyWidth] as const;
   const thin = d * relief;
   const front = body[2] / 2 + thin / 2;
@@ -217,7 +217,7 @@ function Building({ id, size: [w, h, d] }: ShapeProps) {
       />
       <Block
         at={[0, h * hatchBottom, front]}
-        size={[w * 0.4, h * hatchHeight, thin]}
+        size={[w * hatchWidth, h * hatchHeight, thin]}
         color={PALETTE.hatch}
       />
       {[
