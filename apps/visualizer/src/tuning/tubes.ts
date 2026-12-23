@@ -6,8 +6,12 @@ export const TUBES = {
    * about 0.7 for the tubes that also go far sideways.
    */
   handle: 0.4,
-  /** Wide enough for two capsules side by side: one out, one on its way back. */
-  radius: 0.275,
+  /**
+   * By the number of lanes. One lane is as thick as the ring of the loop, which
+   * these tubes join. Two are wide enough for capsules to pass each other, and
+   * narrow enough for neighbouring tubes not to touch.
+   */
+  radius: { 1: 0.15, 2: 0.25 },
   /** How many straight pieces a tube is made of along its length. */
   segments: 48,
   /** How many flat sides go around it. */

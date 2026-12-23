@@ -15,8 +15,9 @@ import { CircuitsContext } from './circuits-context.js';
 import { fitView } from './fit-view.js';
 import { labelsOf } from './labels.js';
 import { SHAPES } from './shapes.js';
-import { type Socket, socketsOf } from './sockets.js';
+import { socketsOf } from './sockets.js';
 import { tubeCurve } from './tube-curve.js';
+import { type Tube, tubesOf } from './tubes.js';
 
 /** The fixed view of the scene, fitted to the canvas whatever its size. */
 function SceneCamera() {
@@ -142,30 +143,51 @@ function Sockets() {
   );
 }
 
-function socket(id: string): Socket {
-  const found = SOCKETS.find((candidate) => candidate.id === id);
-  if (found === undefined) throw new Error(`no socket ${id}`);
-  return found;
+const TUBE_LIST = tubesOf(LAYOUT);
+
+/** Every tube of the layout, sharing one set of controls. */
+function Tubes() {
+  const { oneLane, twoLanes, ...look } = useControls('Tubes', {
+    handle: { value: TUBES.handle, min: 0, max: 1.5, step: 0.05 },
+    oneLane: { value: TUBES.radius[1], min: 0.05, max: 0.6, step: 0.005 },
+    twoLanes: { value: TUBES.radius[2], min: 0.05, max: 0.6, step: 0.005 },
+    segments: { value: TUBES.segments, min: 1, max: 128, step: 1 },
+    sides: { value: TUBES.sides, min: 3, max: 32, step: 1 },
+    opacity: { value: TUBES.opacity, min: 0, max: 1, step: 0.05 },
+    path: false,
+  });
+  return TUBE_LIST.map((tube) => (
+    <GlassTube
+      key={tube.id}
+      tube={tube}
+      radius={tube.lanes === 2 ? twoLanes : oneLane}
+      {...look}
+    />
+  ));
 }
 
-const EXIT = socket('sorter:out:bakery-kitchen');
-const HATCH = socket('bakery-kitchen:hatch');
+interface GlassTubeProps {
+  tube: Tube;
+  handle: number;
+  radius: number;
+  segments: number;
+  sides: number;
+  opacity: number;
+  /** Whether to draw the path as a line, for comparison. */
+  path: boolean;
+}
 
-/** A glass tube, with its path as a line for comparison. */
-function Tube() {
-  const { handle, radius, segments, sides, opacity, path } = useControls(
-    'Tubes',
-    {
-      handle: { value: TUBES.handle, min: 0, max: 1.5, step: 0.05 },
-      radius: { value: TUBES.radius, min: 0.05, max: 0.6, step: 0.005 },
-      segments: { value: TUBES.segments, min: 1, max: 128, step: 1 },
-      sides: { value: TUBES.sides, min: 3, max: 32, step: 1 },
-      opacity: { value: TUBES.opacity, min: 0, max: 1, step: 0.05 },
-      path: false,
-    },
-  );
+function GlassTube({
+  tube: { from, to },
+  handle,
+  radius,
+  segments,
+  sides,
+  opacity,
+  path,
+}: GlassTubeProps) {
   // A new curve makes a new geometry, so keep it while it stays the same.
-  const curve = useMemo(() => tubeCurve(EXIT, HATCH, handle), [handle]);
+  const curve = useMemo(() => tubeCurve(from, to, handle), [from, to, handle]);
   return (
     <>
       <mesh>
@@ -251,7 +273,7 @@ export function Scene({ circuits }: { circuits: ShownCircuits }) {
             <Item key={item.id} {...item} />
           ))}
         </CircuitsContext>
-        <Tube />
+        <Tubes />
         <Sockets />
         <Labels />
       </Canvas>
