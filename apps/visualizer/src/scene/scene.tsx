@@ -13,6 +13,7 @@ import type { ShownCircuits } from '../playback/shown-circuits.js';
 import { cameraPosition } from './camera-position.js';
 import { CircuitsContext } from './circuits-context.js';
 import { fitView } from './fit-view.js';
+import { Glass } from './glass.js';
 import { labelsOf } from './labels.js';
 import { SHAPES } from './shapes.js';
 import { socketsOf } from './sockets.js';
@@ -153,7 +154,6 @@ function Tubes() {
     twoLanes: { value: TUBES.radius[2], min: 0.05, max: 0.6, step: 0.005 },
     segments: { value: TUBES.segments, min: 1, max: 128, step: 1 },
     sides: { value: TUBES.sides, min: 3, max: 32, step: 1 },
-    opacity: { value: TUBES.opacity, min: 0, max: 1, step: 0.05 },
     path: false,
   });
   return TUBE_LIST.map((tube) => (
@@ -172,7 +172,6 @@ interface GlassTubeProps {
   radius: number;
   segments: number;
   sides: number;
-  opacity: number;
   /** Whether to draw the path as a line, for comparison. */
   path: boolean;
 }
@@ -183,7 +182,6 @@ function GlassTube({
   radius,
   segments,
   sides,
-  opacity,
   path,
 }: GlassTubeProps) {
   // A new curve makes a new geometry, so keep it while it stays the same.
@@ -193,15 +191,7 @@ function GlassTube({
       <mesh>
         {/* The path, the pieces along it, the radius, the sides around it. */}
         <tubeGeometry args={[curve, segments, radius, sides]} />
-        <meshStandardMaterial
-          color={PALETTE.tube}
-          roughness={0.3}
-          transparent
-          opacity={opacity}
-          // The tube still goes behind what is in front of it, but does not
-          // count as in front of anything: what is inside it stays visible.
-          depthWrite={false}
-        />
+        <Glass />
       </mesh>
       {path && (
         <Line points={curve.getPoints(40)} color="#7fd4ff" lineWidth={3} />

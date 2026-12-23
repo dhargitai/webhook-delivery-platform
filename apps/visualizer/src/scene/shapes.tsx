@@ -8,6 +8,7 @@ import { PALETTE } from '../tuning/palette.js';
 import { BUILDING, SORTER, STATION } from '../tuning/proportions.js';
 import { circuitLight } from './circuit-light.js';
 import { CircuitsContext } from './circuits-context.js';
+import { Glass } from './glass.js';
 import type { Vector } from './vector.js';
 
 /**
@@ -124,7 +125,7 @@ function Sorter({ size: [w, h, d] }: ShapeProps) {
   );
 }
 
-/** A ring of tube, lying flat. */
+/** A ring of glass tube, lying flat. */
 function Loop({ size: [w, h] }: ShapeProps) {
   const tube = h / 2;
   return (
@@ -133,7 +134,7 @@ function Loop({ size: [w, h] }: ShapeProps) {
       {/* Radius to the middle of the tube, the tube's own radius, then the
           number of sides around the tube and around the ring. */}
       <torusGeometry args={[w / 2 - tube, tube, 16, 64]} />
-      <Surface color={PALETTE.metal} />
+      <Glass />
     </mesh>
   );
 }
