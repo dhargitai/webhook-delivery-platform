@@ -7,13 +7,15 @@ import { LABELS } from '../tuning/labels.js';
 import { LAYOUT, type LayoutItem } from '../tuning/layout.js';
 import { MOON, SKY } from '../tuning/lights.js';
 import { PALETTE } from '../tuning/palette.js';
+import { TUBES } from '../tuning/tubes.js';
 import type { ShownCircuits } from '../playback/shown-circuits.js';
 import { cameraPosition } from './camera-position.js';
 import { CircuitsContext } from './circuits-context.js';
 import { fitView } from './fit-view.js';
 import { labelsOf } from './labels.js';
 import { SHAPES } from './shapes.js';
-import { socketsOf } from './sockets.js';
+import { type Socket, socketsOf } from './sockets.js';
+import { tubeCurve } from './tube-curve.js';
 
 /** The fixed view of the scene, fitted to the canvas whatever its size. */
 function SceneCamera() {
@@ -139,6 +141,25 @@ function Sockets() {
   );
 }
 
+function socket(id: string): Socket {
+  const found = SOCKETS.find((candidate) => candidate.id === id);
+  if (found === undefined) throw new Error(`no socket ${id}`);
+  return found;
+}
+
+const EXIT = socket('sorter:out:bakery-kitchen');
+const HATCH = socket('bakery-kitchen:hatch');
+
+/** The path of one tube, as a line. */
+function TubePath() {
+  const { handle } = useControls('Tubes', {
+    handle: { value: TUBES.handle, min: 0, max: 1.5, step: 0.05 },
+  });
+  // A line on the screen is made of straight pieces: 40 look smooth.
+  const points = tubeCurve(EXIT, HATCH, handle).getPoints(40);
+  return <Line points={points} color="#7fd4ff" lineWidth={3} />;
+}
+
 const LABEL_LIST = labelsOf(LAYOUT, WORLD);
 
 /**
@@ -202,6 +223,7 @@ export function Scene({ circuits }: { circuits: ShownCircuits }) {
             <Item key={item.id} {...item} />
           ))}
         </CircuitsContext>
+        <TubePath />
         <Sockets />
         <Labels />
       </Canvas>
