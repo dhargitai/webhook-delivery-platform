@@ -103,18 +103,20 @@ function Station({ size: [w, h, d] }: ShapeProps) {
 function Sorter({ size: [w, h, d] }: ShapeProps) {
   const body = h * SORTER.bodyHeight;
   const wheel = h * 0.35;
+  // Round, so the shorter side is what it has to fit.
+  const across = Math.min(w, d);
   return (
     <>
       <Block at={[0, 0, 0]} size={[w, body, d]} color={PALETTE.sorter} />
       <Drum
         at={[0, body, 0]}
-        radius={w * 0.42}
+        radius={across * 0.42}
         height={wheel}
         color={PALETTE.metal}
       />
       <Drum
         at={[0, body + wheel, 0]}
-        radius={w * 0.15}
+        radius={across * 0.15}
         height={h - body - wheel}
         color={PALETTE.sorter}
       />

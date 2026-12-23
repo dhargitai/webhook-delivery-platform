@@ -32,7 +32,9 @@ export const LAYOUT: readonly LayoutItem[] = [
   { id: 'bookshop', role: 'station', position: [0, 0, 5], size: STATION },
   { id: 'clinic', role: 'station', position: [4.5, 0, 5], size: STATION },
 
-  { id: 'sorter', role: 'sorter', position: [0, 0, 0], size: [3, 2.4, 3] },
+  // Wide, because its exits share its width: this leaves each of the six 0.7,
+  // room for a tube in which capsules can pass each other.
+  { id: 'sorter', role: 'sorter', position: [0, 0, 0], size: [4.2, 2.4, 3] },
   // Raised, so that the sorter does not hide it.
   { id: 'loop', role: 'loop', position: [-5.5, 2, 0], size: [3, 0.3, 3] },
   { id: 'bin', role: 'bin', position: [6.5, 0, 0], size: [2, 0.8, 2] },
