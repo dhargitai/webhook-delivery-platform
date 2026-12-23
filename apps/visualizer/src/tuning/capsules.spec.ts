@@ -1,6 +1,7 @@
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { placeOnRoute } from '../scene/route.js';
+import { even } from '../engine/easing.js';
+import { type Leg, poseOnLeg } from '../engine/leg.js';
 import { tubeCurve } from '../scene/tube-curve.js';
 import { tubesOf } from '../scene/tubes.js';
 import { CAPSULES } from './capsules.js';
@@ -32,12 +33,21 @@ describe('CAPSULES', () => {
     const outside = tubesOf(LAYOUT).filter(({ from, to, lanes }) => {
       const curve = tubeCurve(from, to, TUBES.handle);
       const path = curve.getSpacedPoints(300);
-      const legs = [{ curve, lane: lanes === 2 ? CAPSULES.lane : 0 }];
+      const leg: Leg = {
+        curve,
+        lane: lanes === 2 ? CAPSULES.lane : 0,
+        duration: 1,
+        easing: even,
+      };
       // Not at the ends, where a part of the capsule is inside an object.
       const steps = Array.from({ length: 31 }, (_, i) => 0.1 + (i / 30) * 0.8);
       return steps.some((progress) => {
-        const pose = { position: new Vector3(), direction: new Vector3() };
-        placeOnRoute(legs, progress * curve.getLength(), pose);
+        const pose = {
+          position: new Vector3(),
+          direction: new Vector3(),
+          scale: 0,
+        };
+        poseOnLeg(leg, progress, pose);
         const reach = furthestOut(path, pose.position, pose.direction);
         return reach > TUBES.radius[lanes];
       });

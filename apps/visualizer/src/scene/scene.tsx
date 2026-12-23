@@ -11,6 +11,14 @@ import {
 import { type Mesh, type OrthographicCamera as Camera, Vector3 } from 'three';
 import { CAMERA } from '../tuning/camera.js';
 import { CAPSULES } from '../tuning/capsules.js';
+import {
+  cruiseDuration,
+  type Easing,
+  even,
+  reversed,
+  suction,
+} from '../engine/easing.js';
+import type { Leg, Pose } from '../engine/leg.js';
 import { WORLD } from '../simulator/world.js';
 import { LABELS } from '../tuning/labels.js';
 import { LAYOUT, type LayoutItem } from '../tuning/layout.js';
@@ -23,7 +31,7 @@ import { CircuitsContext } from './circuits-context.js';
 import { fitView } from './fit-view.js';
 import { Glass } from './glass.js';
 import { labelsOf } from './labels.js';
-import { placeOnRoute } from './route.js';
+import { poseOnRoute } from './route.js';
 import { SHAPES } from './shapes.js';
 import { socketsOf } from './sockets.js';
 import { tubeCurve } from './tube-curve.js';
@@ -237,6 +245,8 @@ function GlassTube({
 interface Way {
   tube: Tube;
   backwards?: boolean;
+  /** Where on this leg the capsule stands still. Elsewhere it is at speed. */
+  rest?: 'start' | 'end';
 }
 
 function tubeOf(id: string): Tube {
@@ -250,22 +260,36 @@ const KITCHEN = tubeOf('sorter:out:bakery-kitchen>bakery-kitchen:hatch');
 // The ways of the two capsules, until the events decide.
 /** Delivered: from a station to a building. */
 const THERE: readonly Way[] = [
-  { tube: tubeOf('bakery:out>sorter:in:bakery') },
-  { tube: KITCHEN },
+  { tube: tubeOf('bakery:out>sorter:in:bakery'), rest: 'start' },
+  { tube: KITCHEN, rest: 'end' },
 ];
 /** Refused: back through the same tube, and on to the loop. */
 const BACK: readonly Way[] = [
-  { tube: KITCHEN, backwards: true },
+  { tube: KITCHEN, backwards: true, rest: 'start' },
   { tube: tubeOf('sorter:out:loop>loop:in') },
 ];
 
 /** How a capsule stands before it is turned: along the y axis. */
 const STANDING = new Vector3(0, 1, 0);
 
+/** Pulled away from where it rests, and slowing down towards it. */
+function easingFor(rest: Way['rest'], amount: number): Easing {
+  if (rest === undefined) return even;
+  return rest === 'start' ? suction(amount) : reversed(suction(amount));
+}
+
 /** One capsule, going the same way over and over. */
 function Capsule({ way, color }: { way: readonly Way[]; color: string }) {
-  const { speed, size, lane, glow } = useControls('Capsule', {
-    speed: { value: CAPSULES.speed, min: 0, max: 20, step: 0.5 },
+  const {
+    speed,
+    suction: pull,
+    size,
+    lane,
+    glow,
+  } = useControls('Capsule', {
+    // Not 0, at which a trip would never end.
+    speed: { value: CAPSULES.speed, min: 0.5, max: 20, step: 0.5 },
+    suction: { value: CAPSULES.suction, min: 0, max: 1, step: 0.05 },
     size: { value: CAPSULES.size, min: 0.05, max: 0.6, step: 0.01 },
     lane: { value: CAPSULES.lane, min: 0, max: 0.3, step: 0.005 },
     glow: { value: CAPSULES.glow, min: 0, max: 2, step: 0.05 },
@@ -274,15 +298,30 @@ function Capsule({ way, color }: { way: readonly Way[]; color: string }) {
   const { handle } = useControls('Tubes', HANDLE_CONTROL);
   const legs = useMemo(
     () =>
-      way.map(({ tube: { from, to, lanes }, backwards }) => ({
-        curve: tubeCurve(from, to, handle),
-        lane: lanes === 2 ? lane : 0,
-        backwards,
-      })),
-    [way, handle, lane],
+      way.map(({ tube: { from, to, lanes }, backwards, rest }): Leg => {
+        const curve = tubeCurve(from, to, handle);
+        return {
+          curve,
+          backwards,
+          lane: lanes === 2 ? lane : 0,
+          duration: cruiseDuration(
+            curve.getLength(),
+            speed,
+            rest === undefined ? 0 : pull,
+          ),
+          easing: easingFor(rest, pull),
+          appear: rest === 'start' ? CAPSULES.appear : 0,
+          disappear: rest === 'end' ? CAPSULES.appear : 0,
+        };
+      }),
+    [way, handle, lane, speed, pull],
   );
   const ref = useRef<Mesh>(null);
-  const [direction] = useState(() => new Vector3());
+  const [pose] = useState((): Pose => ({
+    position: new Vector3(),
+    direction: new Vector3(),
+    scale: 1,
+  }));
 
   // Where it is follows from the time alone, not from where it was a frame
   // ago: a slow device draws fewer positions, but the same journey. The mesh
@@ -290,11 +329,12 @@ function Capsule({ way, color }: { way: readonly Way[]; color: string }) {
   useFrame(({ clock }) => {
     const mesh = ref.current;
     if (mesh === null) return;
-    const { position } = mesh;
-    placeOnRoute(legs, clock.elapsedTime * speed, { position, direction });
+    poseOnRoute(legs, clock.elapsedTime, pose);
+    mesh.position.copy(pose.position);
+    mesh.scale.setScalar(pose.scale);
     // The shortest turn from standing to the direction of travel. It may also
     // roll the capsule around its length, which cannot be seen: it is round.
-    mesh.quaternion.setFromUnitVectors(STANDING, direction);
+    mesh.quaternion.setFromUnitVectors(STANDING, pose.direction);
   });
 
   return (

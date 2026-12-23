@@ -1,6 +1,13 @@
 export const CAPSULES = {
-  /** In world units per second. */
+  /** In world units per second, once it is done speeding up. */
   speed: 3,
+  /**
+   * The share of a trip's time that it takes to get from rest to full speed,
+   * and at a hatch from full speed to rest. 0 is at once.
+   */
+  suction: 0.35,
+  /** How long it takes to grow at a station and to shrink at a hatch, in s. */
+  appear: 0.15,
   /**
    * How wide a capsule is. It fits a tube with one lane, and two of them fit
    * side by side in a tube with two.
