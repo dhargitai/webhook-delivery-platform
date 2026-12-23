@@ -45,6 +45,8 @@ export const PALETTE = {
 
   /** The first of the vivid ones: a capsule on its first attempt. */
   capsule: '#8fe9ff',
+  /** One that a building refused. */
+  capsuleRefused: '#ff6a3d',
   /** What the lamps say about a circuit. */
   circuitOpen: '#ff1205',
   circuitHalfOpen: '#ff8c00',

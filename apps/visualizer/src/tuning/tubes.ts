@@ -17,5 +17,5 @@ export const TUBES = {
   /** How many flat sides go around it. */
   sides: 12,
   /** 0 cannot be seen, and nothing can be seen through 1. */
-  opacity: 0.25,
+  opacity: 0.3,
 } as const;

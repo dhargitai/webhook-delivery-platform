@@ -8,7 +8,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
-import type { Mesh, OrthographicCamera as Camera } from 'three';
+import { type Mesh, type OrthographicCamera as Camera, Vector3 } from 'three';
 import { CAMERA } from '../tuning/camera.js';
 import { CAPSULES } from '../tuning/capsules.js';
 import { WORLD } from '../simulator/world.js';
@@ -23,7 +23,7 @@ import { CircuitsContext } from './circuits-context.js';
 import { fitView } from './fit-view.js';
 import { Glass } from './glass.js';
 import { labelsOf } from './labels.js';
-import { pointOnRoute } from './route.js';
+import { placeOnRoute } from './route.js';
 import { SHAPES } from './shapes.js';
 import { socketsOf } from './sockets.js';
 import { tubeCurve } from './tube-curve.js';
@@ -234,48 +234,78 @@ function GlassTube({
   );
 }
 
-/** The way of the one capsule, until the events decide. */
-const ROUTE = [
-  'bakery:out>sorter:in:bakery',
-  'sorter:out:bakery-kitchen>bakery-kitchen:hatch',
-].map((id) => {
+interface Way {
+  tube: Tube;
+  backwards?: boolean;
+}
+
+function tubeOf(id: string): Tube {
   const tube = TUBE_LIST.find((candidate) => candidate.id === id);
   if (tube === undefined) throw new Error(`no tube ${id}`);
   return tube;
-});
+}
+
+const KITCHEN = tubeOf('sorter:out:bakery-kitchen>bakery-kitchen:hatch');
+
+// The ways of the two capsules, until the events decide.
+/** Delivered: from a station to a building. */
+const THERE: readonly Way[] = [
+  { tube: tubeOf('bakery:out>sorter:in:bakery') },
+  { tube: KITCHEN },
+];
+/** Refused: back through the same tube, and on to the loop. */
+const BACK: readonly Way[] = [
+  { tube: KITCHEN, backwards: true },
+  { tube: tubeOf('sorter:out:loop>loop:in') },
+];
+
+/** How a capsule stands before it is turned: along the y axis. */
+const STANDING = new Vector3(0, 1, 0);
 
 /** One capsule, going the same way over and over. */
-function Capsule() {
-  const { speed, size } = useControls('Capsule', {
+function Capsule({ way, color }: { way: readonly Way[]; color: string }) {
+  const { speed, size, lane, glow } = useControls('Capsule', {
     speed: { value: CAPSULES.speed, min: 0, max: 20, step: 0.5 },
     size: { value: CAPSULES.size, min: 0.05, max: 0.6, step: 0.01 },
+    lane: { value: CAPSULES.lane, min: 0, max: 0.3, step: 0.005 },
+    glow: { value: CAPSULES.glow, min: 0, max: 2, step: 0.05 },
   });
   // The tubes' own control, so that the capsule keeps to their path.
   const { handle } = useControls('Tubes', HANDLE_CONTROL);
-  const curves = useMemo(
-    () => ROUTE.map(({ from, to }) => tubeCurve(from, to, handle)),
-    [handle],
+  const legs = useMemo(
+    () =>
+      way.map(({ tube: { from, to, lanes }, backwards }) => ({
+        curve: tubeCurve(from, to, handle),
+        lane: lanes === 2 ? lane : 0,
+        backwards,
+      })),
+    [way, handle, lane],
   );
-  const mesh = useRef<Mesh>(null);
+  const ref = useRef<Mesh>(null);
+  const [direction] = useState(() => new Vector3());
 
   // Where it is follows from the time alone, not from where it was a frame
   // ago: a slow device draws fewer positions, but the same journey. The mesh
   // is moved directly, so React has nothing to render.
   useFrame(({ clock }) => {
-    if (mesh.current === null) return;
-    pointOnRoute(curves, clock.elapsedTime * speed, mesh.current.position);
+    const mesh = ref.current;
+    if (mesh === null) return;
+    const { position } = mesh;
+    placeOnRoute(legs, clock.elapsedTime * speed, { position, direction });
+    // The shortest turn from standing to the direction of travel. It may also
+    // roll the capsule around its length, which cannot be seen: it is round.
+    mesh.quaternion.setFromUnitVectors(STANDING, direction);
   });
 
   return (
-    <mesh ref={mesh}>
+    <mesh ref={ref}>
       {/* The radius, the length without the round ends, then the detail of an
           end and the number of sides. */}
       <capsuleGeometry args={[size / 2, size * (CAPSULES.length - 1), 8, 16]} />
-      {/* Its own light, on top of what falls on it: bright, but not flat. */}
       <meshStandardMaterial
-        color={PALETTE.capsule}
-        emissive={PALETTE.capsule}
-        emissiveIntensity={0.6}
+        color={color}
+        emissive={color}
+        emissiveIntensity={glow}
       />
     </mesh>
   );
@@ -366,7 +396,8 @@ export function Scene({ circuits }: { circuits: ShownCircuits }) {
             ))}
           </CircuitsContext>
           <Tubes />
-          <Capsule />
+          <Capsule way={THERE} color={PALETTE.capsule} />
+          <Capsule way={BACK} color={PALETTE.capsuleRefused} />
           <Sockets />
           <Labels />
         </Canvas>
