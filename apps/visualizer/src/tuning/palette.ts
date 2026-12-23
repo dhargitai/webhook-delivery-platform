@@ -43,7 +43,9 @@ export const PALETTE = {
   /** For the less important part of a label. */
   labelMuted: '#8f98ab',
 
-  /** The first of the vivid ones: what the lamps say about a circuit. */
+  /** The first of the vivid ones: a capsule on its first attempt. */
+  capsule: '#8fe9ff',
+  /** What the lamps say about a circuit. */
   circuitOpen: '#ff1205',
   circuitHalfOpen: '#ff8c00',
 } as const;

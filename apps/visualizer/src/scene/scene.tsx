@@ -1,8 +1,10 @@
 import { Html, Line, OrthographicCamera } from '@react-three/drei';
-import { Canvas, useThree } from '@react-three/fiber';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Leva, useControls } from 'leva';
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
+import type { Mesh } from 'three';
 import { CAMERA } from '../tuning/camera.js';
+import { CAPSULES } from '../tuning/capsules.js';
 import { WORLD } from '../simulator/world.js';
 import { LABELS } from '../tuning/labels.js';
 import { LAYOUT, type LayoutItem } from '../tuning/layout.js';
@@ -15,6 +17,7 @@ import { CircuitsContext } from './circuits-context.js';
 import { fitView } from './fit-view.js';
 import { Glass } from './glass.js';
 import { labelsOf } from './labels.js';
+import { pointOnRoute } from './route.js';
 import { SHAPES } from './shapes.js';
 import { socketsOf } from './sockets.js';
 import { tubeCurve } from './tube-curve.js';
@@ -146,10 +149,14 @@ function Sockets() {
 
 const TUBE_LIST = tubesOf(LAYOUT);
 
+const HANDLE_CONTROL = {
+  handle: { value: TUBES.handle, min: 0, max: 1.5, step: 0.05 },
+};
+
 /** Every tube of the layout, sharing one set of controls. */
 function Tubes() {
   const { oneLane, twoLanes, ...look } = useControls('Tubes', {
-    handle: { value: TUBES.handle, min: 0, max: 1.5, step: 0.05 },
+    ...HANDLE_CONTROL,
     oneLane: { value: TUBES.radius[1], min: 0.05, max: 0.6, step: 0.005 },
     twoLanes: { value: TUBES.radius[2], min: 0.05, max: 0.6, step: 0.005 },
     segments: { value: TUBES.segments, min: 1, max: 128, step: 1 },
@@ -197,6 +204,53 @@ function GlassTube({
         <Line points={curve.getPoints(40)} color="#7fd4ff" lineWidth={3} />
       )}
     </>
+  );
+}
+
+/** The way of the one capsule, until the events decide. */
+const ROUTE = [
+  'bakery:out>sorter:in:bakery',
+  'sorter:out:bakery-kitchen>bakery-kitchen:hatch',
+].map((id) => {
+  const tube = TUBE_LIST.find((candidate) => candidate.id === id);
+  if (tube === undefined) throw new Error(`no tube ${id}`);
+  return tube;
+});
+
+/** One capsule, going the same way over and over. */
+function Capsule() {
+  const { speed, size } = useControls('Capsule', {
+    speed: { value: CAPSULES.speed, min: 0, max: 20, step: 0.5 },
+    size: { value: CAPSULES.size, min: 0.05, max: 0.6, step: 0.01 },
+  });
+  // The tubes' own control, so that the capsule keeps to their path.
+  const { handle } = useControls('Tubes', HANDLE_CONTROL);
+  const curves = useMemo(
+    () => ROUTE.map(({ from, to }) => tubeCurve(from, to, handle)),
+    [handle],
+  );
+  const mesh = useRef<Mesh>(null);
+
+  // Where it is follows from the time alone, not from where it was a frame
+  // ago: a slow device draws fewer positions, but the same journey. The mesh
+  // is moved directly, so React has nothing to render.
+  useFrame(({ clock }) => {
+    if (mesh.current === null) return;
+    pointOnRoute(curves, clock.elapsedTime * speed, mesh.current.position);
+  });
+
+  return (
+    <mesh ref={mesh}>
+      {/* The radius, the length without the round ends, then the detail of an
+          end and the number of sides. */}
+      <capsuleGeometry args={[size / 2, size * (CAPSULES.length - 1), 8, 16]} />
+      {/* Its own light, on top of what falls on it: bright, but not flat. */}
+      <meshStandardMaterial
+        color={PALETTE.capsule}
+        emissive={PALETTE.capsule}
+        emissiveIntensity={0.6}
+      />
+    </mesh>
   );
 }
 
@@ -264,6 +318,7 @@ export function Scene({ circuits }: { circuits: ShownCircuits }) {
           ))}
         </CircuitsContext>
         <Tubes />
+        <Capsule />
         <Sockets />
         <Labels />
       </Canvas>
