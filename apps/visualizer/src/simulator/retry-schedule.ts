@@ -14,10 +14,11 @@ const MIN_WAIT_MS = 3_500;
 
 /**
  * How many times faster than production retries run, unless told otherwise. A
- * delivery that never gets through then reaches the dead-letter queue after
- * about 45 s of waiting for retries alone, and the last two waits visibly grow.
+ * delivery that never gets through then takes about 40 s to the dead-letter
+ * queue, which a viewer still waits for. Only the last two of its waits are
+ * longer than the shortest one.
  */
-export const DEFAULT_TIME_SCALE = 2_000;
+export const DEFAULT_TIME_SCALE = 4_000;
 
 /**
  * The platform's retry policy, its waits divided by `timeScale`. How long an

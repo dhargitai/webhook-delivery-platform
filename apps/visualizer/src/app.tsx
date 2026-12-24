@@ -32,7 +32,7 @@ export function App({ openStory }: { openStory: OpenStory }) {
         <input
           type="range"
           min={10}
-          max={4000}
+          max={8000}
           step={10}
           value={timeScale}
           onChange={(event) => setTimeScale(Number(event.target.value))}
