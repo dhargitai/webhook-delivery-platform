@@ -55,6 +55,17 @@ describe('StoryRunner', () => {
     expect([...before, ...pass(5_000)]).toEqual(storyUntil(10_000));
   });
 
+  it('tells its own time, which a pause and the speed change', () => {
+    const { runner, pass } = start();
+    runner.handle({ type: 'setSpeed', speed: 4 });
+    pass(1_000);
+    expect(runner.time).toEqual({ now: 4_000, speed: 4 });
+
+    runner.handle({ type: 'setSpeed', speed: 0 });
+    pass(1_000);
+    expect(runner.time).toEqual({ now: 4_000, speed: 0 });
+  });
+
   it('skips what it slept through, beyond a second, instead of catching up', () => {
     const { pass, sleep } = start();
     const events = pass(5_000);

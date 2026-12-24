@@ -16,6 +16,7 @@ import { LAYOUT, type LayoutItem } from '../tuning/layout.js';
 import { MOON, SKY } from '../tuning/lights.js';
 import { PALETTE } from '../tuning/palette.js';
 import { TUBES } from '../tuning/tubes.js';
+import type { PlaybackClock } from '../playback/playback-clock.js';
 import type { ShownCircuits } from '../playback/shown-circuits.js';
 import { FrameMeter } from '../stats/frame-meter.js';
 import { cameraAxes, cameraPosition } from './camera-position.js';
@@ -26,6 +27,7 @@ import { fitView } from './fit-view.js';
 import { FrameReadout, FrameTimer } from './frame-stats.js';
 import { Glass } from './glass.js';
 import { labelsOf } from './labels.js';
+import { PlaybackContext, PlaybackDriver } from './playback.js';
 import { SHAPES } from './shapes.js';
 import { socketsOf } from './sockets.js';
 import { tubeCurve } from './tube-curve.js';
@@ -293,7 +295,13 @@ function Labels() {
 const PANEL_FOLDED = window.innerWidth < 600;
 
 /** The post office, drawn from the layout, with lights that follow `circuits`. */
-export function Scene({ circuits }: { circuits: ShownCircuits }) {
+export function Scene({
+  circuits,
+  playback,
+}: {
+  circuits: ShownCircuits;
+  playback: PlaybackClock;
+}) {
   const [visitor] = useState(() => new VisitorView(CAMERA.maxZoom));
   const [meter] = useState(() => new FrameMeter(1_000));
   const zoomedIn = useSyncExternalStore(visitor.subscribe, visitor.isZoomedIn);
@@ -329,7 +337,10 @@ export function Scene({ circuits }: { circuits: ShownCircuits }) {
             ))}
           </CircuitsContext>
           <Tubes />
-          <Traffic />
+          <PlaybackContext value={playback}>
+            <PlaybackDriver />
+            <Traffic />
+          </PlaybackContext>
           <Sockets />
           <Labels />
           <FrameTimer meter={meter} />

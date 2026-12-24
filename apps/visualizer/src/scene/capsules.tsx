@@ -1,6 +1,6 @@
 import { useFrame } from '@react-three/fiber';
 import { useControls } from 'leva';
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Color,
   type InstancedMesh,
@@ -15,6 +15,7 @@ import { CAPSULES } from '../tuning/capsules.js';
 import { PALETTE } from '../tuning/palette.js';
 import { CapsuleShape, type Look } from './capsule-shape.js';
 import { type CrowdMember, crowdOf, poseInCrowd } from './crowd.js';
+import { PlaybackContext } from './playback.js';
 import { type ShaderCapsule, ShaderCapsules } from './shader-capsules.js';
 import { HANDLE_CONTROL } from './tube-list.js';
 import type { CurveTexture } from './use-curve-texture.js';
@@ -217,6 +218,7 @@ function Capsule({
   size,
   glow,
 }: CapsuleProps) {
+  const clock = useContext(PlaybackContext);
   const ref = useRef<Mesh>(null);
   const [pose] = useState(newPose);
   const tinted = useMemo(
@@ -227,10 +229,10 @@ function Capsule({
   // Where it is follows from the time alone, not from where it was a frame
   // ago: a slow device draws fewer positions, but the same journey. The mesh
   // is moved directly, so React has nothing to render.
-  useFrame(({ clock }) => {
+  useFrame(() => {
     const mesh = ref.current;
     if (mesh === null) return;
-    poseInCrowd(legs, member, spread, clock.elapsedTime, pose);
+    poseInCrowd(legs, member, spread, clock.seconds, pose);
     mesh.position.copy(pose.position);
     mesh.scale.setScalar(pose.scale);
     // The shortest turn from standing to the direction of travel. It may also
@@ -271,6 +273,7 @@ function InstancedCrowd({
   size,
   glow,
 }: InstancedCrowdProps) {
+  const clock = useContext(PlaybackContext);
   const ref = useRef<InstancedMesh>(null);
   // Used again for each capsule, so that a frame makes no garbage.
   const [pose] = useState(newPose);
@@ -290,13 +293,13 @@ function InstancedCrowd({
     if (mesh.instanceColor !== null) mesh.instanceColor.needsUpdate = true;
   }, [members]);
 
-  useFrame(({ clock }) => {
+  useFrame(() => {
     const mesh = ref.current;
     if (mesh === null) return;
     members.forEach((member, i) => {
       const legs = routes[i % routes.length];
       if (legs === undefined) return;
-      poseInCrowd(legs, member, spread, clock.elapsedTime, pose);
+      poseInCrowd(legs, member, spread, clock.seconds, pose);
       turn.setFromUnitVectors(STANDING, pose.direction);
       // One matrix holds all three: place, turn and size.
       matrix.compose(pose.position, turn, scale.setScalar(pose.scale));

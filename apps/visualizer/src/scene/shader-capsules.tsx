@@ -1,5 +1,5 @@
 import { useFrame } from '@react-three/fiber';
-import { useEffect, useMemo, useState } from 'react';
+import { useContext, useEffect, useMemo, useState } from 'react';
 import {
   CapsuleGeometry,
   Color,
@@ -14,6 +14,7 @@ import { POSE_ON_LEG } from '../engine/leg-shader.js';
 import { CAPSULES } from '../tuning/capsules.js';
 import { PALETTE } from '../tuning/palette.js';
 import { type Journey, LoopingLegs } from './looping-legs.js';
+import { PlaybackContext } from './playback.js';
 import type { CurveTexture } from './use-curve-texture.js';
 
 /** What a capsule can say with its colour, in the order the shader knows. */
@@ -170,8 +171,9 @@ export function ShaderCapsules({
     },
   );
 
-  useFrame(({ clock }) => {
-    const now = clock.elapsedTime;
+  const clock = useContext(PlaybackContext);
+  useFrame(() => {
+    const now = clock.seconds;
     if (legs.update(now) > 0) legAttribute.needsUpdate = true;
     uniforms.uTime.value = now;
     uniforms.uCurves.value = curves.points;

@@ -1,4 +1,5 @@
 import type { VizEvent } from '../contract/viz-event.js';
+import type { StoryTime } from '../sources/event-source.js';
 import type { EndpointBehaviour } from './behaviour.js';
 import { Simulator } from './simulator.js';
 
@@ -44,6 +45,11 @@ export class StoryRunner {
   }) {
     this.simulator = new Simulator({ seed, timeScale });
     this.lastTick = startedAt;
+  }
+
+  /** Where the story was at the last tick, and how fast it goes on. */
+  get time(): StoryTime {
+    return { now: this.storyMs, speed: this.speed };
   }
 
   /** What happened since the last tick; `now` is the viewer's clock, in ms. */

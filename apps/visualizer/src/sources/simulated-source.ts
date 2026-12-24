@@ -1,5 +1,4 @@
-import type { VizEvent } from '../contract/viz-event.js';
-import type { WorkerMessage } from '../simulator/worker.js';
+import type { StoryMessage, WorkerMessage } from '../simulator/worker.js';
 import type { OpenStory } from './event-source.js';
 
 /**
@@ -15,12 +14,18 @@ export const openSimulatedSource: OpenStory = ({ seed, timeScale }) => {
   const post = (message: WorkerMessage) => worker.postMessage(message);
   post({ type: 'start', seed, timeScale });
 
+  const onEach = (use: (message: StoryMessage) => void) => {
+    const listener = ({ data }: MessageEvent<StoryMessage>) => use(data);
+    worker.addEventListener('message', listener);
+    return () => worker.removeEventListener('message', listener);
+  };
+
   return {
-    subscribe(listener) {
-      const onMessage = ({ data }: MessageEvent<VizEvent[]>) => listener(data);
-      worker.addEventListener('message', onMessage);
-      return () => worker.removeEventListener('message', onMessage);
-    },
+    subscribe: (listener) =>
+      onEach(({ events }) => {
+        if (events.length > 0) listener(events);
+      }),
+    followTime: (listener) => onEach(({ time }) => listener(time)),
     send: post,
     close: () => worker.terminate(),
   };

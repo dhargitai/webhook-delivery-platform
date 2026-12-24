@@ -22,6 +22,9 @@ export class LoopingLegs {
   /** When the leg of each capsule ends. All have one to write at first. */
   private readonly ends: Float64Array;
 
+  /** When it was last asked. */
+  private last = -Infinity;
+
   constructor(private readonly journeys: readonly Journey[]) {
     this.data = new Float32Array(journeys.length * LEG_STRIDE);
     this.ends = new Float64Array(journeys.length).fill(-Infinity);
@@ -29,6 +32,9 @@ export class LoopingLegs {
 
   /** Writes the legs that began since the last call, and tells how many. */
   update(now: number): number {
+    // Another story has begun, and its time starts again: nothing holds.
+    if (now < this.last) this.ends.fill(-Infinity);
+    this.last = now;
     let written = 0;
     this.journeys.forEach(({ stops, legs, ahead }, i) => {
       if (now < (this.ends[i] ?? 0)) return;

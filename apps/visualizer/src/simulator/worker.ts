@@ -1,10 +1,18 @@
+import type { VizEvent } from '../contract/viz-event.js';
+import type { StoryTime } from '../sources/event-source.js';
 import { type StoryCommand, StoryRunner } from './story-runner.js';
 
 /** What the page sends: `start` once, first, then any commands. */
 export type WorkerMessage =
   { type: 'start'; seed: number; timeScale: number } | StoryCommand;
 
-/** How often a batch of events goes to the page, in ms. */
+/** What the page gets with every tick, also when nothing happened. */
+export interface StoryMessage {
+  events: VizEvent[];
+  time: StoryTime;
+}
+
+/** How often the page gets one, in ms. */
 const TICK_MS = 100;
 
 let runner: StoryRunner | undefined;
@@ -16,8 +24,9 @@ function start(seed: number, timeScale: number): StoryRunner {
     startedAt: performance.now(),
   });
   setInterval(() => {
-    const batch = story.tick(performance.now());
-    if (batch.length > 0) self.postMessage(batch);
+    const events = story.tick(performance.now());
+    const message: StoryMessage = { events, time: story.time };
+    self.postMessage(message);
   }, TICK_MS);
   return story;
 }

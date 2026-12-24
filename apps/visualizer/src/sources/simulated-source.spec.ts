@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VizEvent } from '../contract/viz-event.js';
+import type { StoryMessage } from '../simulator/worker.js';
 import { openSimulatedSource } from './simulated-source.js';
 
 /** The page's end of a worker; jsdom has none. */
@@ -21,8 +22,9 @@ class FakeWorker extends EventTarget {
     this.terminated = true;
   }
 
-  sends(batch: VizEvent[]): void {
-    this.dispatchEvent(new MessageEvent('message', { data: batch }));
+  sends(events: VizEvent[], now = 0): void {
+    const data: StoryMessage = { events, time: { now, speed: 1 } };
+    this.dispatchEvent(new MessageEvent('message', { data }));
   }
 }
 
@@ -74,6 +76,22 @@ describe('openSimulatedSource', () => {
 
     expect(first).toEqual([[EVENT]]);
     expect(second).toEqual([[EVENT], [EVENT]]);
+  });
+
+  it('tells the time in quiet moments too, without an empty batch', () => {
+    const { source, worker } = open();
+    const batches: VizEvent[][] = [];
+    const times: number[] = [];
+    source.subscribe((batch) => batches.push(batch));
+    const unfollow = source.followTime(({ now }) => times.push(now));
+
+    worker.sends([], 100);
+    worker.sends([EVENT], 200);
+    unfollow();
+    worker.sends([], 300);
+
+    expect(batches).toEqual([[EVENT]]);
+    expect(times).toEqual([100, 200]);
   });
 
   it('stops the worker when closed', () => {

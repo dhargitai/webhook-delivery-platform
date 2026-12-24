@@ -49,6 +49,15 @@ describe('LoopingLegs', () => {
     expect(written(legs, 1)).toEqual([3, 2, 9, JOURNEY.stops[1]!.code]);
   });
 
+  it('starts over when time does, as it does with another story', () => {
+    const legs = new LoopingLegs([JOURNEY]);
+    legs.update(600);
+
+    expect(legs.update(1)).toBe(1);
+
+    expect(written(legs, 0)).toEqual([0, 4, 7, JOURNEY.stops[0]!.code]);
+  });
+
   it('catches up after a long pause, such as a hidden tab', () => {
     const legs = new LoopingLegs([JOURNEY]);
     legs.update(0);
