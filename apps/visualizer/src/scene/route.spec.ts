@@ -2,7 +2,7 @@ import { LineCurve3, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { even } from '../engine/easing.js';
 import type { Leg } from '../engine/leg.js';
-import { poseOnRoute } from './route.js';
+import { legAt, poseOnRoute } from './route.js';
 
 /** 4 seconds, then a gap in space, then 2 seconds. */
 const LEGS: Leg[] = [
@@ -25,6 +25,18 @@ function positionAt(legs: readonly Leg[], seconds: number): number[] {
   poseOnRoute(legs, seconds, pose);
   return pose.position.toArray();
 }
+
+describe('legAt', () => {
+  it('tells which leg it is on, and for how long', () => {
+    expect(legAt(LEGS, 3)).toEqual({ index: 0, elapsed: 3 });
+    expect(legAt(LEGS, 5)).toEqual({ index: 1, elapsed: 1 });
+    expect(legAt(LEGS, 6 + 5)).toEqual({ index: 1, elapsed: 1 });
+  });
+
+  it('starts a leg at the moment the one before it ends', () => {
+    expect(legAt(LEGS, 4)).toEqual({ index: 1, elapsed: 0 });
+  });
+});
 
 describe('poseOnRoute', () => {
   it('goes on with the next leg when one is over', () => {

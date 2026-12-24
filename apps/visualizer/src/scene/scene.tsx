@@ -32,6 +32,7 @@ import { tubeCurve } from './tube-curve.js';
 import { HANDLE_CONTROL, TUBE_LIST } from './tube-list.js';
 import type { Tube } from './tubes.js';
 import { add, scale } from './vector.js';
+import { useCurveTexture } from './use-curve-texture.js';
 import { useVisitorGestures } from './visitor-gestures.js';
 import { VisitorView } from './visitor-view.js';
 import { ZoomButtons } from './zoom-buttons.js';
@@ -231,6 +232,17 @@ function GlassTube({
   );
 }
 
+/** All that goes through the tubes, by way of one texture with their paths. */
+function Traffic() {
+  const curves = useCurveTexture();
+  return (
+    <>
+      <Capsules curves={curves} />
+      <CurveCheck curves={curves} />
+    </>
+  );
+}
+
 const LABEL_LIST = labelsOf(LAYOUT, WORLD);
 
 /**
@@ -317,8 +329,7 @@ export function Scene({ circuits }: { circuits: ShownCircuits }) {
             ))}
           </CircuitsContext>
           <Tubes />
-          <Capsules />
-          <CurveCheck />
+          <Traffic />
           <Sockets />
           <Labels />
           <FrameTimer meter={meter} />

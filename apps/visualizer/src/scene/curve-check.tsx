@@ -1,15 +1,8 @@
 import { useControls } from 'leva';
-import { useEffect, useMemo } from 'react';
+import { useMemo } from 'react';
 import { Vector3 } from 'three';
-import {
-  type CurveSamples,
-  curveTexture,
-  sampleCurves,
-} from '../engine/curve-samples.js';
-import { CURVES } from '../tuning/curves.js';
-import { LAYOUT } from '../tuning/layout.js';
-import { curveRows } from './curve-rows.js';
-import { HANDLE_CONTROL } from './tube-list.js';
+import type { CurveSamples } from '../engine/curve-samples.js';
+import type { CurveTexture } from './use-curve-texture.js';
 
 /**
  * A colour for a place: x is red, y (up) is green and z is blue, each from
@@ -83,30 +76,26 @@ const ON_TOP = { depthTest: false, depthWrite: false, transparent: true };
  * image, with a stripe per path, and as the paths that a shader reads from it.
  * If these are not in the tubes, the texture is wrong.
  */
-export function CurveCheck() {
-  const { handle } = useControls('Tubes', HANDLE_CONTROL);
-  const { samples, panel, paths } = useControls('Curve texture', {
-    samples: { value: CURVES.samples, min: 2, max: 256, step: 1 },
+export function CurveCheck({
+  curves: { samples, texture },
+}: {
+  curves: CurveTexture;
+}) {
+  const { panel, paths } = useControls('Curve texture', {
     panel: true,
     paths: true,
   });
-  const { texture, uniforms, pixels } = useMemo(() => {
-    const curves = curveRows(LAYOUT, handle).map(({ curve }) => curve);
-    const sampled = sampleCurves(curves, samples);
-    const made = curveTexture(sampled);
-    const { lowest, highest } = boundsOf(sampled);
+  const { uniforms, pixels } = useMemo(() => {
+    const { lowest, highest } = boundsOf(samples);
     return {
-      texture: made,
       uniforms: {
-        uCurves: { value: made },
+        uCurves: { value: texture },
         uLowest: { value: lowest },
         uHighest: { value: highest },
       },
-      pixels: segmentsOf(sampled),
+      pixels: segmentsOf(samples),
     };
-  }, [handle, samples]);
-  // Three.js does not know when a texture is no longer needed.
-  useEffect(() => () => texture.dispose(), [texture]);
+  }, [samples, texture]);
 
   return (
     <>
@@ -124,7 +113,7 @@ export function CurveCheck() {
       {paths && (
         // Three.js would look for these where their pixel numbers say.
         <lineSegments frustumCulled={false} renderOrder={1}>
-          <bufferGeometry key={samples}>
+          <bufferGeometry key={samples.perCurve}>
             <bufferAttribute attach="attributes-position" args={[pixels, 3]} />
           </bufferGeometry>
           <shaderMaterial

@@ -9,98 +9,18 @@ import {
   Quaternion,
   Vector3,
 } from 'three';
-import {
-  cruiseDuration,
-  type Easing,
-  even,
-  reversed,
-  suction,
-} from '../engine/easing.js';
 import type { Leg, Pose } from '../engine/leg.js';
-import { WORLD } from '../simulator/world.js';
 import { CAPSULES } from '../tuning/capsules.js';
 import { PALETTE } from '../tuning/palette.js';
+import { CapsuleShape, type Look } from './capsule-shape.js';
 import { type CrowdMember, crowdOf, poseInCrowd } from './crowd.js';
-import { tubeCurve } from './tube-curve.js';
-import { HANDLE_CONTROL, TUBE_LIST } from './tube-list.js';
-import type { Tube } from './tubes.js';
-
-interface Way {
-  tube: Tube;
-  backwards?: boolean;
-  /** Where on this leg the capsule stands still. Elsewhere it is at speed. */
-  rest?: 'start' | 'end';
-}
-
-function tubeOf(id: string): Tube {
-  const tube = TUBE_LIST.find((candidate) => candidate.id === id);
-  if (tube === undefined) throw new Error(`no tube ${id}`);
-  return tube;
-}
-
-const KITCHEN = tubeOf('sorter:out:bakery-kitchen>bakery-kitchen:hatch');
-
-// The ways of the first two capsules, until the events decide.
-/** Delivered: from a station to a building. */
-const THERE: readonly Way[] = [
-  { tube: tubeOf('bakery:out>sorter:in:bakery'), rest: 'start' },
-  { tube: KITCHEN, rest: 'end' },
-];
-/** Refused: back through the same tube, and on to the loop. */
-const BACK: readonly Way[] = [
-  { tube: KITCHEN, backwards: true, rest: 'start' },
-  { tube: tubeOf('sorter:out:loop>loop:in') },
-];
+import { ShaderCapsule } from './shader-capsule.js';
+import { HANDLE_CONTROL } from './tube-list.js';
+import type { CurveTexture } from './use-curve-texture.js';
+import { BACK, CROWD_WAYS, legsOf, THERE } from './ways.js';
 
 /** How a capsule stands before it is turned: along the y axis. */
 const STANDING = new Vector3(0, 1, 0);
-
-/** Pulled away from where it rests, and slowing down towards it. */
-function easingFor(rest: Way['rest'], amount: number): Easing {
-  if (rest === undefined) return even;
-  return rest === 'start' ? suction(amount) : reversed(suction(amount));
-}
-
-interface WaySettings {
-  handle: number;
-  lane: number;
-  speed: number;
-  pull: number;
-}
-
-function legsOf(
-  way: readonly Way[],
-  { handle, lane, speed, pull }: WaySettings,
-): Leg[] {
-  return way.map(({ tube: { from, to, lanes }, backwards, rest }) => {
-    const curve = tubeCurve(from, to, handle);
-    return {
-      curve,
-      backwards,
-      lane: lanes === 2 ? lane : 0,
-      duration: cruiseDuration(
-        curve.getLength(),
-        speed,
-        rest === undefined ? 0 : pull,
-      ),
-      easing: easingFor(rest, pull),
-      appear: rest === 'start' ? CAPSULES.appear : 0,
-      disappear: rest === 'end' ? CAPSULES.appear : 0,
-    };
-  });
-}
-
-/** From every station to each of its buildings, for a crowd to spread over. */
-const CROWD_WAYS: readonly (readonly Way[])[] = WORLD.tenants.flatMap(
-  ({ id, endpoints }) =>
-    endpoints.map((endpoint): Way[] => [
-      { tube: tubeOf(`${id}:out>sorter:in:${id}`), rest: 'start' },
-      {
-        tube: tubeOf(`sorter:out:${endpoint.id}>${endpoint.id}:hatch`),
-        rest: 'end',
-      },
-    ]),
-);
 
 /** The most capsules the slider offers. */
 const CROWD_MAX = 20_000;
@@ -133,7 +53,7 @@ function crowdFromAddress(): { crowd: number; method: Method; spread: number } {
 const CROWD_START = crowdFromAddress();
 
 /** Every capsule of the scene, sharing one set of controls. */
-export function Capsules() {
+export function Capsules({ curves }: { curves: CurveTexture }) {
   const {
     speed,
     suction: pull,
@@ -158,6 +78,11 @@ export function Capsules() {
     spread: { value: CROWD_START.spread, min: 0, max: 3, step: 0.05 },
   });
 
+  const { compare } = useControls('Shader', {
+    // Two more capsules, which the GPU puts where the first two are.
+    compare: true,
+  });
+
   const { there, back, crowdLegs } = useMemo(() => {
     const settings = { handle, lane, speed, pull };
     return {
@@ -173,6 +98,26 @@ export function Capsules() {
     <>
       <Capsule legs={there} color={PALETTE.capsule} {...look} />
       <Capsule legs={back} color={PALETTE.capsuleRefused} {...look} />
+      {compare && (
+        <>
+          <ShaderCapsule
+            ways={THERE}
+            legs={there}
+            pull={pull}
+            curves={curves}
+            color={PALETTE.compare}
+            {...look}
+          />
+          <ShaderCapsule
+            ways={BACK}
+            legs={back}
+            pull={pull}
+            curves={curves}
+            color={PALETTE.compare}
+            {...look}
+          />
+        </>
+      )}
       {method === 'one mesh each' &&
         members
           .slice(0, MESHES_MAX)
@@ -198,21 +143,6 @@ export function Capsules() {
         />
       )}
     </>
-  );
-}
-
-interface Look {
-  color: string;
-  size: number;
-  glow: number;
-}
-
-/** Its shape before it is moved: around the origin, along the y axis. */
-function CapsuleShape({ size }: { size: number }) {
-  // The radius, the length without the round ends, then the detail of an end
-  // and the number of sides.
-  return (
-    <capsuleGeometry args={[size / 2, size * (CAPSULES.length - 1), 8, 16]} />
   );
 }
 
