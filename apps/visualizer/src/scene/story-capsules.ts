@@ -1,0 +1,122 @@
+import type { VizEvent } from '../contract/viz-event.js';
+import {
+  type CapsuleSource,
+  OFFSET_STRIDE,
+  STATUSES,
+  STYLE_STRIDE,
+} from '../engine/capsule-source.js';
+import {
+  type CapsuleLeg,
+  type JourneyListener,
+  Journeys,
+  type LegKind,
+  type Routes,
+} from '../engine/journeys.js';
+import { LEG_STRIDE, legCode, type Rest } from '../engine/leg-shader.js';
+import { Slots } from '../engine/slots.js';
+import type { StoryFollower } from '../sources/follow-story.js';
+import { LAYOUT } from '../tuning/layout.js';
+import { TUBES } from '../tuning/tubes.js';
+import { curveRows } from './curve-rows.js';
+import { TUBE_LIST } from './tube-list.js';
+
+/** What a capsule does at the ends of each leg. */
+const REST: Record<LegKind, Rest> = {
+  inbound: 'start',
+  // At full size: it may have to wait there for the answer.
+  deliver: 'stop',
+  accept: 'vanish',
+};
+
+/** Which rows the tubes have does not depend on how much they bend. */
+const ROWS = new Map(
+  curveRows(LAYOUT, TUBES.handle).map(({ id }, row) => [id, row]),
+);
+const LANES = new Map(TUBE_LIST.map(({ id, lanes }) => [id, lanes]));
+
+/**
+ * A leg on which nothing can be seen: it shrank to nothing before any story
+ * began. Start, duration, row and code.
+ */
+const EMPTY = [-2, 1, 0, legCode({ rest: 'vanish', lanes: 1 })];
+
+/**
+ * The deliveries of the story as capsules for the shader. It hears the events
+ * outside React, and the scene asks it for its lists with every frame.
+ */
+export class StoryCapsules
+  implements CapsuleSource, StoryFollower, JourneyListener
+{
+  readonly legs: Float32Array<ArrayBuffer>;
+  readonly styles: Float32Array<ArrayBuffer>;
+  readonly offsets: Float32Array<ArrayBuffer>;
+  private readonly slots: Slots;
+  private readonly journeys: Journeys;
+  private changed = false;
+
+  constructor(capacity: number, routes: Routes) {
+    this.legs = new Float32Array(capacity * LEG_STRIDE);
+    this.styles = new Float32Array(capacity * STYLE_STRIDE);
+    for (let slot = 0; slot < capacity; slot++) {
+      this.styles.set([STATUSES.indexOf('capsule'), 1], slot * STYLE_STRIDE);
+    }
+    this.offsets = new Float32Array(capacity * OFFSET_STRIDE);
+    this.slots = new Slots(capacity);
+    this.journeys = new Journeys(routes);
+  }
+
+  /** Other ways, or other times for them. Holds for legs not planned yet. */
+  setRoutes(routes: Routes): void {
+    this.journeys.routes = routes;
+  }
+
+  add(events: readonly VizEvent[]): void {
+    this.journeys.add(events);
+  }
+
+  reset(): void {
+    this.journeys.reset();
+    this.slots.reset();
+    this.changed = true;
+  }
+
+  update(now: number): boolean {
+    this.journeys.advance(now * 1_000, this);
+    const { changed } = this;
+    this.changed = false;
+    return changed;
+  }
+
+  get count(): number {
+    return this.slots.reach;
+  }
+
+  /** How many capsules have a place. */
+  get drawn(): number {
+    return this.slots.drawn;
+  }
+
+  /** How many there are, with those that found no place. */
+  get live(): number {
+    return this.slots.live;
+  }
+
+  begin(key: string, { kind, tube, startMs, durationMs }: CapsuleLeg): void {
+    const slot = this.slots.take(key);
+    const row = ROWS.get(tube);
+    if (slot === undefined || row === undefined) return;
+    const code = legCode({ rest: REST[kind], lanes: LANES.get(tube) ?? 1 });
+    this.write(slot, [startMs / 1_000, durationMs / 1_000, row, code]);
+  }
+
+  end(key: string): void {
+    const slot = this.slots.release(key);
+    // The place is still drawn, as long as there are others after it.
+    if (slot !== undefined) this.write(slot, EMPTY);
+  }
+
+  private write(slot: number, leg: readonly number[]): void {
+    this.legs.set(leg, slot * LEG_STRIDE);
+    this.changed = true;
+  }
+}

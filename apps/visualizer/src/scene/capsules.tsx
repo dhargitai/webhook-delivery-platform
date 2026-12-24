@@ -1,6 +1,13 @@
 import { useFrame } from '@react-three/fiber';
 import { useControls } from 'leva';
-import { useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   Color,
   type InstancedMesh,
@@ -14,12 +21,15 @@ import { legCode } from '../engine/leg-shader.js';
 import { CAPSULES } from '../tuning/capsules.js';
 import { PALETTE } from '../tuning/palette.js';
 import { CapsuleShape, type Look } from './capsule-shape.js';
+import { type CrowdCapsule, crowdSource } from './crowd-source.js';
 import { type CrowdMember, crowdOf, poseInCrowd } from './crowd.js';
 import { PlaybackContext } from './playback.js';
-import { type ShaderCapsule, ShaderCapsules } from './shader-capsules.js';
+import { ShaderCapsules } from './shader-capsules.js';
+import type { StoryCapsules } from './story-capsules.js';
+import { storyRoutes } from './story-routes.js';
 import { HANDLE_CONTROL } from './tube-list.js';
 import type { CurveTexture } from './use-curve-texture.js';
-import { BACK, CROWD_WAYS, legsOf, THERE, type Way } from './ways.js';
+import { CROWD_WAYS, legsOf, type Way } from './ways.js';
 
 /** How a capsule stands before it is turned: along the y axis. */
 const STANDING = new Vector3(0, 1, 0);
@@ -54,17 +64,13 @@ function crowdFromAddress(): { crowd: number; method: Method; spread: number } {
 
 const CROWD_START = crowdFromAddress();
 
-/** For a capsule that is not one of a crowd. */
-const ALONE: CrowdMember = { ahead: 0, offset: new Vector3(), tint: 1 };
-
-/** A capsule that goes the same ways, as the shader needs to be told. */
+/** One of the crowd, as the shader needs to be told. */
 function forShader(
   rowOf: CurveTexture['rowOf'],
   ways: readonly Way[],
   legs: readonly Leg[],
   { ahead, offset, tint }: CrowdMember,
-  status: ShaderCapsule['status'],
-): ShaderCapsule {
+): CrowdCapsule {
   return {
     stops: ways.map(({ tube, backwards, rest }) => ({
       row: rowOf(tube.id),
@@ -72,14 +78,20 @@ function forShader(
     })),
     legs,
     ahead,
-    status,
+    status: 'capsule',
     brightness: tint,
     offset,
   };
 }
 
-/** Every capsule of the scene, sharing one set of controls. */
-export function Capsules({ curves }: { curves: CurveTexture }) {
+/** The deliveries of the story, and the crowd to measure with. */
+export function Capsules({
+  story,
+  curves,
+}: {
+  story: StoryCapsules;
+  curves: CurveTexture;
+}) {
   const {
     speed,
     suction: pull,
@@ -104,66 +116,35 @@ export function Capsules({ curves }: { curves: CurveTexture }) {
     spread: { value: CROWD_START.spread, min: 0, max: 3, step: 0.05 },
   });
 
-  const { compare } = useControls('Shader', {
-    // Two more capsules, which the GPU puts where the first two are.
-    compare: true,
-  });
-
-  const { there, back, crowdLegs } = useMemo(() => {
-    const settings = { handle, lane, speed, pull };
-    return {
-      there: legsOf(THERE, settings),
-      back: legsOf(BACK, settings),
-      crowdLegs: CROWD_WAYS.map((way) => legsOf(way, settings)),
-    };
-  }, [handle, lane, speed, pull]);
+  const crowdLegs = useMemo(
+    () => CROWD_WAYS.map((way) => legsOf(way, { handle, lane, speed, pull })),
+    [handle, lane, speed, pull],
+  );
+  useEffect(() => {
+    story.setRoutes(storyRoutes({ handle, speed, pull }));
+  }, [story, handle, speed, pull]);
   const members = useMemo(() => crowdOf(crowd), [crowd]);
   const look = { size, glow };
 
   const { rowOf } = curves;
-  const compared = useMemo(
-    () => [
-      forShader(rowOf, THERE, there, ALONE, 'compare'),
-      forShader(rowOf, BACK, back, ALONE, 'compare'),
-    ],
-    [rowOf, there, back],
-  );
-  const shaderCrowd = useMemo(
-    () =>
-      method !== 'shader'
-        ? []
-        : members.flatMap((member, i) => {
-            const route = i % CROWD_WAYS.length;
-            const ways = CROWD_WAYS[route];
-            const legs = crowdLegs[route];
-            if (ways === undefined || legs === undefined) return [];
-            return forShader(rowOf, ways, legs, member, 'capsule');
-          }),
-    [method, members, crowdLegs, rowOf],
-  );
+  const shaderCrowd = useMemo(() => {
+    if (method !== 'shader') return crowdSource([]);
+    const capsules = members.flatMap((member, i) => {
+      const route = i % CROWD_WAYS.length;
+      const ways = CROWD_WAYS[route];
+      const legs = crowdLegs[route];
+      if (ways === undefined || legs === undefined) return [];
+      return forShader(rowOf, ways, legs, member);
+    });
+    return crowdSource(capsules);
+  }, [method, members, crowdLegs, rowOf]);
+  const moved = { curves, pull, lane, ...look };
 
   return (
     <>
-      <Capsule legs={there} color={PALETTE.capsule} {...look} />
-      <Capsule legs={back} color={PALETTE.capsuleRefused} {...look} />
-      {compare && (
-        <ShaderCapsules
-          capsules={compared}
-          curves={curves}
-          pull={pull}
-          lane={lane}
-          {...look}
-        />
-      )}
+      <ShaderCapsules source={story} {...moved} />
       {method === 'shader' && crowd > 0 && (
-        <ShaderCapsules
-          capsules={shaderCrowd}
-          curves={curves}
-          pull={pull}
-          lane={lane}
-          spread={spread}
-          {...look}
-        />
+        <ShaderCapsules source={shaderCrowd} spread={spread} {...moved} />
       )}
       {method === 'one mesh each' &&
         members
@@ -171,7 +152,7 @@ export function Capsules({ curves }: { curves: CurveTexture }) {
           .map((member, i) => (
             <Capsule
               key={i}
-              legs={crowdLegs[i % crowdLegs.length] ?? there}
+              legs={crowdLegs[i % crowdLegs.length] ?? []}
               member={member}
               spread={spread}
               color={PALETTE.capsule}
@@ -201,23 +182,15 @@ const newPose = (): Pose => ({
 
 interface CapsuleProps extends Look {
   legs: readonly Leg[];
-  member?: CrowdMember;
-  spread?: number;
+  member: CrowdMember;
+  spread: number;
 }
 
 /**
- * One capsule, going the same way over and over. It is a component, a mesh, a
- * shape and a material of its own: fine for two, and what the crowd is there
- * to measure.
+ * One of the crowd, as a component, a mesh, a shape and a material of its own.
+ * Fine for a few, and what the crowd is there to measure.
  */
-function Capsule({
-  legs,
-  member = ALONE,
-  spread = 0,
-  color,
-  size,
-  glow,
-}: CapsuleProps) {
+function Capsule({ legs, member, spread, color, size, glow }: CapsuleProps) {
   const clock = useContext(PlaybackContext);
   const ref = useRef<Mesh>(null);
   const [pose] = useState(newPose);

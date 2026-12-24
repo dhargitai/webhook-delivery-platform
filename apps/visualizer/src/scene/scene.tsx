@@ -31,6 +31,7 @@ import { PlaybackContext, PlaybackDriver } from './playback.js';
 import { SHAPES } from './shapes.js';
 import { socketsOf } from './sockets.js';
 import { tubeCurve } from './tube-curve.js';
+import type { StoryCapsules } from './story-capsules.js';
 import { HANDLE_CONTROL, TUBE_LIST } from './tube-list.js';
 import type { Tube } from './tubes.js';
 import { add, scale } from './vector.js';
@@ -235,11 +236,11 @@ function GlassTube({
 }
 
 /** All that goes through the tubes, by way of one texture with their paths. */
-function Traffic() {
+function Traffic({ story }: { story: StoryCapsules }) {
   const curves = useCurveTexture();
   return (
     <>
-      <Capsules curves={curves} />
+      <Capsules story={story} curves={curves} />
       <CurveCheck curves={curves} />
     </>
   );
@@ -298,9 +299,11 @@ const PANEL_FOLDED = window.innerWidth < 600;
 export function Scene({
   circuits,
   playback,
+  story,
 }: {
   circuits: ShownCircuits;
   playback: PlaybackClock;
+  story: StoryCapsules;
 }) {
   const [visitor] = useState(() => new VisitorView(CAMERA.maxZoom));
   const [meter] = useState(() => new FrameMeter(1_000));
@@ -339,7 +342,7 @@ export function Scene({
           <Tubes />
           <PlaybackContext value={playback}>
             <PlaybackDriver />
-            <Traffic />
+            <Traffic story={story} />
           </PlaybackContext>
           <Sockets />
           <Labels />

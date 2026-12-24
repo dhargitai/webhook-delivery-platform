@@ -1,5 +1,16 @@
-/** Where a capsule stands still on a leg. Elsewhere it is at speed. */
-export type Rest = 'start' | 'end' | undefined;
+/**
+ * What a capsule does at the ends of a leg. Without one it goes at the same
+ * speed all the way.
+ *
+ * - `start`: it is pulled away from rest, and grows.
+ * - `end`: it slows down to rest, and shrinks to nothing on the way.
+ * - `stop`: it slows down to rest, and stays there at its full size.
+ * - `vanish`: it is at rest at the end all the time, and shrinks to nothing.
+ */
+export type Rest = 'start' | 'end' | 'stop' | 'vanish' | undefined;
+
+/** The place in this list is the number that the shader knows it by. */
+const RESTS: readonly Rest[] = [undefined, 'start', 'end', 'stop', 'vanish'];
 
 /** How many numbers the shader gets per capsule for its leg. */
 export const LEG_STRIDE = 4;
@@ -8,7 +19,7 @@ export const LEG_STRIDE = 4;
  * What kind of leg it is as a single number, because an attribute holds four,
  * and the start, the duration and the row take three. Each choice counts in
  * steps as large as all the choices before it together, as digits do:
- * 3 kinds of rest, times 2 ways, times 2 numbers of lanes. `unpackLeg` in the
+ * 5 kinds of rest, times 2 ways, times 2 numbers of lanes. `unpackLeg` in the
  * shader takes it apart again.
  */
 export function legCode({
@@ -20,8 +31,7 @@ export function legCode({
   backwards?: boolean;
   lanes: 1 | 2;
 }): number {
-  const resting = rest === undefined ? 0 : rest === 'start' ? 1 : 2;
-  return resting + (backwards ? 3 : 0) + (lanes === 2 ? 6 : 0);
+  return RESTS.indexOf(rest) + (backwards ? 5 : 0) + (lanes === 2 ? 10 : 0);
 }
 
 /**
@@ -53,7 +63,7 @@ export const POSE_ON_LEG = /* glsl */ `
     float lane;
     // In seconds.
     float duration;
-    // 0 nowhere, 1 at its start, 2 at its end.
+    // 0 to 4, in the order of RESTS.
     float rest;
   };
 
@@ -68,10 +78,10 @@ export const POSE_ON_LEG = /* glsl */ `
     int code = int(numbers.w);
     return Leg(
       numbers.z,
-      (code / 3) % 2 == 1 ? -1.0 : 1.0,
-      code / 6 == 1 ? uLane : 0.0,
+      (code / 5) % 2 == 1 ? -1.0 : 1.0,
+      code / 10 == 1 ? uLane : 0.0,
       numbers.y,
-      float(code % 3)
+      float(code % 5)
     );
   }
 
@@ -86,7 +96,8 @@ export const POSE_ON_LEG = /* glsl */ `
 
   float ease(float share, float rest) {
     if (rest == 1.0) return suction(share);
-    if (rest == 2.0) return 1.0 - suction(1.0 - share);
+    if (rest == 2.0 || rest == 3.0) return 1.0 - suction(1.0 - share);
+    if (rest == 4.0) return 1.0;
     return share;
   }
 
@@ -126,6 +137,7 @@ export const POSE_ON_LEG = /* glsl */ `
     if (leg.rest == 2.0) {
       pose.scale = clamp((leg.duration - time) / uAppear, 0.0, 1.0);
     }
+    if (leg.rest == 4.0) pose.scale = 1.0 - time / leg.duration;
     return pose;
   }
 

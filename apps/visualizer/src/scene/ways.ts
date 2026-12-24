@@ -6,7 +6,6 @@ import {
   suction,
 } from '../engine/easing.js';
 import type { Leg } from '../engine/leg.js';
-import type { Rest } from '../engine/leg-shader.js';
 import { WORLD } from '../simulator/world.js';
 import { CAPSULES } from '../tuning/capsules.js';
 import { tubeCurve } from './tube-curve.js';
@@ -17,7 +16,7 @@ import type { Tube } from './tubes.js';
 export interface Way {
   tube: Tube;
   backwards?: boolean;
-  rest?: Rest;
+  rest?: 'start' | 'end';
 }
 
 function tubeOf(id: string): Tube {
@@ -26,22 +25,8 @@ function tubeOf(id: string): Tube {
   return tube;
 }
 
-const KITCHEN = tubeOf('sorter:out:bakery-kitchen>bakery-kitchen:hatch');
-
-// The ways of the first two capsules, until the events decide.
-/** Delivered: from a station to a building. */
-export const THERE: readonly Way[] = [
-  { tube: tubeOf('bakery:out>sorter:in:bakery'), rest: 'start' },
-  { tube: KITCHEN, rest: 'end' },
-];
-/** Refused: back through the same tube, and on to the loop. */
-export const BACK: readonly Way[] = [
-  { tube: KITCHEN, backwards: true, rest: 'start' },
-  { tube: tubeOf('sorter:out:loop>loop:in') },
-];
-
 /** Pulled away from where it rests, and slowing down towards it. */
-function easingFor(rest: Rest, amount: number): Easing {
+function easingFor(rest: Way['rest'], amount: number): Easing {
   if (rest === undefined) return even;
   return rest === 'start' ? suction(amount) : reversed(suction(amount));
 }

@@ -47,8 +47,6 @@ export const PALETTE = {
   capsule: '#8fe9ff',
   /** One that a building refused. */
   capsuleRefused: '#ff6a3d',
-  /** Not part of the story: a capsule that is only there to be compared. */
-  compare: '#c6ff4a',
   /** What the lamps say about a circuit. */
   circuitOpen: '#ff1205',
   circuitHalfOpen: '#ff8c00',

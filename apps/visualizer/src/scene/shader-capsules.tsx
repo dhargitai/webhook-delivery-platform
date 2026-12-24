@@ -7,27 +7,19 @@ import {
   DynamicDrawUsage,
   InstancedBufferAttribute,
   InstancedBufferGeometry,
-  type Vector3,
   type WebGLProgramParametersWithUniforms,
 } from 'three';
-import { POSE_ON_LEG } from '../engine/leg-shader.js';
+import {
+  type CapsuleSource,
+  OFFSET_STRIDE,
+  STATUSES,
+  STYLE_STRIDE,
+} from '../engine/capsule-source.js';
+import { LEG_STRIDE, POSE_ON_LEG } from '../engine/leg-shader.js';
 import { CAPSULES } from '../tuning/capsules.js';
 import { PALETTE } from '../tuning/palette.js';
-import { type Journey, LoopingLegs } from './looping-legs.js';
 import { PlaybackContext } from './playback.js';
 import type { CurveTexture } from './use-curve-texture.js';
-
-/** What a capsule can say with its colour, in the order the shader knows. */
-const STATUSES = ['capsule', 'capsuleRefused', 'compare'] as const;
-
-export interface ShaderCapsule extends Journey {
-  /** One of the colours in the palette. */
-  status: (typeof STATUSES)[number];
-  /** From 0, black, to 1, its full colour. */
-  brightness: number;
-  /** Where it is from its route when `spread` is 1. Only for a crowd. */
-  offset: Vector3;
-}
 
 /**
  * An attribute differs from one capsule to the next. A uniform is the same for
@@ -80,7 +72,7 @@ const newUniforms = () => ({
 });
 
 interface ShaderCapsulesProps {
-  capsules: readonly ShaderCapsule[];
+  source: CapsuleSource;
   curves: CurveTexture;
   size: number;
   glow: number;
@@ -95,7 +87,7 @@ interface ShaderCapsulesProps {
  * what time it is, and which leg a capsule is on when it starts another one.
  */
 export function ShaderCapsules({
-  capsules,
+  source,
   curves,
   size,
   glow,
@@ -103,20 +95,11 @@ export function ShaderCapsules({
   lane,
   spread = 0,
 }: ShaderCapsulesProps) {
-  const { legs, legAttribute, geometry } = useMemo(() => {
-    const written = new LoopingLegs(capsules);
+  const { legs, geometry } = useMemo(() => {
     // One value per capsule, where the usual attribute has one per corner.
-    const attribute = new InstancedBufferAttribute(written.data, 4);
+    const attribute = new InstancedBufferAttribute(source.legs, LEG_STRIDE);
     // A hint to the driver that this list changes often.
     attribute.setUsage(DynamicDrawUsage);
-
-    const style = capsules.flatMap(({ status, brightness }) => [
-      STATUSES.indexOf(status),
-      brightness,
-      0,
-      0,
-    ]);
-    const offset = capsules.flatMap((capsule) => capsule.offset.toArray());
 
     // The corners of one capsule, and the lists with what differs.
     const shape = new CapsuleGeometry(
@@ -132,15 +115,14 @@ export function ShaderCapsules({
     instanced.setAttribute('aLeg', attribute);
     instanced.setAttribute(
       'aStyle',
-      new InstancedBufferAttribute(new Float32Array(style), 4),
+      new InstancedBufferAttribute(source.styles, STYLE_STRIDE),
     );
     instanced.setAttribute(
       'aOffset',
-      new InstancedBufferAttribute(new Float32Array(offset), 3),
+      new InstancedBufferAttribute(source.offsets, OFFSET_STRIDE),
     );
-    instanced.instanceCount = capsules.length;
-    return { legs: written, legAttribute: attribute, geometry: instanced };
-  }, [capsules, size]);
+    return { legs: attribute, geometry: instanced };
+  }, [source, size]);
   useEffect(() => () => geometry.dispose(), [geometry]);
 
   // One set for good: the material keeps these very objects, so a new value in
@@ -174,7 +156,8 @@ export function ShaderCapsules({
   const clock = useContext(PlaybackContext);
   useFrame(() => {
     const now = clock.seconds;
-    if (legs.update(now) > 0) legAttribute.needsUpdate = true;
+    if (source.update(now)) legs.needsUpdate = true;
+    geometry.instanceCount = source.count;
     uniforms.uTime.value = now;
     uniforms.uCurves.value = curves.points;
     uniforms.uDirections.value = curves.directions;

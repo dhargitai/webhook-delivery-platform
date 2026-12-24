@@ -25,4 +25,9 @@ export const CAPSULES = {
    * strong light loses its colour on the way to the screen.
    */
   glow: 0.25,
+  /**
+   * The most deliveries that are drawn at once. The simulator has about 200 with
+   * every building broken.
+   */
+  places: 1_000,
 } as const;

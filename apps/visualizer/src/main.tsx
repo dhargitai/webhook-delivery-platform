@@ -4,9 +4,13 @@ import { App } from './app.js';
 import { PlaybackClock } from './playback/playback-clock.js';
 import { ShownCircuits } from './playback/shown-circuits.js';
 import { Scene } from './scene/scene.js';
+import { StoryCapsules } from './scene/story-capsules.js';
+import { storyRoutes } from './scene/story-routes.js';
 import { followStory } from './sources/follow-story.js';
 import { openSimulatedSource } from './sources/simulated-source.js';
+import { CAPSULES } from './tuning/capsules.js';
 import { LAMP } from './tuning/lights.js';
+import { TUBES } from './tuning/tubes.js';
 
 const container = document.getElementById('root');
 if (container === null) {
@@ -17,14 +21,22 @@ if (container === null) {
 // chooses the story, and the scene follows it.
 const circuits = new ShownCircuits(LAMP.testMs);
 const playback = new PlaybackClock();
-const openStory = followStory(
-  followStory(openSimulatedSource, circuits),
-  playback,
+const story = new StoryCapsules(
+  CAPSULES.places,
+  storyRoutes({
+    handle: TUBES.handle,
+    speed: CAPSULES.speed,
+    pull: CAPSULES.suction,
+  }),
+);
+const openStory = [circuits, playback, story].reduce(
+  followStory,
+  openSimulatedSource,
 );
 
 createRoot(container).render(
   <StrictMode>
-    <Scene circuits={circuits} playback={playback} />
+    <Scene circuits={circuits} playback={playback} story={story} />
     <App openStory={openStory} />
   </StrictMode>,
 );
