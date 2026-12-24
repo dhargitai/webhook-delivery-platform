@@ -1,10 +1,27 @@
 /** Where a capsule stands still on a leg. Elsewhere it is at speed. */
 export type Rest = 'start' | 'end' | undefined;
 
-/** `Rest` as the shader knows it: GLSL has no words, only numbers. */
-export function restCode(rest: Rest): number {
-  if (rest === undefined) return 0;
-  return rest === 'start' ? 1 : 2;
+/** How many numbers the shader gets per capsule for its leg. */
+export const LEG_STRIDE = 4;
+
+/**
+ * What kind of leg it is as a single number, because an attribute holds four,
+ * and the start, the duration and the row take three. Each choice counts in
+ * steps as large as all the choices before it together, as digits do:
+ * 3 kinds of rest, times 2 ways, times 2 numbers of lanes. `unpackLeg` in the
+ * shader takes it apart again.
+ */
+export function legCode({
+  rest,
+  backwards = false,
+  lanes,
+}: {
+  rest?: Rest;
+  backwards?: boolean;
+  lanes: 1 | 2;
+}): number {
+  const resting = rest === undefined ? 0 : rest === 'start' ? 1 : 2;
+  return resting + (backwards ? 3 : 0) + (lanes === 2 ? 6 : 0);
 }
 
 /**
@@ -25,6 +42,8 @@ export const POSE_ON_LEG = /* glsl */ `
   // How long a capsule takes to grow where it starts, or to shrink where it
   // ends, in seconds.
   uniform float uAppear;
+  // How far to the right a capsule keeps where there are two lanes.
+  uniform float uLane;
 
   struct Leg {
     float row;
@@ -43,6 +62,18 @@ export const POSE_ON_LEG = /* glsl */ `
     vec3 direction;
     float scale;
   };
+
+  // From start, duration, row and code. See legCode.
+  Leg unpackLeg(vec4 numbers) {
+    int code = int(numbers.w);
+    return Leg(
+      numbers.z,
+      (code / 3) % 2 == 1 ? -1.0 : 1.0,
+      code / 6 == 1 ? uLane : 0.0,
+      numbers.y,
+      float(code % 3)
+    );
+  }
 
   float suction(float share) {
     // At full speed at once. The first formula below would divide by 0, and

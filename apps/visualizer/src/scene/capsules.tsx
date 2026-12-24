@@ -10,14 +10,15 @@ import {
   Vector3,
 } from 'three';
 import type { Leg, Pose } from '../engine/leg.js';
+import { legCode } from '../engine/leg-shader.js';
 import { CAPSULES } from '../tuning/capsules.js';
 import { PALETTE } from '../tuning/palette.js';
 import { CapsuleShape, type Look } from './capsule-shape.js';
 import { type CrowdMember, crowdOf, poseInCrowd } from './crowd.js';
-import { ShaderCapsule } from './shader-capsule.js';
+import { type ShaderCapsule, ShaderCapsules } from './shader-capsules.js';
 import { HANDLE_CONTROL } from './tube-list.js';
 import type { CurveTexture } from './use-curve-texture.js';
-import { BACK, CROWD_WAYS, legsOf, THERE } from './ways.js';
+import { BACK, CROWD_WAYS, legsOf, THERE, type Way } from './ways.js';
 
 /** How a capsule stands before it is turned: along the y axis. */
 const STANDING = new Vector3(0, 1, 0);
@@ -27,7 +28,7 @@ const CROWD_MAX = 20_000;
 /** With a mesh each, more than this would freeze the page for many seconds. */
 const MESHES_MAX = 5_000;
 
-const METHODS = ['one mesh each', 'instanced'] as const;
+const METHODS = ['one mesh each', 'instanced', 'shader'] as const;
 type Method = (typeof METHODS)[number];
 
 /**
@@ -45,12 +46,36 @@ function crowdFromAddress(): { crowd: number; method: Method; spread: number } {
   return {
     crowd: Math.round(number('capsules', 0, CROWD_MAX)),
     method:
-      METHODS.find((method) => method === query.get('method')) ?? 'instanced',
+      METHODS.find((method) => method === query.get('method')) ?? 'shader',
     spread: number('spread', 0.15, 3),
   };
 }
 
 const CROWD_START = crowdFromAddress();
+
+/** For a capsule that is not one of a crowd. */
+const ALONE: CrowdMember = { ahead: 0, offset: new Vector3(), tint: 1 };
+
+/** A capsule that goes the same ways, as the shader needs to be told. */
+function forShader(
+  rowOf: CurveTexture['rowOf'],
+  ways: readonly Way[],
+  legs: readonly Leg[],
+  { ahead, offset, tint }: CrowdMember,
+  status: ShaderCapsule['status'],
+): ShaderCapsule {
+  return {
+    stops: ways.map(({ tube, backwards, rest }) => ({
+      row: rowOf(tube.id),
+      code: legCode({ rest, backwards, lanes: tube.lanes }),
+    })),
+    legs,
+    ahead,
+    status,
+    brightness: tint,
+    offset,
+  };
+}
 
 /** Every capsule of the scene, sharing one set of controls. */
 export function Capsules({ curves }: { curves: CurveTexture }) {
@@ -94,29 +119,50 @@ export function Capsules({ curves }: { curves: CurveTexture }) {
   const members = useMemo(() => crowdOf(crowd), [crowd]);
   const look = { size, glow };
 
+  const { rowOf } = curves;
+  const compared = useMemo(
+    () => [
+      forShader(rowOf, THERE, there, ALONE, 'compare'),
+      forShader(rowOf, BACK, back, ALONE, 'compare'),
+    ],
+    [rowOf, there, back],
+  );
+  const shaderCrowd = useMemo(
+    () =>
+      method !== 'shader'
+        ? []
+        : members.flatMap((member, i) => {
+            const route = i % CROWD_WAYS.length;
+            const ways = CROWD_WAYS[route];
+            const legs = crowdLegs[route];
+            if (ways === undefined || legs === undefined) return [];
+            return forShader(rowOf, ways, legs, member, 'capsule');
+          }),
+    [method, members, crowdLegs, rowOf],
+  );
+
   return (
     <>
       <Capsule legs={there} color={PALETTE.capsule} {...look} />
       <Capsule legs={back} color={PALETTE.capsuleRefused} {...look} />
       {compare && (
-        <>
-          <ShaderCapsule
-            ways={THERE}
-            legs={there}
-            pull={pull}
-            curves={curves}
-            color={PALETTE.compare}
-            {...look}
-          />
-          <ShaderCapsule
-            ways={BACK}
-            legs={back}
-            pull={pull}
-            curves={curves}
-            color={PALETTE.compare}
-            {...look}
-          />
-        </>
+        <ShaderCapsules
+          capsules={compared}
+          curves={curves}
+          pull={pull}
+          lane={lane}
+          {...look}
+        />
+      )}
+      {method === 'shader' && crowd > 0 && (
+        <ShaderCapsules
+          capsules={shaderCrowd}
+          curves={curves}
+          pull={pull}
+          lane={lane}
+          spread={spread}
+          {...look}
+        />
       )}
       {method === 'one mesh each' &&
         members
@@ -151,9 +197,6 @@ const newPose = (): Pose => ({
   direction: new Vector3(),
   scale: 1,
 });
-
-/** For a capsule that is not one of a crowd. */
-const ALONE: CrowdMember = { ahead: 0, offset: new Vector3(), tint: 1 };
 
 interface CapsuleProps extends Look {
   legs: readonly Leg[];

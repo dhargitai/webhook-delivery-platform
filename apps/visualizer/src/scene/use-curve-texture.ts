@@ -18,7 +18,7 @@ export interface CurveTexture {
   directions: DataTexture;
   samples: CurveSamples;
   /** The row of a tube, by its id, or of the loop. */
-  rowOf(id: string): number;
+  rowOf: (id: string) => number;
 }
 
 /** The paths of the layout as textures, made again when a control bends them. */
@@ -29,6 +29,7 @@ export function useCurveTexture(): CurveTexture {
   });
   const curves = useMemo((): CurveTexture => {
     const rows = curveRows(LAYOUT, handle);
+    const rowById = new Map(rows.map(({ id }, row) => [id, row]));
     const samples = sampleCurves(
       rows.map(({ curve }) => curve),
       perCurve,
@@ -38,8 +39,8 @@ export function useCurveTexture(): CurveTexture {
       points: curveTexture(samples.data, samples),
       directions: curveTexture(samples.directions, samples),
       rowOf(id) {
-        const row = rows.findIndex((candidate) => candidate.id === id);
-        if (row === -1) throw new Error(`no curve ${id}`);
+        const row = rowById.get(id);
+        if (row === undefined) throw new Error(`no curve ${id}`);
         return row;
       },
     };
