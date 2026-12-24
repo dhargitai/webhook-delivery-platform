@@ -21,6 +21,7 @@ import { FrameMeter } from '../stats/frame-meter.js';
 import { cameraAxes, cameraPosition } from './camera-position.js';
 import { Capsules } from './capsules.js';
 import { CircuitsContext } from './circuits-context.js';
+import { CurveCheck } from './curve-check.js';
 import { fitView } from './fit-view.js';
 import { FrameReadout, FrameTimer } from './frame-stats.js';
 import { Glass } from './glass.js';
@@ -317,6 +318,7 @@ export function Scene({ circuits }: { circuits: ShownCircuits }) {
           </CircuitsContext>
           <Tubes />
           <Capsules />
+          <CurveCheck />
           <Sockets />
           <Labels />
           <FrameTimer meter={meter} />
