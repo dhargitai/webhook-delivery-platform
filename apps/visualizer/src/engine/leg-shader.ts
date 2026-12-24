@@ -18,6 +18,8 @@ export function restCode(rest: Rest): number {
 export const POSE_ON_LEG = /* glsl */ `
   // A row per curve, a pixel per sample.
   uniform sampler2D uCurves;
+  // The same for the direction of the curve at each sample.
+  uniform sampler2D uDirections;
   // The share of a trip's time spent speeding up or slowing down.
   uniform float uSuction;
   // How long a capsule takes to grow where it starts, or to shrink where it
@@ -66,13 +68,23 @@ export const POSE_ON_LEG = /* glsl */ `
     int samples = textureSize(uCurves, 0).x;
     float place = along * float(samples - 1);
     int column = min(int(place), samples - 2);
-    int row = int(leg.row);
-    vec3 before = texelFetch(uCurves, ivec2(column, row), 0).xyz;
-    vec3 after = texelFetch(uCurves, ivec2(column + 1, row), 0).xyz;
+    ivec2 before = ivec2(column, int(leg.row));
+    ivec2 after = before + ivec2(1, 0);
+    float share = place - float(column);
 
     Pose pose;
-    pose.position = mix(before, after, place - float(column));
-    pose.direction = normalize(after - before) * leg.way;
+    pose.position = mix(
+      texelFetch(uCurves, before, 0).xyz,
+      texelFetch(uCurves, after, 0).xyz,
+      share
+    );
+    // Looked up rather than taken from the two places: that would be the same
+    // all the way between two samples, and a capsule would turn in jerks.
+    pose.direction = leg.way * normalize(mix(
+      texelFetch(uDirections, before, 0).xyz,
+      texelFetch(uDirections, after, 0).xyz,
+      share
+    ));
     if (leg.lane != 0.0) {
       vec3 right = normalize(cross(pose.direction, vec3(0.0, 1.0, 0.0)));
       pose.position += right * leg.lane;
@@ -84,5 +96,19 @@ export const POSE_ON_LEG = /* glsl */ `
       pose.scale = clamp((leg.duration - time) / uAppear, 0.0, 1.0);
     }
     return pose;
+  }
+
+  // Turns a point or a normal of a shape that stands upright, so that its top
+  // points in the direction, which is 1 long. It takes the shortest turn there,
+  // like setFromUnitVectors in Three.js.
+  vec3 turned(vec3 v, vec3 direction) {
+    // A quaternion: the axis to turn around, and the angle, both in a form that
+    // needs no sine or cosine. The axis is at a right angle to "up" and to the
+    // direction, which is what a cross product gives.
+    vec4 turn = vec4(direction.z, 0.0, -direction.x, 1.0 + direction.y);
+    // Straight down, every axis is as good as another, and all four are 0. So
+    // one is chosen: half a turn around z. A capsule lands in the bin this way.
+    turn = dot(turn, turn) < 1e-12 ? vec4(0.0, 0.0, 1.0, 0.0) : normalize(turn);
+    return v + 2.0 * cross(turn.xyz, cross(turn.xyz, v) + turn.w * v);
   }
 `;

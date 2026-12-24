@@ -13,6 +13,11 @@ export interface CurveSamples {
    * uses, because a GPU stores pixels in fours. A row per curve.
    */
   data: Float32Array<ArrayBuffer>;
+  /**
+   * Which way the curve goes at each of those points, laid out in the same
+   * way. Each is 1 long.
+   */
+  directions: Float32Array<ArrayBuffer>;
   /** How many points a curve has: the width of the image. */
   perCurve: number;
   /** How many curves there are: its height. */
@@ -34,15 +39,19 @@ export function sampleCurves(
     throw new RangeError(`a curve needs 2 samples or more, got ${perCurve}`);
   }
   const data = new Float32Array(curves.length * perCurve * STRIDE);
+  const directions = new Float32Array(data.length);
   curves.forEach((curve, row) => {
-    // One division fewer than there are points: both ends get one.
-    curve.getSpacedPoints(perCurve - 1).forEach((point, column) => {
+    for (let column = 0; column < perCurve; column++) {
+      // One step fewer than there are points: both ends get one.
+      const share = column / (perCurve - 1);
       const start = (row * perCurve + column) * STRIDE;
-      point.toArray(data, start);
+      // By distance, not by `t`, or a capsule would not keep its speed.
+      curve.getPointAt(share).toArray(data, start);
+      curve.getTangentAt(share).toArray(directions, start);
       data[start + 3] = 1;
-    });
+    }
   });
-  return { data, perCurve, rows: curves.length };
+  return { data, directions, perCurve, rows: curves.length };
 }
 
 /**
@@ -70,15 +79,20 @@ export function pointInSamples(
 }
 
 /**
- * The samples as a texture. Floats, because the usual pixels hold whole steps
+ * The points or the directions as a texture. Floats, because the usual pixels hold whole steps
  * from 0 to 255: far too coarse for a place, and never negative.
  */
-export function curveTexture({
-  data,
-  perCurve,
-  rows,
-}: CurveSamples): DataTexture {
-  const texture = new DataTexture(data, perCurve, rows, RGBAFormat, FloatType);
+export function curveTexture(
+  pixels: Float32Array<ArrayBuffer>,
+  { perCurve, rows }: Pick<CurveSamples, 'perCurve' | 'rows'>,
+): DataTexture {
+  const texture = new DataTexture(
+    pixels,
+    perCurve,
+    rows,
+    RGBAFormat,
+    FloatType,
+  );
   // Without this it is never sent to the GPU, and reads as black.
   texture.needsUpdate = true;
   return texture;

@@ -20,16 +20,30 @@ const LEG_UNIFORMS = /* glsl */ `
   uniform float uRest;
 `;
 
-/** In place of the line of Three.js that says where a corner of the shape is. */
-const MOVE = /* glsl */ `
+/**
+ * In place of the line of Three.js that says which way the surface faces. The
+ * light depends on it: without this, a capsule would be lit as if it stood
+ * upright.
+ */
+const TURN_NORMAL = /* glsl */ `
   Leg leg = Leg(uRow, uWay, uLane, uDuration, uRest);
   Pose pose = poseOnLeg(leg, uTime - uStart);
-  // Every corner of the shape is moved by the same amount.
-  vec3 transformed = position * pose.scale + pose.position;
+  vec3 objectNormal = turned(normal, pose.direction);
+`;
+
+/**
+ * In place of the one that says where a corner of the shape is, which comes
+ * later in the same function, so the pose is known. The order matters: shrunk
+ * and turned around its own middle first, and only then moved.
+ */
+const MOVE = /* glsl */ `
+  vec3 transformed =
+    turned(position * pose.scale, pose.direction) + pose.position;
 `;
 
 const newUniforms = () => ({
   uCurves: { value: null as DataTexture | null },
+  uDirections: { value: null as DataTexture | null },
   uSuction: { value: 0 },
   uAppear: { value: CAPSULES.appear },
   uTime: { value: 0 },
@@ -53,8 +67,6 @@ interface ShaderCapsuleProps extends Look {
 /**
  * One capsule that the GPU moves. JavaScript only says which leg it is on and
  * when that began. The mesh itself stays at the origin.
- *
- * It is not turned yet, so it stands upright.
  */
 export function ShaderCapsule({
   ways,
@@ -75,6 +87,7 @@ export function ShaderCapsule({
       // light and colours, which a shader of our own would have to do again.
       shader.vertexShader = shader.vertexShader
         .replace('void main() {', `${LEG_UNIFORMS}${POSE_ON_LEG}void main() {`)
+        .replace('#include <beginnormal_vertex>', TURN_NORMAL)
         .replace('#include <begin_vertex>', MOVE);
     },
   );
@@ -94,7 +107,8 @@ export function ShaderCapsule({
     uniforms.uLane.value = leg.lane;
     uniforms.uDuration.value = leg.duration;
     uniforms.uRest.value = restCode(way.rest);
-    uniforms.uCurves.value = curves.texture;
+    uniforms.uCurves.value = curves.points;
+    uniforms.uDirections.value = curves.directions;
     uniforms.uSuction.value = pull;
   });
 

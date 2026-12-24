@@ -77,7 +77,7 @@ const ON_TOP = { depthTest: false, depthWrite: false, transparent: true };
  * If these are not in the tubes, the texture is wrong.
  */
 export function CurveCheck({
-  curves: { samples, texture },
+  curves: { samples, points },
 }: {
   curves: CurveTexture;
 }) {
@@ -89,13 +89,13 @@ export function CurveCheck({
     const { lowest, highest } = boundsOf(samples);
     return {
       uniforms: {
-        uCurves: { value: texture },
+        uCurves: { value: points },
         uLowest: { value: lowest },
         uHighest: { value: highest },
       },
       pixels: segmentsOf(samples),
     };
-  }, [samples, texture]);
+  }, [samples, points]);
 
   return (
     <>

@@ -45,6 +45,17 @@ describe('sampleCurves', () => {
     expect(worstGap(4)).toBeGreaterThan(0.1);
   });
 
+  it('knows which way each curve goes at each of its points', () => {
+    const { directions } = sampleCurves([STRAIGHT, BENT], 5);
+
+    const second = new Vector3().fromArray(directions, 1 * 4);
+    expect(second.distanceTo(new Vector3(1, 0, 0))).toBeCloseTo(0, 5);
+    // The last point of the second row, where the curve bends the most: from
+    // its neighbours alone the direction would be well off.
+    const last = new Vector3().fromArray(directions, (5 + 4) * 4);
+    expect(last.angleTo(BENT.getTangentAt(1))).toBeLessThan(0.001);
+  });
+
   it('refuses a single sample, which has no neighbour to go to', () => {
     expect(() => sampleCurves([STRAIGHT], 1)).toThrow(RangeError);
   });

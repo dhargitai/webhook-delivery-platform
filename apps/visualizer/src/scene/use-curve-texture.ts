@@ -12,13 +12,16 @@ import { curveRows } from './curve-rows.js';
 import { HANDLE_CONTROL } from './tube-list.js';
 
 export interface CurveTexture {
-  texture: DataTexture;
+  /** Where the paths go. */
+  points: DataTexture;
+  /** Which way they go there. */
+  directions: DataTexture;
   samples: CurveSamples;
   /** The row of a tube, by its id, or of the loop. */
   rowOf(id: string): number;
 }
 
-/** The paths of the layout as a texture, made again when a control bends them. */
+/** The paths of the layout as textures, made again when a control bends them. */
 export function useCurveTexture(): CurveTexture {
   const { handle } = useControls('Tubes', HANDLE_CONTROL);
   const { samples: perCurve } = useControls('Curve texture', {
@@ -32,7 +35,8 @@ export function useCurveTexture(): CurveTexture {
     );
     return {
       samples,
-      texture: curveTexture(samples),
+      points: curveTexture(samples.data, samples),
+      directions: curveTexture(samples.directions, samples),
       rowOf(id) {
         const row = rows.findIndex((candidate) => candidate.id === id);
         if (row === -1) throw new Error(`no curve ${id}`);
@@ -41,6 +45,12 @@ export function useCurveTexture(): CurveTexture {
     };
   }, [handle, perCurve]);
   // Three.js does not know when a texture is no longer needed.
-  useEffect(() => () => curves.texture.dispose(), [curves]);
+  useEffect(
+    () => () => {
+      curves.points.dispose();
+      curves.directions.dispose();
+    },
+    [curves],
+  );
   return curves;
 }
