@@ -6,15 +6,16 @@ import { BREAKER_TIME_SCALE } from './circuit-breaker.js';
 
 /**
  * No simulated wait is shorter than this, in ms, however far time is
- * compressed: a shorter one would be over before a viewer noticed it. The
- * platform's own demo uses the same floor.
+ * compressed. It is about how long a refused capsule takes back to the loop,
+ * half way round it, and to the building again. With shorter waits the capsules
+ * would fall further behind their events with every retry.
  */
-const MIN_WAIT_MS = 500;
+const MIN_WAIT_MS = 3_500;
 
 /**
  * How many times faster than production retries run, unless told otherwise. A
  * delivery that never gets through then reaches the dead-letter queue after
- * about 33 s of waiting, while the last four waits still visibly grow.
+ * about 45 s of waiting for retries alone, and the last two waits visibly grow.
  */
 export const DEFAULT_TIME_SCALE = 2_000;
 

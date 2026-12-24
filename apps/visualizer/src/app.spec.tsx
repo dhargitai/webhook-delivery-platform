@@ -39,8 +39,8 @@ describe('App', () => {
     });
 
     expect(rows()).toEqual([
-      ['1', '5 s', '0.5 s'],
-      ['2', '30 s', '1 s'],
+      ['1', '5 s', '3.5 s'],
+      ['2', '30 s', '3.5 s'],
       ['3', '5 min', '10 s'],
       ['4', '30 min', '1 min'],
       ['5', '2 h', '4 min'],
@@ -84,7 +84,7 @@ describe('App', () => {
 
       const row = screen.getByRole('group', { name: 'bakery-accounts' });
       fireEvent.click(within(row).getByRole('button', { name: 'down' }));
-      play(60_000);
+      play(80_000);
 
       const text = lines().join('\n');
       expect(text).toContain('attempt.failed');
@@ -140,7 +140,7 @@ describe('App', () => {
       fireEvent.click(screen.getByRole('checkbox', { name: /only trouble/i }));
       const row = screen.getByRole('group', { name: 'bakery-accounts' });
       fireEvent.click(within(row).getByRole('button', { name: 'down' }));
-      play(45_000);
+      play(70_000);
 
       const [button] = screen.getAllByRole('button', { name: /^replay dlv-/i });
       if (button === undefined) throw new Error('no dead letter to replay');
@@ -168,7 +168,7 @@ describe('App', () => {
 
       const row = screen.getByRole('group', { name: 'bakery-accounts' });
       fireEvent.click(within(row).getByRole('button', { name: 'down' }));
-      play(60_000);
+      play(90_000);
 
       expect(count('bakery-accounts', 'dead')).toBeGreaterThan(5);
       expect(count('bakery-accounts', 'retrying')).toBeGreaterThan(5);

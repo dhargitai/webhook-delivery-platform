@@ -155,7 +155,7 @@ describe('retries', () => {
     ];
     const allowed = bases.map((base) =>
       [0.8, 1, 1.2].map((jitter) =>
-        Math.max(500, Math.round((base * jitter) / TIME_SCALE)),
+        Math.max(3_500, Math.round((base * jitter) / TIME_SCALE)),
       ),
     );
     const events = simulator({ [TARGET]: 'down' }).advance(5 * MINUTE);

@@ -25,10 +25,10 @@ describe('retrySchedule', () => {
     const waits = retrySchedule(600).map((step) => step.wait?.simulatedMs);
 
     expect(waits).toEqual([
-      500,
-      500,
-      500,
-      3 * SECOND,
+      3.5 * SECOND,
+      3.5 * SECOND,
+      3.5 * SECOND,
+      3.5 * SECOND,
       12 * SECOND,
       30 * SECOND,
       60 * SECOND,

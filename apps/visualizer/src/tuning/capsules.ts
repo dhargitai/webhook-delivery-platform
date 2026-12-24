@@ -1,6 +1,6 @@
 export const CAPSULES = {
   /** In world units per second, once it is done speeding up. */
-  speed: 3,
+  speed: 6,
   /**
    * The share of a trip's time that it takes to get from rest to full speed,
    * and at a hatch from full speed to rest. 0 is at once.
