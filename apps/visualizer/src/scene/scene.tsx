@@ -8,17 +8,8 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
-import { type Mesh, type OrthographicCamera as Camera, Vector3 } from 'three';
+import type { OrthographicCamera as Camera } from 'three';
 import { CAMERA } from '../tuning/camera.js';
-import { CAPSULES } from '../tuning/capsules.js';
-import {
-  cruiseDuration,
-  type Easing,
-  even,
-  reversed,
-  suction,
-} from '../engine/easing.js';
-import type { Leg, Pose } from '../engine/leg.js';
 import { WORLD } from '../simulator/world.js';
 import { LABELS } from '../tuning/labels.js';
 import { LAYOUT, type LayoutItem } from '../tuning/layout.js';
@@ -26,16 +17,19 @@ import { MOON, SKY } from '../tuning/lights.js';
 import { PALETTE } from '../tuning/palette.js';
 import { TUBES } from '../tuning/tubes.js';
 import type { ShownCircuits } from '../playback/shown-circuits.js';
+import { FrameMeter } from '../stats/frame-meter.js';
 import { cameraAxes, cameraPosition } from './camera-position.js';
+import { Capsules } from './capsules.js';
 import { CircuitsContext } from './circuits-context.js';
 import { fitView } from './fit-view.js';
+import { FrameReadout, FrameTimer } from './frame-stats.js';
 import { Glass } from './glass.js';
 import { labelsOf } from './labels.js';
-import { poseOnRoute } from './route.js';
 import { SHAPES } from './shapes.js';
 import { socketsOf } from './sockets.js';
 import { tubeCurve } from './tube-curve.js';
-import { type Tube, tubesOf } from './tubes.js';
+import { HANDLE_CONTROL, TUBE_LIST } from './tube-list.js';
+import type { Tube } from './tubes.js';
 import { add, scale } from './vector.js';
 import { useVisitorGestures } from './visitor-gestures.js';
 import { VisitorView } from './visitor-view.js';
@@ -182,12 +176,6 @@ function Sockets() {
   );
 }
 
-const TUBE_LIST = tubesOf(LAYOUT);
-
-const HANDLE_CONTROL = {
-  handle: { value: TUBES.handle, min: 0, max: 1.5, step: 0.05 },
-};
-
 /** Every tube of the layout, sharing one set of controls. */
 function Tubes() {
   const { oneLane, twoLanes, ...look } = useControls('Tubes', {
@@ -239,115 +227,6 @@ function GlassTube({
         <Line points={curve.getPoints(40)} color="#7fd4ff" lineWidth={3} />
       )}
     </>
-  );
-}
-
-interface Way {
-  tube: Tube;
-  backwards?: boolean;
-  /** Where on this leg the capsule stands still. Elsewhere it is at speed. */
-  rest?: 'start' | 'end';
-}
-
-function tubeOf(id: string): Tube {
-  const tube = TUBE_LIST.find((candidate) => candidate.id === id);
-  if (tube === undefined) throw new Error(`no tube ${id}`);
-  return tube;
-}
-
-const KITCHEN = tubeOf('sorter:out:bakery-kitchen>bakery-kitchen:hatch');
-
-// The ways of the two capsules, until the events decide.
-/** Delivered: from a station to a building. */
-const THERE: readonly Way[] = [
-  { tube: tubeOf('bakery:out>sorter:in:bakery'), rest: 'start' },
-  { tube: KITCHEN, rest: 'end' },
-];
-/** Refused: back through the same tube, and on to the loop. */
-const BACK: readonly Way[] = [
-  { tube: KITCHEN, backwards: true, rest: 'start' },
-  { tube: tubeOf('sorter:out:loop>loop:in') },
-];
-
-/** How a capsule stands before it is turned: along the y axis. */
-const STANDING = new Vector3(0, 1, 0);
-
-/** Pulled away from where it rests, and slowing down towards it. */
-function easingFor(rest: Way['rest'], amount: number): Easing {
-  if (rest === undefined) return even;
-  return rest === 'start' ? suction(amount) : reversed(suction(amount));
-}
-
-/** One capsule, going the same way over and over. */
-function Capsule({ way, color }: { way: readonly Way[]; color: string }) {
-  const {
-    speed,
-    suction: pull,
-    size,
-    lane,
-    glow,
-  } = useControls('Capsule', {
-    // Not 0, at which a trip would never end.
-    speed: { value: CAPSULES.speed, min: 0.5, max: 20, step: 0.5 },
-    suction: { value: CAPSULES.suction, min: 0, max: 1, step: 0.05 },
-    size: { value: CAPSULES.size, min: 0.05, max: 0.6, step: 0.01 },
-    lane: { value: CAPSULES.lane, min: 0, max: 0.3, step: 0.005 },
-    glow: { value: CAPSULES.glow, min: 0, max: 2, step: 0.05 },
-  });
-  // The tubes' own control, so that the capsule keeps to their path.
-  const { handle } = useControls('Tubes', HANDLE_CONTROL);
-  const legs = useMemo(
-    () =>
-      way.map(({ tube: { from, to, lanes }, backwards, rest }): Leg => {
-        const curve = tubeCurve(from, to, handle);
-        return {
-          curve,
-          backwards,
-          lane: lanes === 2 ? lane : 0,
-          duration: cruiseDuration(
-            curve.getLength(),
-            speed,
-            rest === undefined ? 0 : pull,
-          ),
-          easing: easingFor(rest, pull),
-          appear: rest === 'start' ? CAPSULES.appear : 0,
-          disappear: rest === 'end' ? CAPSULES.appear : 0,
-        };
-      }),
-    [way, handle, lane, speed, pull],
-  );
-  const ref = useRef<Mesh>(null);
-  const [pose] = useState((): Pose => ({
-    position: new Vector3(),
-    direction: new Vector3(),
-    scale: 1,
-  }));
-
-  // Where it is follows from the time alone, not from where it was a frame
-  // ago: a slow device draws fewer positions, but the same journey. The mesh
-  // is moved directly, so React has nothing to render.
-  useFrame(({ clock }) => {
-    const mesh = ref.current;
-    if (mesh === null) return;
-    poseOnRoute(legs, clock.elapsedTime, pose);
-    mesh.position.copy(pose.position);
-    mesh.scale.setScalar(pose.scale);
-    // The shortest turn from standing to the direction of travel. It may also
-    // roll the capsule around its length, which cannot be seen: it is round.
-    mesh.quaternion.setFromUnitVectors(STANDING, pose.direction);
-  });
-
-  return (
-    <mesh ref={ref}>
-      {/* The radius, the length without the round ends, then the detail of an
-          end and the number of sides. */}
-      <capsuleGeometry args={[size / 2, size * (CAPSULES.length - 1), 8, 16]} />
-      <meshStandardMaterial
-        color={color}
-        emissive={color}
-        emissiveIntensity={glow}
-      />
-    </mesh>
   );
 }
 
@@ -403,6 +282,7 @@ const PANEL_FOLDED = window.innerWidth < 600;
 /** The post office, drawn from the layout, with lights that follow `circuits`. */
 export function Scene({ circuits }: { circuits: ShownCircuits }) {
   const [visitor] = useState(() => new VisitorView(CAMERA.maxZoom));
+  const [meter] = useState(() => new FrameMeter(1_000));
   const zoomedIn = useSyncExternalStore(visitor.subscribe, visitor.isZoomedIn);
   const area = useRef<HTMLDivElement>(null);
   useVisitorGestures(area, visitor);
@@ -436,12 +316,13 @@ export function Scene({ circuits }: { circuits: ShownCircuits }) {
             ))}
           </CircuitsContext>
           <Tubes />
-          <Capsule way={THERE} color={PALETTE.capsule} />
-          <Capsule way={BACK} color={PALETTE.capsuleRefused} />
+          <Capsules />
           <Sockets />
           <Labels />
+          <FrameTimer meter={meter} />
         </Canvas>
       </div>
+      <FrameReadout meter={meter} />
       <ZoomButtons view={visitor} />
     </div>
   );
