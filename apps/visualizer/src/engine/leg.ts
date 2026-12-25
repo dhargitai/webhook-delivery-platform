@@ -6,7 +6,8 @@ export interface Leg {
   curve: Curve<Vector3>;
   /**
    * Which part of the curve it covers, as shares of its length: all of it if
-   * not given. From 1 to 0 is the way back, as a refused capsule goes.
+   * not given. From 1 to 0 is the way back, as a refused capsule goes. On a
+   * ring, 2.5 is two and a half times round.
    */
   from?: number;
   to?: number;
@@ -50,7 +51,9 @@ export function poseOnLeg(
 ): void {
   const time = clamp(seconds, duration);
   const travelled = clamp(easing(time / duration), 1);
-  const along = from + (to - from) * travelled;
+  const covered = from + (to - from) * travelled;
+  // The end of a tube is 1, and has to stay that.
+  const along = covered > 1 ? covered % 1 : covered;
 
   const { position, direction } = pose;
   // By distance: `getPoint` would hurry through some parts of a curve.

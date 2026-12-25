@@ -68,7 +68,8 @@ export const POSE_ON_LEG = /* glsl */ `
 
   struct Leg {
     float row;
-    // The part of the curve it covers, as shares of its length.
+    // The part of the curve it covers, as shares of its length. More than 1 is
+    // more than once round a ring.
     float from;
     float to;
     // How far to the right of the middle, in world units.
@@ -123,6 +124,8 @@ export const POSE_ON_LEG = /* glsl */ `
     float time = clamp(seconds, 0.0, leg.duration);
     float travelled = clamp(ease(time / leg.duration, leg.rest), 0.0, 1.0);
     float along = mix(leg.from, leg.to, travelled);
+    // The end of a tube is 1, and has to stay that.
+    if (along > 1.0) along = fract(along);
     float way = leg.to < leg.from ? -1.0 : 1.0;
 
     // The two samples it is between, and how far from the first to the second.

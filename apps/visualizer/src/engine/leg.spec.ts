@@ -121,6 +121,15 @@ describe('poseOnLeg', () => {
     expectClose(poseAt(part, 9).position, [3, 0, 0]);
   });
 
+  it('goes round more than once on a path that is a ring', () => {
+    const laps = { ...PLAIN, from: 0.5, to: 2.5 };
+
+    // The line stands for a ring here: past its end it begins again.
+    expectClose(poseAt(laps, 0.25).position, [3, 0, 0]);
+    expectClose(poseAt(laps, 0.75).position, [1, 0, 0]);
+    expectClose(poseAt(laps, 2).position, [2, 0, 0]);
+  });
+
   it('faces forwards when it goes nowhere', () => {
     const { position, direction } = poseAt({ ...PLAIN, from: 1, to: 1 }, 1);
 

@@ -15,6 +15,7 @@ const TRIPS: Record<DrawnMove, { tube: string; durationMs: number }> = {
   accept: { tube: 'sorter>hatch', durationMs: 200 },
   bounce: { tube: 'sorter>hatch', durationMs: 400 },
   toLoop: { tube: 'sorter>loop', durationMs: 500 },
+  circle: { tube: 'loop', durationMs: 1_000 },
   fromLoop: { tube: 'loop>sorter', durationMs: 500 },
   drop: { tube: 'sorter>bin', durationMs: 600 },
 };
@@ -163,6 +164,7 @@ describe('Journeys', () => {
     expect(said.slice(2)).toEqual([
       '1900 bounce sorter>hatch',
       '2300 toLoop sorter>loop',
+      '2800 circle loop',
       '3700 fromLoop loop>sorter',
       '4200 deliver sorter>hatch',
       '5000 accept sorter>hatch',
@@ -195,9 +197,12 @@ describe('Journeys', () => {
       delayMs: 3_500,
     });
 
-    until(10_000);
+    until(3_000);
 
-    expect(said.slice(1)).toEqual(['1100 toLoop sorter>loop']);
+    expect(said.slice(1)).toEqual([
+      '1100 toLoop sorter>loop',
+      '1600 circle loop',
+    ]);
   });
 
   it('keeps a replay apart from its original', () => {
@@ -464,5 +469,150 @@ describe('Journeys, where several wait at one hatch', () => {
 
     // Otherwise there was no line to look at.
     expect(longest).toBeGreaterThan(3);
+  });
+});
+
+describe('Journeys, in the loop', () => {
+  const parked = (at: number, delayMs: number) =>
+    ({
+      type: 'delivery.parked',
+      at,
+      ...REF,
+      reason: 'circuit_open',
+      delayMs,
+    }) as const;
+  /** Each round: when it begins and ends, and from which lap to which. */
+  const roundsOf = (legs: readonly CapsuleLeg[]) =>
+    legs
+      .filter(({ kind }) => kind === 'circle')
+      .map(
+        ({ startMs, durationMs, from, to }) =>
+          `${startMs}-${Math.round(startMs + durationMs)} ${from}>${to}`,
+      );
+
+  it('circles so that it is at the way out just when its wait is over', () => {
+    const { hear, until, legs } = tell();
+    hear(created);
+    // In the loop from 1600 on, so 2.4 laps are left. It can do 2.5.
+    hear(parked(100, 3_900));
+    until(3_999);
+
+    expect(roundsOf(legs)).toEqual(['1600-4000 0>2.5']);
+  });
+
+  it('goes on from the way out when it has to wait again', () => {
+    const { hear, until, legs } = tell();
+    hear(created);
+    hear(parked(100, 3_900));
+    hear(parked(4_000, 3_300));
+    hear({ ...started, at: 7_300 });
+    until(9_000);
+
+    expect(roundsOf(legs)).toEqual(['1600-4000 0>2.5', '4000-7300 0.5>3.5']);
+    expect(legs.find(({ kind }) => kind === 'fromLoop')?.startMs).toBe(7_300);
+  });
+
+  it('hurries to the way out when it is late, but not without limit', () => {
+    const { hear, until, legs } = tell();
+    hear(created);
+    hear(parked(100, 1_600));
+    hear({ ...started, at: 1_700 });
+    until(9_000);
+
+    // Half a lap at one and a half times the speed.
+    expect(roundsOf(legs)).toEqual(['1600-1933 0>0.5']);
+  });
+
+  it('leaves at once when it is at the way out and late', () => {
+    const { hear, until, legs } = tell();
+    hear(created);
+    hear(parked(100, 1_600));
+    hear(parked(1_700, 100));
+    hear({ ...started, at: 1_800 });
+    until(9_000);
+
+    expect(roundsOf(legs)).toHaveLength(1);
+    const leaves = legs.find(({ kind }) => kind === 'fromLoop')?.startMs;
+    expect(leaves).toBeCloseTo(1_933, 0);
+  });
+
+  it('goes half way round before it leaves, also if it never had to wait', () => {
+    const { hear, until, legs } = tell();
+    hear(created);
+    hear({ ...failed, at: 110, attempt: 8, reason: 'circuit_open' });
+    hear({ type: 'delivery.dead_lettered', at: 110, ...REF, attempts: 8 });
+    until(9_000);
+
+    expect(legs.map(({ kind }) => kind)).toEqual([
+      'inbound',
+      'toLoop',
+      'circle',
+      'fromLoop',
+      'drop',
+    ]);
+  });
+
+  it('keeps going round when no news comes', () => {
+    const { hear, until, legs } = tell();
+    hear(created);
+    hear(parked(100, 3_900));
+    until(5_500);
+    hear({ ...started, at: 5_600 });
+    until(9_000);
+
+    expect(roundsOf(legs)).toEqual([
+      '1600-4000 0>2.5',
+      '4000-5000 0.5>1.5',
+      '5000-6000 0.5>1.5',
+    ]);
+    expect(legs.find(({ kind }) => kind === 'fromLoop')?.startMs).toBe(6_000);
+  });
+
+  it('is not held up by a wait that is told twice', () => {
+    const { hear, until, legs } = tell();
+    hear(created);
+    hear(parked(100, 3_900));
+    hear(parked(100, 3_900));
+    hear({ ...started, at: 4_000 });
+    until(9_000);
+
+    expect(legs.find(({ kind }) => kind === 'fromLoop')?.startMs).toBe(4_000);
+  });
+
+  it('never jumps in the loop, and never races, all through an outage', () => {
+    const simulator = new Simulator({ seed: 4 });
+    simulator.setEndpointBehaviour('bakery-accounts', 'down');
+    simulator.setEndpointBehaviour('clinic-calendar', 'flaky');
+    const journeys = new Journeys(ROUTES);
+    const legs = new Map<string, CapsuleLeg[]>();
+    for (let now = 0; now <= 120_000; now += 100) {
+      journeys.add(simulator.advance(now));
+      journeys.advance(now, {
+        begin: (key, leg) => legs.set(key, [...(legs.get(key) ?? []), leg]),
+        end: () => {},
+      });
+    }
+
+    let rounds = 0;
+    for (const journey of legs.values()) {
+      journey.forEach((leg, i) => {
+        const before = journey[i - 1];
+        if (leg.kind === 'fromLoop') {
+          expect(before?.kind).toBe('circle');
+          expect((before?.to ?? 0) % 1).toBe(0.5);
+        }
+        if (leg.kind !== 'circle') return;
+        rounds++;
+        expect(leg.from).toBe(before?.kind === 'circle' ? 0.5 : 0);
+        expect(leg.startMs).toBeGreaterThanOrEqual(
+          before!.startMs + before!.durationMs - 1e-6,
+        );
+        const speed = ((leg.to - leg.from) * 1_000) / leg.durationMs;
+        expect(speed).toBeLessThanOrEqual(1.5 + 1e-9);
+        // The slowest is half a lap in the time of almost a whole one.
+        expect(speed).toBeGreaterThan(0.49);
+      });
+    }
+    expect(rounds).toBeGreaterThan(500);
   });
 });

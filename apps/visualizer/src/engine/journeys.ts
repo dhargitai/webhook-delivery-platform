@@ -21,10 +21,12 @@ export interface Trip {
  * The moves that have a way in the scene. Until step 4.7 there is no barrier. A
  * capsule goes there and back from the sorter, so without it the way is whole.
  *
- * No event asks for `moveUp`: it is what the others do when a capsule leaves
- * the line that they wait in.
+ * Two of them come from no event alone. `moveUp` is what the others do when a
+ * capsule leaves the line that they wait in. `circle` is how it waits in the
+ * loop, and its way is once round.
  */
-export type DrawnMove = Exclude<Move, 'toBarrier' | 'turnBack'> | 'moveUp';
+export type DrawnMove =
+  Exclude<Move, 'toBarrier' | 'turnBack'> | 'moveUp' | 'circle';
 
 /** Places in the line at a hatch. The first one, right at it, is 0. */
 export interface Places {
@@ -57,13 +59,28 @@ export interface JourneyListener {
   end(key: string): void;
 }
 
+interface Todo {
+  move: DrawnMove | 'end';
+  /** When it was told. */
+  atMs: number;
+  /** When its wait in the loop is over, for `circle`. */
+  untilMs?: number;
+}
+
+/** Where capsules enter and leave the loop, in laps. */
+const WAY_IN = 0;
+const WAY_OUT = 0.5;
+
+/** How many times its usual speed it circles at most, when it is late. */
+const HURRY = 1.5;
+
 interface Traveller {
   key: string;
   delivery: Delivery;
   /** Where it is once it has done everything it was told so far. */
   state: CapsuleState;
-  /** What it was told and has not begun, with when it was told. */
-  todo: { move: DrawnMove | 'end'; atMs: number }[];
+  /** What it was told and has not begun. */
+  todo: Todo[];
   /** When its last leg ends, or ended. */
   freeMs: number;
   /** The line it is in, from when it sets off for the hatch. */
@@ -72,6 +89,8 @@ interface Traveller {
   place: number;
   /** When the last one before it left the line. */
   gapMs: number;
+  /** Where in the loop its last leg ends, if it is there. */
+  lap?: typeof WAY_IN | typeof WAY_OUT;
   /** When it does the next thing, as the agenda has it. */
   dueMs?: number;
 }
@@ -158,6 +177,13 @@ export class Journeys {
       if (move === 'toBarrier' || move === 'turnBack') continue;
       if (this.hasWay(move, event)) traveller.todo.push({ move, atMs });
     }
+    if (
+      state.place === 'loop' &&
+      (event.type === 'retry.scheduled' || event.type === 'delivery.parked')
+    ) {
+      const untilMs = atMs + event.delayMs;
+      traveller.todo.push({ move: 'circle', atMs, untilMs });
+    }
     if (state.place === 'gone') {
       traveller.todo.push({ move: 'end', atMs });
       // It still has its way to go, but later events find nobody.
@@ -179,13 +205,15 @@ export class Journeys {
   }
 
   private nextDue(traveller: Traveller): number | undefined {
-    const { todo, line, place, freeMs, gapMs } = traveller;
+    const { todo, line, place, lap, freeMs, gapMs } = traveller;
     const [next] = todo;
     // One that is about to leave does not move up first.
     if (next !== undefined) return Math.max(freeMs, next.atMs);
     if (line !== undefined && line.indexOf(traveller) < place) {
       return Math.max(freeMs, gapMs);
     }
+    // There is no standing still in the loop.
+    if (lap !== undefined) return freeMs;
     return undefined;
   }
 
@@ -195,8 +223,16 @@ export class Journeys {
     nowMs: number,
     listener: JourneyListener,
   ): void {
-    const { key, place: from, line } = traveller;
-    const move = traveller.todo.shift()?.move ?? 'moveUp';
+    const { key, place: from, line, lap, todo } = traveller;
+    if (lap !== undefined) {
+      const [next] = todo;
+      // From the way in, the only way to anywhere else is round to the way out.
+      if (next === undefined || next.move === 'circle' || lap === WAY_IN) {
+        this.circle(traveller, lap, nowMs, listener);
+        return;
+      }
+    }
+    const move = todo.shift()?.move ?? 'moveUp';
     if (move === 'end') {
       listener.end(key);
       return;
@@ -211,8 +247,51 @@ export class Journeys {
     const places = { from, to: traveller.place };
     const trip = this.routes(move, traveller.delivery, places);
     if (trip === undefined) return;
+    traveller.lap = move === 'toLoop' ? WAY_IN : undefined;
     traveller.freeMs = nowMs + trip.durationMs;
     listener.begin(key, { kind: move, startMs: nowMs, ...trip });
+  }
+
+  /**
+   * Waits in the loop. How long is known from the start, so it takes the number
+   * of laps that fits best, and a speed at which it gets to the way out just
+   * when the wait is over. The speed is the usual one, a little more or less.
+   */
+  private circle(
+    traveller: Traveller,
+    lap: number,
+    nowMs: number,
+    listener: JourneyListener,
+  ): void {
+    const { key, delivery, todo } = traveller;
+    const round = this.routes('circle', delivery, { from: 0, to: 0 });
+    if (round === undefined) {
+      traveller.lap = undefined;
+      return;
+    }
+    const lapMs = round.durationMs;
+    const toWayOut = WAY_OUT - lap;
+    let laps: number;
+    if (todo.length === 0) {
+      // Its wait is over, but the news is late: once more round.
+      laps = toWayOut || 1;
+      traveller.freeMs = nowMs + laps * lapMs;
+    } else {
+      const wait = todo[0]?.move === 'circle' ? todo.shift() : undefined;
+      const leftMs = Math.max(0, (wait?.untilMs ?? nowMs) - nowMs);
+      laps = toWayOut + Math.max(0, Math.round(leftMs / lapMs - toWayOut));
+      traveller.freeMs = nowMs + Math.max(leftMs, (laps * lapMs) / HURRY);
+    }
+    traveller.lap = WAY_OUT;
+    if (laps === 0) return;
+    listener.begin(key, {
+      kind: 'circle',
+      startMs: nowMs,
+      tube: round.tube,
+      from: lap,
+      to: lap + laps,
+      durationMs: traveller.freeMs - nowMs,
+    });
   }
 
   /** Goes to the end of the line at its hatch. */

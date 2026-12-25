@@ -2,8 +2,8 @@ import { cruiseDuration } from '../engine/easing.js';
 import type { DrawnMove, Places, Routes } from '../engine/journeys.js';
 import type { Rest } from '../engine/leg-shader.js';
 import { CAPSULES } from '../tuning/capsules.js';
-import { tubeCurve } from './tube-curve.js';
-import { TUBE_LIST } from './tube-list.js';
+import { LAYOUT } from '../tuning/layout.js';
+import { curveRows } from './curve-rows.js';
 
 /** What a capsule does at the ends of each move. */
 export const MANNERS: Record<DrawnMove, Rest> = {
@@ -13,13 +13,14 @@ export const MANNERS: Record<DrawnMove, Rest> = {
   moveUp: 'shift',
   accept: 'vanish',
   bounce: 'kick',
-  // Until step 4.4 lets it circle, it is out of sight while it waits.
-  toLoop: 'end',
-  fromLoop: 'start',
+  // Into the ring, round and out again without stopping.
+  toLoop: undefined,
+  circle: undefined,
+  fromLoop: undefined,
   drop: 'end',
 };
 
-/** The id of the tube that a move goes through. */
+/** The id of the tube that a move goes through, or of the ring. */
 function tubeFor(
   move: DrawnMove,
   { tenantId, endpointId }: Parameters<Routes>[1],
@@ -34,6 +35,8 @@ function tubeFor(
       return `sorter:out:${endpointId}>${endpointId}:hatch`;
     case 'toLoop':
       return 'sorter:out:loop>loop:in';
+    case 'circle':
+      return 'loop';
     case 'fromLoop':
       return 'loop:out>sorter:in:loop';
     case 'drop':
@@ -60,10 +63,7 @@ export function storyRoutes({
   lineGap: number;
 }): Routes {
   const lengths = new Map(
-    TUBE_LIST.map(({ id, from, to }) => [
-      id,
-      tubeCurve(from, to, handle).getLength(),
-    ]),
+    curveRows(LAYOUT, handle).map(({ id, curve }) => [id, curve.getLength()]),
   );
   /** Where in a tube a place in the line is, as a share of its length. */
   const placeAt = (place: number, length: number): number => {

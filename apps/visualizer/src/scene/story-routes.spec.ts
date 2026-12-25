@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import type { DrawnMove } from '../engine/journeys.js';
 import { WORLD } from '../simulator/world.js';
 import { CAPSULES } from '../tuning/capsules.js';
+import { LAYOUT } from '../tuning/layout.js';
 import { TUBES } from '../tuning/tubes.js';
+import { curveRows } from './curve-rows.js';
 import { storyRoutes } from './story-routes.js';
 import { tubeCurve } from './tube-curve.js';
 import { TUBE_LIST } from './tube-list.js';
@@ -24,6 +26,7 @@ const MOVES: DrawnMove[] = [
   'accept',
   'bounce',
   'toLoop',
+  'circle',
   'fromLoop',
   'drop',
 ];
@@ -31,7 +34,7 @@ const MOVES: DrawnMove[] = [
 describe('storyRoutes', () => {
   it('has a tube for every move of every endpoint of the story', () => {
     const routes = storyRoutes(SETTINGS);
-    const tubes = TUBE_LIST.map(({ id }) => id);
+    const tubes = [...TUBE_LIST.map(({ id }) => id), 'loop'];
 
     for (const { id: tenantId, endpoints } of WORLD.tenants) {
       for (const { id: endpointId } of endpoints) {
@@ -90,6 +93,17 @@ describe('storyRoutes', () => {
       }
     }
     expect(CAPSULES.lineGap).toBeGreaterThan(CAPSULES.size * CAPSULES.length);
+  });
+
+  it('goes round the loop as fast as through a tube', () => {
+    const lap = storyRoutes(SETTINGS)('circle', KITCHEN, FIRST);
+    const ring = curveRows(LAYOUT, TUBES.handle).find(
+      ({ id }) => id === 'loop',
+    );
+    const seconds = (ring?.curve.getLength() ?? 0) / CAPSULES.speed;
+
+    expect(lap).toMatchObject({ tube: 'loop', from: 0, to: 1 });
+    expect(lap?.durationMs).toBeCloseTo(seconds * 1_000, 3);
   });
 
   it('leaves the line from where it stood', () => {

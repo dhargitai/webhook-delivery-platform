@@ -128,8 +128,14 @@ describe('StoryCapsules', () => {
     });
     expect(legIn(capsules, 0).code).toBe(legCode({ rest: 'kick', lanes: 2 }));
 
-    capsules.update(8);
+    capsules.update(6);
     expect(legIn(capsules, 0).tube).toBe('sorter:out:loop>loop:in');
+    // It goes on from there without slowing down or shrinking.
+    expect(legIn(capsules, 0).code).toBe(legCode({ lanes: 1 }));
+
+    capsules.update(8);
+    expect(legIn(capsules, 0)).toMatchObject({ tube: 'loop', from: 0 });
+    expect((legIn(capsules, 0).to ?? 0) % 1).toBe(0.5);
     expect(capsules.live).toBe(1);
   });
 
