@@ -60,9 +60,9 @@ function Barrier({ tube, story }: { tube: Tube; story: StoryCapsules }) {
     };
   }, [from, to, handle]);
 
-  useFrame(({ clock: viewer }, seconds) => {
+  useFrame((_, seconds) => {
     if (gate.current === null || material.current === null) return;
-    const circuit = circuits.at(endpointId, viewer.elapsedTime * 1_000);
+    const circuit = circuits.at(endpointId);
     const shut = isGateShut(circuit, story.traffic(endpointId, clock.seconds));
     // A quarter turn, towards the building.
     const angle = shut ? 0 : -Math.PI / 2;

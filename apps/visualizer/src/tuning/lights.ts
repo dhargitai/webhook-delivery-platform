@@ -33,11 +33,6 @@ export const LAMP = {
   blinkMs: 1_000,
   /** What is left of the glow at the dark end of a blink, from 0 to 1. */
   blinkLow: 0.1,
-  /**
-   * How long a half-open circuit is shown at least, in ms. An open one lasts
-   * 4 s or more at normal speed, so the scene has time to catch up.
-   */
-  testMs: 2_000,
 } as const;
 
 /**

@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { capsuleKey, type VizEvent } from '../contract/viz-event.js';
+import {
+  capsuleKey,
+  type CircuitState,
+  type VizEvent,
+} from '../contract/viz-event.js';
 import { Simulator } from '../simulator/simulator.js';
 import {
   type CapsuleLeg,
@@ -40,6 +44,8 @@ function tell() {
   const journeys = new Journeys(ROUTES);
   let seq = 0;
   const said: string[] = [];
+  /** What the lamps show, and when they were asked. */
+  const circuits: string[] = [];
   const legs: (CapsuleLeg & { key: string })[] = [];
   type Told = VizEvent extends infer E
     ? E extends VizEvent
@@ -50,6 +56,7 @@ function tell() {
     journeys,
     said,
     legs,
+    circuits,
     hear: (event: Told) =>
       journeys.add([{ v: 1, seq: seq++, ...event } as VizEvent]),
     until: (now: number) =>
@@ -59,6 +66,8 @@ function tell() {
           said.push(`${leg.startMs} ${leg.kind} ${leg.tube}`);
         },
         end: () => said.push('end'),
+        circuit: (endpointId, state) =>
+          circuits.push(`${now} ${endpointId} ${state}`),
       }),
   };
 }
@@ -274,6 +283,7 @@ describe('Journeys', () => {
           legs.set(key, [...(legs.get(key) ?? []), leg]);
         },
         end: (key) => ended.push(key),
+        circuit: () => {},
       });
     }
 
@@ -453,6 +463,7 @@ describe('Journeys, where several wait at one hatch', () => {
           } else waiting.delete(key);
         },
         end: (key) => waiting.delete(key),
+        circuit: () => {},
       });
 
       const lines = new Map<string, CapsuleLeg[]>();
@@ -602,6 +613,7 @@ describe('Journeys, in the loop', () => {
       journeys.advance(now, {
         begin: (key, leg) => legs.set(key, [...(legs.get(key) ?? []), leg]),
         end: () => {},
+        circuit: () => {},
       });
     }
 
@@ -766,5 +778,124 @@ describe('Journeys, and who is on the way to a barrier', () => {
 
     journeys.reset();
     expect(at(journeys, 0)).toBe('');
+  });
+});
+
+describe('Journeys, and when a circuit changes on screen', () => {
+  const change = (at: number, state: CircuitState) =>
+    ({ type: 'circuit.changed', at, endpointId: 'kitchen', state }) as const;
+  /** Asks every 10 ms, so a change is seen at most that late. */
+  const watch = (
+    { until }: Pick<ReturnType<typeof tell>, 'until'>,
+    from: number,
+    to: number,
+  ) => {
+    for (let now = from; now <= to; now += 10) until(now);
+  };
+
+  it('opens when the capsule that tripped it is refused, not before', () => {
+    const story = tell();
+    story.hear(created);
+    story.hear(started);
+    story.hear(failed);
+    story.hear(change(failed.at, 'open'));
+    watch(story, 0, 3_000);
+
+    expect(story.said).toContain('1900 bounce sorter>hatch');
+    expect(story.circuits).toEqual(['1900 kitchen open']);
+  });
+
+  it.each([
+    ['closed', succeeded],
+    ['open', failed],
+  ] as const)(
+    'tests with one capsule until it is %s again',
+    (after, answer) => {
+      const story = tell();
+      story.hear(created);
+      story.hear({ ...failed, at: 110, reason: 'circuit_open' });
+      story.hear({ ...retry, at: 110 });
+      story.hear(change(3_610, 'half_open'));
+      story.hear({ ...started, at: 3_610, attempt: 2 });
+      story.hear({ ...answer, at: 3_620, attempt: 2 });
+      story.hear(change(3_620, after));
+      watch(story, 0, 6_000);
+
+      // From the loop it takes 500 ms to the sorter, and 800 ms to the hatch.
+      expect(story.circuits).toEqual([
+        '3610 kitchen half_open',
+        `4910 kitchen ${after}`,
+      ]);
+      const test = story.legs.filter(({ startMs }) => startMs >= 3_610);
+      expect(test.map(({ look }) => look.status).slice(0, 3)).toEqual([
+        'capsuleTest',
+        'capsuleTest',
+        after === 'open' ? 'capsuleRefused' : 'capsuleAccepted',
+      ]);
+    },
+  );
+
+  it('marks only the first capsule after the cooldown as the test', () => {
+    const story = tell();
+    const other = { ...REF, deliveryId: 'dlv-2' };
+    story.hear(created);
+    story.hear({ ...created, ...other });
+    story.hear(change(110, 'half_open'));
+    story.hear(started);
+    story.hear({ ...started, ...other, at: 120 });
+    watch(story, 0, 3_000);
+
+    const statuses = story.legs
+      .filter(({ kind }) => kind === 'deliver')
+      .map(({ look }) => look.status);
+    expect(statuses).toEqual(['capsuleTest', 'capsule']);
+  });
+
+  it('changes at once when it knows of no capsule behind it', () => {
+    const story = tell();
+    story.hear(change(100, 'open'));
+    watch(story, 0, 200);
+
+    expect(story.circuits).toEqual(['0 kitchen open']);
+  });
+
+  it('does not go back to an older state when a capsule comes late', () => {
+    const story = tell();
+    story.hear(created);
+    story.hear(started);
+    story.hear(failed);
+    story.hear(change(failed.at, 'open'));
+    // No capsule is known for this one, so it shows before the bounce.
+    story.hear(change(300, 'closed'));
+    watch(story, 0, 3_000);
+
+    expect(story.circuits).toEqual(['0 kitchen closed']);
+  });
+
+  it('shows every change of a long outage, in order, or a newer one', () => {
+    const simulator = new Simulator({ seed: 6 });
+    simulator.setEndpointBehaviour('bakery-accounts', 'error500');
+    const journeys = new Journeys(ROUTES);
+    const told: string[] = [];
+    const shown: string[] = [];
+    for (let now = 0; now <= 120_000; now += 50) {
+      if (now === 60_000) {
+        simulator.setEndpointBehaviour('bakery-accounts', 'healthy');
+      }
+      const events = simulator.advance(now);
+      for (const event of events) {
+        if (event.type === 'circuit.changed') told.push(event.state);
+      }
+      journeys.add(events);
+      journeys.advance(now, {
+        begin: () => {},
+        end: () => {},
+        circuit: (_, state) => shown.push(state),
+      });
+    }
+
+    expect(told.length).toBeGreaterThan(6);
+    expect(shown).toEqual(told);
+    expect(shown.at(-1)).toBe('closed');
   });
 });

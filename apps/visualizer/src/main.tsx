@@ -11,7 +11,6 @@ import { followStory } from './sources/follow-story.js';
 import { openSimulatedSource } from './sources/simulated-source.js';
 import { numberFromAddress } from './tuning/address.js';
 import { CAPSULES } from './tuning/capsules.js';
-import { LAMP } from './tuning/lights.js';
 import { TUBES } from './tuning/tubes.js';
 
 const container = document.getElementById('root');
@@ -21,7 +20,7 @@ if (container === null) {
 
 // Outside React, so both sides below hold the same one for good: the page
 // chooses the story, and the scene follows it.
-const circuits = new ShownCircuits(LAMP.testMs);
+const circuits = new ShownCircuits();
 const playback = new PlaybackClock();
 const hatches = new Hatches();
 const story = new StoryCapsules(
@@ -38,7 +37,10 @@ const story = new StoryCapsules(
     kick: CAPSULES.kick,
     lineGap: CAPSULES.lineGap,
   }),
-  (endpointId, hit, seconds) => hatches.hit(endpointId, hit, seconds),
+  {
+    hatch: (endpointId, hit, seconds) => hatches.hit(endpointId, hit, seconds),
+    circuit: (endpointId, state) => circuits.show(endpointId, state),
+  },
 );
 const openStory = [circuits, playback, story, hatches].reduce(
   followStory,

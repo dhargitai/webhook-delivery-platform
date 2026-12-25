@@ -53,6 +53,8 @@ export const PALETTE = {
   capsuleWaiting: '#ffbf3f',
   /** One that was not sent, because the circuit is open. */
   capsuleParked: '#a78bfa',
+  /** The one that tests whether a building works again. */
+  capsuleTest: '#ffffff',
   capsuleAccepted: '#6ee787',
   capsuleDead: '#7d828c',
   /** The barrier before a building. Lit in the red of the lamp when it is shut. */

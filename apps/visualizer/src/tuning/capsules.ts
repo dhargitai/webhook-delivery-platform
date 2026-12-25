@@ -49,6 +49,8 @@ export const CAPSULES = {
    * strong light loses its colour on the way to the screen.
    */
   glow: 0.25,
+  /** How many times brighter the one is that tests a building. */
+  testGlow: 3,
   /**
    * How far it tilts as it rattles through a tube, in degrees. The shape is
    * long, so a few are enough: from about 6 its ends leave a tube with two lanes.

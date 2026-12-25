@@ -1,4 +1,8 @@
-import { capsuleKey, type VizEvent } from '../contract/viz-event.js';
+import {
+  capsuleKey,
+  type CircuitState,
+  type VizEvent,
+} from '../contract/viz-event.js';
 import { Agenda } from '../simulator/agenda.js';
 import { type Look, statusAfter } from './capsule-look.js';
 import {
@@ -79,6 +83,15 @@ export interface JourneyListener {
   begin(key: string, leg: CapsuleLeg): void;
   /** The capsule is gone. */
   end(key: string): void;
+  /** The circuit of a building changes, together with a capsule. */
+  circuit(endpointId: string, state: CircuitState): void;
+}
+
+interface CircuitChange {
+  endpointId: string;
+  state: CircuitState;
+  /** Of its event: a change that comes on screen late must not undo a newer. */
+  seq: number;
 }
 
 interface Todo {
@@ -87,6 +100,8 @@ interface Todo {
   atMs: number;
   /** How the capsule looks from then on. */
   look: Look;
+  /** What this does to the circuit, as it begins. */
+  circuit?: CircuitChange;
   /** When its wait in the loop is over, for `circle`. */
   untilMs?: number;
 }
@@ -143,6 +158,14 @@ export class Journeys {
   private readonly lines = new Map<string, Traveller[]>();
   /** Who is expected at each barrier, by move and endpoint. */
   private readonly expected = new Map<string, Expected>();
+  /** The last answer of each building, which may have changed its circuit. */
+  private readonly answers = new Map<string, Todo>();
+  /** The buildings whose next call is a test. */
+  private readonly tests = new Map<string, CircuitChange>();
+  /** Changes without a capsule to go with. */
+  private loose: CircuitChange[] = [];
+  /** By building, the change that was shown last. */
+  private readonly shownSeq = new Map<string, number>();
   /** When each capsule has something to do next. */
   private agenda = new Agenda<Traveller>();
   private lastSeq = -1;
@@ -156,11 +179,14 @@ export class Journeys {
       if (event.seq <= this.lastSeq) continue;
       this.lastSeq = event.seq;
       if ('deliveryId' in event) this.take(event);
+      if (event.type === 'circuit.changed') this.takeCircuit(event);
     }
   }
 
   /** Tells what has begun or ended up to `nowMs`, in order. */
   advance(nowMs: number, listener: JourneyListener): void {
+    for (const change of this.loose) this.show(change, listener);
+    this.loose = [];
     for (;;) {
       const next = this.agenda.takeDue(nowMs);
       if (next === undefined) return;
@@ -178,6 +204,10 @@ export class Journeys {
     this.travellers.clear();
     this.lines.clear();
     this.expected.clear();
+    this.answers.clear();
+    this.tests.clear();
+    this.loose = [];
+    this.shownSeq.clear();
     this.agenda = new Agenda();
     this.lastSeq = -1;
   }
@@ -203,6 +233,37 @@ export class Journeys {
     return expected;
   }
 
+  /**
+   * A circuit changes on screen when the capsule that caused it gets there, not
+   * when the event comes, which is seconds earlier. It opens or closes with the
+   * answer to a call, told just before. It is half open when it lets a test
+   * through, and that call is told next.
+   */
+  private takeCircuit({
+    endpointId,
+    state,
+    seq,
+    at,
+  }: Extract<VizEvent, { type: 'circuit.changed' }>): void {
+    const change = { endpointId, state, seq };
+    if (state === 'half_open') {
+      this.tests.set(endpointId, change);
+      return;
+    }
+    const answer = this.answers.get(endpointId);
+    if (answer?.atMs === at) answer.circuit = change;
+    else this.loose.push(change);
+  }
+
+  private show(
+    { endpointId, state, seq }: CircuitChange,
+    listener: JourneyListener,
+  ): void {
+    if (seq <= (this.shownSeq.get(endpointId) ?? -1)) return;
+    this.shownSeq.set(endpointId, seq);
+    listener.circuit(endpointId, state);
+  }
+
   private take(event: CapsuleEvent): void {
     const key = capsuleKey(event);
     const known = this.travellers.get(key);
@@ -211,7 +272,13 @@ export class Journeys {
     if (known === undefined && !this.hasWay('inbound', event)) return;
 
     const { at: atMs, tenantId, endpointId } = event;
-    const look = { status: statusAfter(event), failures: state.failures };
+    const test =
+      event.type === 'attempt.started' ? this.tests.get(endpointId) : undefined;
+    if (test !== undefined) this.tests.delete(endpointId);
+    const look: Look = {
+      status: test === undefined ? statusAfter(event) : 'capsuleTest',
+      failures: state.failures,
+    };
     const traveller: Traveller = known ?? {
       key,
       look,
@@ -225,13 +292,20 @@ export class Journeys {
     traveller.state = state;
     this.travellers.set(key, traveller);
 
+    let circuit = test;
     for (const move of moves) {
       if (!this.hasWay(move, event)) continue;
-      traveller.todo.push({ move, atMs, look });
+      const todo: Todo = { move, atMs, look, circuit };
+      circuit = undefined;
+      traveller.todo.push(todo);
+      if (move === 'accept' || move === 'bounce') {
+        this.answers.set(endpointId, todo);
+      }
       if (move === 'deliver' || move === 'toBarrier') {
         this.expectedOf(move, endpointId).waiting++;
       }
     }
+    if (circuit !== undefined) this.loose.push(circuit);
     if (
       state.place === 'loop' &&
       (event.type === 'retry.scheduled' || event.type === 'delivery.parked')
@@ -287,11 +361,12 @@ export class Journeys {
         return;
       }
     }
-    const { move, look } = todo.shift() ?? {
-      move: 'moveUp' as const,
+    const { move, look, circuit }: Omit<Todo, 'atMs'> = todo.shift() ?? {
+      move: 'moveUp',
       look: traveller.look,
     };
     traveller.look = look;
+    if (circuit !== undefined) this.show(circuit, listener);
     if (move === 'end') {
       listener.end(key);
       return;

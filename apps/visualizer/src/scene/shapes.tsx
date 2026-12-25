@@ -241,11 +241,7 @@ function Building({ id, size: [w, h, d] }: ShapeProps) {
   // themselves, so React has nothing to render.
   useFrame(({ clock }, seconds) => {
     const now = clock.elapsedTime * 1_000;
-    const light = circuitLight(
-      circuits.at(id, now),
-      now,
-      REDUCED_MOTION.matches,
-    );
+    const light = circuitLight(circuits.at(id), now, REDUCED_MOTION.matches);
     const fade = (material: MeshStandardMaterial | null, glow: number) => {
       if (material === null) return;
       material.emissiveIntensity = MathUtils.damp(

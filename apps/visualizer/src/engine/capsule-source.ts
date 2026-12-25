@@ -4,6 +4,7 @@ export const STATUSES = [
   'capsuleRefused',
   'capsuleWaiting',
   'capsuleParked',
+  'capsuleTest',
   'capsuleAccepted',
   'capsuleDead',
 ] as const;

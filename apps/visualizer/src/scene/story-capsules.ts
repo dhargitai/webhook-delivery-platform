@@ -1,4 +1,4 @@
-import type { VizEvent } from '../contract/viz-event.js';
+import type { CircuitState, VizEvent } from '../contract/viz-event.js';
 import {
   type CapsuleSource,
   OFFSET_STRIDE,
@@ -18,6 +18,7 @@ import {
 import { LEG_STRIDE, legCode } from '../engine/leg-shader.js';
 import { Slots } from '../engine/slots.js';
 import type { StoryFollower } from '../sources/follow-story.js';
+import { CAPSULES } from '../tuning/capsules.js';
 import { LAYOUT } from '../tuning/layout.js';
 import { TUBES } from '../tuning/tubes.js';
 import { curveRows } from './curve-rows.js';
@@ -35,6 +36,13 @@ const LANES = new Map(TUBE_LIST.map(({ id, lanes }) => [id, lanes]));
  * began. Start, duration, row and code.
  */
 const EMPTY = [-2, 1, 0, legCode({ rest: 'vanish', lanes: 1 })];
+
+/** What the capsules do to the buildings that they go to. */
+export interface Buildings {
+  /** At a time in s. */
+  hatch(endpointId: string, hit: Hit, seconds: number): void;
+  circuit(endpointId: string, state: CircuitState): void;
+}
 
 /**
  * The deliveries of the story as capsules for the shader. It hears the events
@@ -55,12 +63,11 @@ export class StoryCapsules
   constructor(
     readonly capacity: number,
     routes: Routes,
-    /** Hears what happens at a hatch, also by capsules that are not drawn. */
-    private readonly onHatch: (
-      endpointId: string,
-      hit: Hit,
-      seconds: number,
-    ) => void = () => {},
+    /** Hears of all capsules, also the ones that are not drawn. */
+    private readonly buildings: Buildings = {
+      hatch: () => {},
+      circuit: () => {},
+    },
   ) {
     this.legs = new Float32Array(capacity * LEG_STRIDE);
     this.spans = new Float32Array(capacity * SPAN_STRIDE);
@@ -121,18 +128,29 @@ export class StoryCapsules
     key: string,
     { kind, tube, startMs, durationMs, from, to, look, endpointId }: CapsuleLeg,
   ): void {
-    if (kind === 'accept') this.onHatch(endpointId, 'gulp', startMs / 1_000);
-    if (kind === 'bounce') this.onHatch(endpointId, 'slam', startMs / 1_000);
+    if (kind === 'accept')
+      this.buildings.hatch(endpointId, 'gulp', startMs / 1_000);
+    if (kind === 'bounce')
+      this.buildings.hatch(endpointId, 'slam', startMs / 1_000);
     const slot = this.slots.take(key);
     const row = ROWS.get(tube);
     if (slot === undefined || row === undefined) return;
     const code = legCode({ rest: MANNERS[kind], lanes: LANES.get(tube) ?? 1 });
     this.spans.set([from, to], slot * SPAN_STRIDE);
     this.styles.set(
-      [STATUSES.indexOf(look.status), 1, seedOf(slot), look.failures],
+      [
+        STATUSES.indexOf(look.status),
+        look.status === 'capsuleTest' ? CAPSULES.testGlow : 1,
+        seedOf(slot),
+        look.failures,
+      ],
       slot * STYLE_STRIDE,
     );
     this.write(slot, [startMs / 1_000, durationMs / 1_000, row, code]);
+  }
+
+  circuit(endpointId: string, state: CircuitState): void {
+    this.buildings.circuit(endpointId, state);
   }
 
   end(key: string): void {

@@ -1,69 +1,25 @@
-import type { CircuitState, VizEvent } from '../contract/viz-event.js';
-
-interface Shown {
-  state: CircuitState;
-  /** Since when, on the viewer's clock, in ms. */
-  since: number;
-  /** What it changed to since, oldest first. */
-  next: CircuitState[];
-}
+import type { CircuitState } from '../contract/viz-event.js';
 
 /**
- * The state to draw for each circuit, kept from the events alone.
- *
- * It can be a little behind. A test of a broken endpoint is often over within
- * 10 ms, less than a frame, so a half-open circuit is shown for at least
- * `testMs` before what came of it.
+ * The state to draw for each circuit. `Journeys` says when it changes, so that
+ * a lamp goes with the capsules and not with the events, which are ahead.
  *
  * Not React state: the scene asks for it on every frame, and a change must not
  * render anything again.
  */
 export class ShownCircuits {
-  private readonly circuits = new Map<string, Shown>();
-  private lastSeq = -1;
+  private readonly circuits = new Map<string, CircuitState>();
 
-  constructor(private readonly testMs: number) {}
+  show(endpointId: string, state: CircuitState): void {
+    this.circuits.set(endpointId, state);
+  }
 
-  /** Takes the next events, in order. One it has already seen is ignored. */
-  add(events: readonly VizEvent[]): void {
-    for (const event of events) {
-      if (event.seq <= this.lastSeq) continue;
-      this.lastSeq = event.seq;
-      if (event.type !== 'circuit.changed') continue;
-      const circuit = this.circuitOf(event.endpointId);
-      // The last test and its result are enough. More would pile up whenever
-      // the story runs faster than the tests can be shown.
-      circuit.next = [...circuit.next, event.state].slice(-2);
-    }
+  at(endpointId: string): CircuitState {
+    return this.circuits.get(endpointId) ?? 'closed';
   }
 
   /** Another story starts: every circuit is closed again. */
   reset(): void {
     this.circuits.clear();
-    this.lastSeq = -1;
-  }
-
-  /** What to draw at `now`, on the viewer's clock, in ms. */
-  at(endpointId: string, now: number): CircuitState {
-    const circuit = this.circuitOf(endpointId);
-    while (
-      circuit.state !== 'half_open' ||
-      now - circuit.since >= this.testMs
-    ) {
-      const state = circuit.next.shift();
-      if (state === undefined) break;
-      circuit.state = state;
-      circuit.since = now;
-    }
-    return circuit.state;
-  }
-
-  private circuitOf(endpointId: string): Shown {
-    let circuit = this.circuits.get(endpointId);
-    if (circuit === undefined) {
-      circuit = { state: 'closed', since: 0, next: [] };
-      this.circuits.set(endpointId, circuit);
-    }
-    return circuit;
   }
 }

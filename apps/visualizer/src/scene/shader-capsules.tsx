@@ -223,7 +223,9 @@ export function ShaderCapsules({
         )
         .replace(
           '#include <emissivemap_fragment>',
-          'totalEmissiveRadiance *= vColorOfStatus * ink;',
+          // Only what is brighter than usual glows more. A dark one of the crowd
+          // keeps its glow, or it would be lost.
+          'totalEmissiveRadiance *= vColorOfStatus * ink * max(1.0, vBrightness);',
         );
     },
   );
