@@ -106,13 +106,17 @@ export class StoryCapsules
 
   begin(
     key: string,
-    { kind, tube, startMs, durationMs, from, to }: CapsuleLeg,
+    { kind, tube, startMs, durationMs, from, to, look }: CapsuleLeg,
   ): void {
     const slot = this.slots.take(key);
     const row = ROWS.get(tube);
     if (slot === undefined || row === undefined) return;
     const code = legCode({ rest: MANNERS[kind], lanes: LANES.get(tube) ?? 1 });
     this.spans.set([from, to], slot * SPAN_STRIDE);
+    this.styles.set(
+      [STATUSES.indexOf(look.status), 1, seedOf(slot), look.failures],
+      slot * STYLE_STRIDE,
+    );
     this.write(slot, [startMs / 1_000, durationMs / 1_000, row, code]);
   }
 

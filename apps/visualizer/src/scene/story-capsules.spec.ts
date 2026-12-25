@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { VizEvent } from '../contract/viz-event.js';
-import { SPAN_STRIDE, STYLE_STRIDE } from '../engine/capsule-source.js';
+import {
+  SPAN_STRIDE,
+  STATUSES,
+  STYLE_STRIDE,
+} from '../engine/capsule-source.js';
 import { LEG_STRIDE, legCode } from '../engine/leg-shader.js';
 import { Simulator } from '../simulator/simulator.js';
 import { CAPSULES } from '../tuning/capsules.js';
@@ -137,6 +141,27 @@ describe('StoryCapsules', () => {
     expect((legIn(capsules, 0).to ?? 0) % 1).toBe(0.5);
     expect(legIn(capsules, 0).code).toBe(legCode({ rest: 'round', lanes: 1 }));
     expect(capsules.live).toBe(1);
+  });
+
+  it('tells the shader how a capsule looks, and starts afresh for the next', () => {
+    const capsules = new StoryCapsules(10, ROUTES);
+    const [created, started, answered] = delivery('a', 0);
+    const late = { ...started!, attempt: 3 } as VizEvent;
+    const accepted = { ...answered!, attempt: 3 } as VizEvent;
+    const styleOf = () => {
+      const [status, , seed, failures] = capsules.styles;
+      return { status: STATUSES[status ?? -1], seed, failures };
+    };
+    capsules.add(inOrder([created!, late, accepted, ...delivery('b', 9_000)]));
+
+    capsules.update(0.5);
+    const { seed } = styleOf();
+    capsules.update(inS + 0.1);
+    expect(styleOf()).toMatchObject({ status: 'capsuleWaiting' });
+    capsules.update(8);
+    capsules.update(9);
+    // The place is the same, and so is what belongs to the place.
+    expect(styleOf()).toEqual({ status: 'capsule', seed, failures: 0 });
   });
 
   it('empties the place of one that is gone, and uses it again', () => {

@@ -1,4 +1,5 @@
 import { useFrame } from '@react-three/fiber';
+import { MAX_ATTEMPTS } from '@wdp/core/retry-policy';
 import { useContext, useEffect, useMemo, useState } from 'react';
 import {
   CapsuleGeometry,
@@ -30,8 +31,8 @@ const DECLARATIONS = /* glsl */ `
   attribute vec4 aLeg;
   // Which part of its tube the leg covers: from and to.
   attribute vec2 aSpan;
-  // Status, brightness, seed (for the wobble and the spot in the ring), and one
-  // that is free.
+  // Status, brightness, seed (for the wobble and the spot in the ring), and how
+  // many attempts it has used up.
   attribute vec4 aStyle;
   attribute vec3 aOffset;
   uniform float uTime;
@@ -42,6 +43,11 @@ const DECLARATIONS = /* glsl */ `
   uniform vec3 uColors[${STATUSES.length}];
   varying vec3 vColorOfStatus;
   varying float vBrightness;
+  // The length of a whole capsule.
+  uniform float uLength;
+  // From one end, 0, to the other, 1.
+  varying float vAlong;
+  varying float vFailures;
 
   // Where the top of the upright shape points, near enough to straight up. Two
   // waves of different lengths, so that it takes long to repeat itself.
@@ -71,6 +77,8 @@ const TURN_NORMAL = /* glsl */ `
   // The direction is tilted, once, rather than each corner and normal. That
   // rolls the capsule a little differently, which on a round one is not seen.
   vec3 direction = turned(normalize(up), pose.direction);
+  vAlong = 0.5 - position.y / uLength;
+  vFailures = aStyle.w;
   vec3 objectNormal = turned(normal, direction);
   vColorOfStatus = uColors[int(aStyle.x)];
   vBrightness = aStyle.y;
@@ -87,7 +95,17 @@ const MOVE = /* glsl */ `
     + pose.position + aOffset * uSpread;
 `;
 
+/** The part of the fragment shader that draws a dark band per failed attempt. */
+const BANDS = /* glsl */ `
+  // Room for one band per attempt, away from the round ends, which would hide
+  // the first one from most sides.
+  float band = (vAlong - 0.16) / 0.72 * float(${MAX_ATTEMPTS});
+  bool marked = band > 0.0 && band < floor(vFailures + 0.5) && fract(band) < 0.6;
+  float ink = marked ? 0.12 : 1.0;
+`;
+
 const newUniforms = () => ({
+  uLength: { value: 1 },
   uCurves: { value: null as DataTexture | null },
   uDirections: { value: null as DataTexture | null },
   uColors: { value: STATUSES.map((status) => new Color(PALETTE[status])) },
@@ -142,13 +160,15 @@ export function ShaderCapsules({
   wobbleSpeed,
   spread = 0,
 }: ShaderCapsulesProps) {
-  const { legs, spans, geometry } = useMemo(() => {
+  const { legs, spans, styles, geometry } = useMemo(() => {
     // One value per capsule, where the usual attribute has one per corner.
     const attribute = new InstancedBufferAttribute(source.legs, LEG_STRIDE);
     // A hint to the driver that this list changes often.
     attribute.setUsage(DynamicDrawUsage);
     const span = new InstancedBufferAttribute(source.spans, SPAN_STRIDE);
     span.setUsage(DynamicDrawUsage);
+    const style = new InstancedBufferAttribute(source.styles, STYLE_STRIDE);
+    style.setUsage(DynamicDrawUsage);
 
     // The corners of one capsule, and the lists with what differs.
     const shape = new CapsuleGeometry(
@@ -163,15 +183,17 @@ export function ShaderCapsules({
     instanced.setAttribute('normal', shape.getAttribute('normal'));
     instanced.setAttribute('aLeg', attribute);
     instanced.setAttribute('aSpan', span);
-    instanced.setAttribute(
-      'aStyle',
-      new InstancedBufferAttribute(source.styles, STYLE_STRIDE),
-    );
+    instanced.setAttribute('aStyle', style);
     instanced.setAttribute(
       'aOffset',
       new InstancedBufferAttribute(source.offsets, OFFSET_STRIDE),
     );
-    return { legs: attribute, spans: span, geometry: instanced };
+    return {
+      legs: attribute,
+      spans: span,
+      styles: style,
+      geometry: instanced,
+    };
   }, [source, size]);
   useEffect(() => () => geometry.dispose(), [geometry]);
 
@@ -190,15 +212,16 @@ export function ShaderCapsules({
       shader.fragmentShader = shader.fragmentShader
         .replace(
           'void main() {',
-          'varying vec3 vColorOfStatus; varying float vBrightness; void main() {',
+          `varying vec3 vColorOfStatus; varying float vBrightness;
+           varying float vAlong; varying float vFailures; void main() {${BANDS}`,
         )
         .replace(
           '#include <color_fragment>',
-          'diffuseColor.rgb *= vColorOfStatus * vBrightness;',
+          'diffuseColor.rgb *= vColorOfStatus * vBrightness * ink;',
         )
         .replace(
           '#include <emissivemap_fragment>',
-          'totalEmissiveRadiance *= vColorOfStatus;',
+          'totalEmissiveRadiance *= vColorOfStatus * ink;',
         );
     },
   );
@@ -209,9 +232,11 @@ export function ShaderCapsules({
     if (source.update(now)) {
       legs.needsUpdate = true;
       spans.needsUpdate = true;
+      styles.needsUpdate = true;
     }
     geometry.instanceCount = source.count;
     uniforms.uTime.value = now;
+    uniforms.uLength.value = size * CAPSULES.length;
     uniforms.uCurves.value = curves.points;
     uniforms.uDirections.value = curves.directions;
     uniforms.uSuction.value = pull;

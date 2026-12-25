@@ -239,13 +239,22 @@ const ENDS: Record<Move, readonly [from: string, to: string]> = {
   drop: ['sorter', 'gone'],
 };
 
-function expectUnbroken(moves: readonly Move[]): void {
+/**
+ * The first move that does not begin where the one before it ended. Found
+ * without `expect`, which is slow when it is called for every single move.
+ */
+function breakIn(moves: readonly Move[]): string | undefined {
   let place = 'station';
   for (const move of moves) {
     const [from, to] = ENDS[move];
-    expect(from).toBe(place);
+    if (from !== place) return `${move} from the ${place}`;
     place = to;
   }
+  return undefined;
+}
+
+function expectUnbroken(moves: readonly Move[]): void {
+  expect(breakIn(moves)).toBeUndefined();
 }
 
 /** The events of each capsule, from a story where every building has trouble. */
@@ -327,11 +336,14 @@ describe('nextMoves, over a long story with trouble everywhere', () => {
     for (const life of lives) {
       const end = endOf(life);
       if (end === undefined) continue;
+      const problems: string[] = [];
       for (let lost = 1; lost < life.length - 1; lost++) {
         const { moves } = follow(life.filter((_, i) => i !== lost));
-        expectUnbroken(moves);
-        expect(moves.at(-1)).toBe(end);
+        const broken = breakIn(moves);
+        if (broken !== undefined) problems.push(`${lost} lost: ${broken}`);
+        if (moves.at(-1) !== end) problems.push(`${lost} lost: no ${end}`);
       }
+      expect(problems).toEqual([]);
     }
   });
 });

@@ -1,9 +1,16 @@
 /** What a capsule can say with its colour, in the order the shader knows. */
-export const STATUSES = ['capsule', 'capsuleRefused'] as const;
+export const STATUSES = [
+  'capsule',
+  'capsuleRefused',
+  'capsuleWaiting',
+  'capsuleParked',
+  'capsuleAccepted',
+  'capsuleDead',
+] as const;
 /** One of the colours in the palette. */
 export type Status = (typeof STATUSES)[number];
 
-/** Numbers per capsule in `styles`: status, brightness, seed, and a free one. */
+/** Numbers per capsule in `styles`: status, brightness, seed and failures. */
 export const STYLE_STRIDE = 4;
 /** Numbers per capsule in `spans`: from and to. */
 export const SPAN_STRIDE = 2;
@@ -30,12 +37,12 @@ export interface CapsuleSource {
   readonly legs: Float32Array<ArrayBuffer>;
   /** `SPAN_STRIDE` numbers per place: which part of its tube the leg covers. */
   readonly spans: Float32Array<ArrayBuffer>;
-  /** Does not change once it is drawn. */
+  /** `STYLE_STRIDE` numbers per place: how the capsule looks. */
   readonly styles: Float32Array<ArrayBuffer>;
   /** Where a capsule is from its route when `spread` is 1. For a crowd. */
   readonly offsets: Float32Array<ArrayBuffer>;
   /** Only the places below this one are drawn. */
   readonly count: number;
-  /** Brings the legs and spans up to `now`, in s. Tells whether any changed. */
+  /** Brings the first three lists up to `now`, in s. Tells whether any changed. */
   update(now: number): boolean;
 }

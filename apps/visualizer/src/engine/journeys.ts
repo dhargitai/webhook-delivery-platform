@@ -1,5 +1,6 @@
 import { capsuleKey, type VizEvent } from '../contract/viz-event.js';
 import { Agenda } from '../simulator/agenda.js';
+import { type Look, statusAfter } from './capsule-look.js';
 import {
   type CapsuleEvent,
   type CapsuleState,
@@ -49,6 +50,7 @@ export interface CapsuleLeg extends Trip {
   kind: DrawnMove;
   /** On the clock of the story, as `at` of an event is. */
   startMs: number;
+  look: Look;
 }
 
 /** What has to be drawn from now on. */
@@ -63,6 +65,8 @@ interface Todo {
   move: DrawnMove | 'end';
   /** When it was told. */
   atMs: number;
+  /** How the capsule looks from then on. */
+  look: Look;
   /** When its wait in the loop is over, for `circle`. */
   untilMs?: number;
 }
@@ -79,6 +83,8 @@ interface Traveller {
   delivery: Delivery;
   /** Where it is once it has done everything it was told so far. */
   state: CapsuleState;
+  /** As it is now, while what it was told may be further. */
+  look: Look;
   /** What it was told and has not begun. */
   todo: Todo[];
   /** When its last leg ends, or ended. */
@@ -161,8 +167,10 @@ export class Journeys {
     if (known === undefined && !this.hasWay('inbound', event)) return;
 
     const { at: atMs, tenantId, endpointId } = event;
+    const look = { status: statusAfter(event), failures: state.failures };
     const traveller: Traveller = known ?? {
       key,
+      look,
       delivery: { tenantId, endpointId },
       state,
       todo: [],
@@ -175,17 +183,17 @@ export class Journeys {
 
     for (const move of moves) {
       if (move === 'toBarrier' || move === 'turnBack') continue;
-      if (this.hasWay(move, event)) traveller.todo.push({ move, atMs });
+      if (this.hasWay(move, event)) traveller.todo.push({ move, atMs, look });
     }
     if (
       state.place === 'loop' &&
       (event.type === 'retry.scheduled' || event.type === 'delivery.parked')
     ) {
       const untilMs = atMs + event.delayMs;
-      traveller.todo.push({ move: 'circle', atMs, untilMs });
+      traveller.todo.push({ move: 'circle', atMs, look, untilMs });
     }
     if (state.place === 'gone') {
-      traveller.todo.push({ move: 'end', atMs });
+      traveller.todo.push({ move: 'end', atMs, look });
       // It still has its way to go, but later events find nobody.
       this.travellers.delete(key);
     }
@@ -232,7 +240,11 @@ export class Journeys {
         return;
       }
     }
-    const move = todo.shift()?.move ?? 'moveUp';
+    const { move, look } = todo.shift() ?? {
+      move: 'moveUp' as const,
+      look: traveller.look,
+    };
+    traveller.look = look;
     if (move === 'end') {
       listener.end(key);
       return;
@@ -249,7 +261,7 @@ export class Journeys {
     if (trip === undefined) return;
     traveller.lap = move === 'toLoop' ? WAY_IN : undefined;
     traveller.freeMs = nowMs + trip.durationMs;
-    listener.begin(key, { kind: move, startMs: nowMs, ...trip });
+    listener.begin(key, { kind: move, startMs: nowMs, look, ...trip });
   }
 
   /**
@@ -278,6 +290,7 @@ export class Journeys {
       traveller.freeMs = nowMs + laps * lapMs;
     } else {
       const wait = todo[0]?.move === 'circle' ? todo.shift() : undefined;
+      if (wait !== undefined) traveller.look = wait.look;
       const leftMs = Math.max(0, (wait?.untilMs ?? nowMs) - nowMs);
       laps = toWayOut + Math.max(0, Math.round(leftMs / lapMs - toWayOut));
       traveller.freeMs = nowMs + Math.max(leftMs, (laps * lapMs) / HURRY);
@@ -287,6 +300,7 @@ export class Journeys {
     listener.begin(key, {
       kind: 'circle',
       startMs: nowMs,
+      look: traveller.look,
       tube: round.tube,
       from: lap,
       to: lap + laps,

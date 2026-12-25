@@ -432,6 +432,7 @@ describe('Journeys, where several wait at one hatch', () => {
     const journeys = new Journeys(ROUTES);
     const endpoints = new Map<string, string>();
     const waiting = new Map<string, CapsuleLeg>();
+    const problems: string[] = [];
     let longest = 0;
 
     for (let now = 0; now <= 180_000; now += 20) {
@@ -458,15 +459,20 @@ describe('Journeys, where several wait at one hatch', () => {
       for (const legs of lines.values()) {
         const resting = legs.filter((l) => l.startMs + l.durationMs < now);
         const places = resting.map(({ to }) => to).sort((a, b) => a - b);
-        expect(new Set(places).size).toBe(places.length);
+        if (new Set(places).size !== places.length) {
+          problems.push(`${now}: two in one place of ${places.join()}`);
+        }
         // Nobody moves, so everybody is as far forward as can be.
         if (resting.length === legs.length) {
-          expect(places).toEqual(places.map((_, i) => i));
+          if (places.some((place, i) => place !== i)) {
+            problems.push(`${now}: a gap in ${places.join()}`);
+          }
           longest = Math.max(longest, places.length);
         }
       }
     }
 
+    expect(problems).toEqual([]);
     // Otherwise there was no line to look at.
     expect(longest).toBeGreaterThan(3);
   });
@@ -614,5 +620,87 @@ describe('Journeys, in the loop', () => {
       });
     }
     expect(rounds).toBeGreaterThan(500);
+  });
+});
+
+describe('Journeys, and how a capsule looks', () => {
+  /** Each leg, with the state and the failures that its capsule shows. */
+  const looksOf = (legs: readonly CapsuleLeg[]) =>
+    legs.map(({ kind, look }) => `${kind} ${look.status} ${look.failures}`);
+
+  it('shows each leg what the event behind it means', () => {
+    const { hear, until, legs } = tell();
+    hear(created);
+    hear(started);
+    hear(failed);
+    hear(retry);
+    hear({ ...started, at: 3_700, attempt: 2 });
+    hear({ ...succeeded, at: 3_800, attempt: 2 });
+    until(20_000);
+
+    expect(looksOf(legs)).toEqual([
+      'inbound capsule 0',
+      'deliver capsule 0',
+      'bounce capsuleRefused 1',
+      'toLoop capsuleWaiting 1',
+      'circle capsuleWaiting 1',
+      'fromLoop capsuleWaiting 1',
+      'deliver capsuleWaiting 1',
+      'accept capsuleAccepted 1',
+    ]);
+  });
+
+  it('tells a wait for the circuit from a wait for a retry', () => {
+    const { hear, until, legs } = tell();
+    hear(created);
+    hear({
+      type: 'delivery.parked',
+      at: 110,
+      ...REF,
+      reason: 'circuit_open',
+      delayMs: 3_500,
+    });
+    hear({ ...failed, at: 3_610, reason: 'circuit_open' });
+    hear({ ...retry, at: 3_610 });
+    until(4_000);
+
+    expect(looksOf(legs).slice(1)).toEqual([
+      'toLoop capsuleParked 0',
+      'circle capsuleParked 0',
+      'circle capsuleWaiting 1',
+    ]);
+  });
+
+  it('is dead on its way to the bin, not before', () => {
+    const { hear, until, legs } = tell();
+    hear(created);
+    hear({ ...started, attempt: 8 });
+    hear({ ...failed, attempt: 8 });
+    hear({ type: 'delivery.dead_lettered', at: 200, ...REF, attempts: 8 });
+    until(9_000);
+
+    expect(looksOf(legs).slice(2)).toEqual([
+      'bounce capsuleRefused 8',
+      'drop capsuleDead 8',
+    ]);
+  });
+
+  it('keeps its look while it moves up in a line', () => {
+    const { hear, until, legs, journeys } = tell();
+    hear(created);
+    hear(started);
+    const other = { ...REF, deliveryId: 'dlv-2' };
+    journeys.add([
+      { v: 1, seq: 10, ...created, ...other, at: 150 },
+      { v: 1, seq: 11, ...started, ...other, at: 160, attempt: 3 },
+    ]);
+    until(3_000);
+    journeys.add([{ v: 1, seq: 12, ...succeeded, at: 3_100 }]);
+    until(3_200);
+
+    expect(legs.at(-1)).toMatchObject({
+      kind: 'moveUp',
+      look: { status: 'capsuleWaiting' },
+    });
   });
 });
