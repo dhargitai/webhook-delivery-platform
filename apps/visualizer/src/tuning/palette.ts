@@ -21,7 +21,9 @@ export const PALETTE = {
   /** Its wheel, and the tube of a station. */
   metal: '#b5a78a',
   bin: '#5c5a5e',
-  hatch: '#262c39',
+  hatch: '#11141b',
+  /** What rolls down in front of it. */
+  shutter: '#8d97a8',
   /** The glass of the tubes and the loop: pale and cool, so that it tints what is inside only a little. */
   tube: '#b9d3e6',
   /**

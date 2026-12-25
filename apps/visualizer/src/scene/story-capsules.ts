@@ -7,6 +7,7 @@ import {
   STATUSES,
   STYLE_STRIDE,
 } from '../engine/capsule-source.js';
+import type { Hit } from '../engine/hatch.js';
 import {
   type CapsuleLeg,
   type JourneyListener,
@@ -53,6 +54,12 @@ export class StoryCapsules
   constructor(
     readonly capacity: number,
     routes: Routes,
+    /** Hears what happens at a hatch, also by capsules that are not drawn. */
+    private readonly onHatch: (
+      endpointId: string,
+      hit: Hit,
+      seconds: number,
+    ) => void = () => {},
   ) {
     this.legs = new Float32Array(capacity * LEG_STRIDE);
     this.spans = new Float32Array(capacity * SPAN_STRIDE);
@@ -106,8 +113,10 @@ export class StoryCapsules
 
   begin(
     key: string,
-    { kind, tube, startMs, durationMs, from, to, look }: CapsuleLeg,
+    { kind, tube, startMs, durationMs, from, to, look, endpointId }: CapsuleLeg,
   ): void {
+    if (kind === 'accept') this.onHatch(endpointId, 'gulp', startMs / 1_000);
+    if (kind === 'bounce') this.onHatch(endpointId, 'slam', startMs / 1_000);
     const slot = this.slots.take(key);
     const row = ROWS.get(tube);
     if (slot === undefined || row === undefined) return;

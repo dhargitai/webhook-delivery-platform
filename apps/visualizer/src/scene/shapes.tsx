@@ -1,7 +1,9 @@
 import { useFrame } from '@react-three/fiber';
 import { useControls } from 'leva';
 import { type ComponentType, type Ref, useContext, useRef } from 'react';
-import { MathUtils, type MeshStandardMaterial } from 'three';
+import { MathUtils, type Mesh, type MeshStandardMaterial } from 'three';
+import type { HatchSettings } from '../engine/hatch.js';
+import { HATCH } from '../tuning/hatch.js';
 import type { LayoutItem, Role } from '../tuning/layout.js';
 import { LIGHT_FADE, WINDOWS } from '../tuning/lights.js';
 import { PALETTE } from '../tuning/palette.js';
@@ -9,6 +11,8 @@ import { BUILDING, SORTER, STATION } from '../tuning/proportions.js';
 import { circuitLight } from './circuit-light.js';
 import { CircuitsContext } from './circuits-context.js';
 import { Glass } from './glass.js';
+import { HatchesContext } from './hatches.js';
+import { PlaybackContext } from './playback.js';
 import type { Vector } from './vector.js';
 
 /**
@@ -167,6 +171,59 @@ function Bin({ size: [w, h, d] }: ShapeProps) {
   );
 }
 
+/**
+ * The hatch: a dark opening with a shutter that rolls up. It stands ajar, opens
+ * for a capsule that is accepted, and falls shut on one that is refused.
+ */
+function Shutter({
+  id,
+  at: [x, y, z],
+  size: [width, height, depth],
+}: {
+  id: string;
+  at: Vector;
+  size: Vector;
+}) {
+  const settings: HatchSettings = useControls('Hatch', {
+    ajar: { value: HATCH.ajar, min: 0, max: 1, step: 0.05 },
+    // Not 0: it falls the whole way in this time.
+    slam: { value: HATCH.slam, min: 0.01, max: 0.5, step: 0.01 },
+    shut: { value: HATCH.shut, min: 0, max: 1.5, step: 0.05 },
+    gulp: { value: HATCH.gulp, min: 0.02, max: 1, step: 0.02 },
+    stiffness: { value: HATCH.stiffness, min: 10, max: 2_000, step: 10 },
+    damping: { value: HATCH.damping, min: 0, max: 80, step: 1 },
+    rebound: { value: HATCH.rebound, min: 0, max: 0.95, step: 0.05 },
+  });
+  const hatches = useContext(HatchesContext);
+  const clock = useContext(PlaybackContext);
+  const shutter = useRef<Mesh>(null);
+
+  useFrame(() => {
+    const mesh = shutter.current;
+    if (mesh === null) return;
+    const open = hatches.of(id).at(clock.seconds, settings);
+    // It rolls up at the top, so what is left of it hangs from there. A little
+    // always is, and a mesh without any height could not be lit.
+    const left = Math.max(0.06, 1 - open);
+    mesh.scale.y = left;
+    mesh.position.y = y + height * (1 - left / 2);
+  });
+
+  return (
+    <>
+      <Block
+        at={[x, y, z + depth * 0.2]}
+        size={[width, height, depth * 0.4]}
+        color={PALETTE.hatch}
+      />
+      <mesh ref={shutter} position={[x, y + height / 2, z + depth / 2]}>
+        <boxGeometry args={[width, height, depth]} />
+        <Surface color={PALETTE.shutter} />
+      </mesh>
+    </>
+  );
+}
+
 const REDUCED_MOTION = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 /** A house with its hatch and windows on the +z face, and a lamp on the roof. */
@@ -216,10 +273,10 @@ function Building({ id, size: [w, h, d] }: ShapeProps) {
         size={[w, h * 0.08, d]}
         color={PALETTE.roof}
       />
-      <Block
-        at={[0, h * hatchBottom, front]}
+      <Shutter
+        id={id}
+        at={[0, h * hatchBottom, body[2] / 2]}
         size={[w * hatchWidth, h * hatchHeight, thin]}
-        color={PALETTE.hatch}
       />
       {[
         { x: -w * 0.2, material: leftWindow },

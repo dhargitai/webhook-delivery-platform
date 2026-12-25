@@ -31,6 +31,7 @@ import { PlaybackContext, PlaybackDriver } from './playback.js';
 import { SHAPES } from './shapes.js';
 import { socketsOf } from './sockets.js';
 import { tubeCurve } from './tube-curve.js';
+import { type Hatches, HatchesContext } from './hatches.js';
 import type { StoryCapsules } from './story-capsules.js';
 import { HANDLE_CONTROL, TUBE_LIST } from './tube-list.js';
 import type { Tube } from './tubes.js';
@@ -300,10 +301,12 @@ export function Scene({
   circuits,
   playback,
   story,
+  hatches,
 }: {
   circuits: ShownCircuits;
   playback: PlaybackClock;
   story: StoryCapsules;
+  hatches: Hatches;
 }) {
   const [visitor] = useState(() => new VisitorView(CAMERA.maxZoom));
   const [meter] = useState(() => new FrameMeter(1_000));
@@ -334,15 +337,17 @@ export function Scene({
           <SceneCamera visitor={visitor} />
           <Lights />
           <Helpers />
-          <CircuitsContext value={circuits}>
-            {LAYOUT.map((item) => (
-              <Item key={item.id} {...item} />
-            ))}
-          </CircuitsContext>
           <Tubes />
           <PlaybackContext value={playback}>
             <PlaybackDriver />
             <Traffic story={story} />
+            <CircuitsContext value={circuits}>
+              <HatchesContext value={hatches}>
+                {LAYOUT.map((item) => (
+                  <Item key={item.id} {...item} />
+                ))}
+              </HatchesContext>
+            </CircuitsContext>
           </PlaybackContext>
           <Sockets />
           <Labels />

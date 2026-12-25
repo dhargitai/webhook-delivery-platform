@@ -51,6 +51,8 @@ export interface CapsuleLeg extends Trip {
   /** On the clock of the story, as `at` of an event is. */
   startMs: number;
   look: Look;
+  /** Where its delivery goes. */
+  endpointId: string;
 }
 
 /** What has to be drawn from now on. */
@@ -261,7 +263,9 @@ export class Journeys {
     if (trip === undefined) return;
     traveller.lap = move === 'toLoop' ? WAY_IN : undefined;
     traveller.freeMs = nowMs + trip.durationMs;
-    listener.begin(key, { kind: move, startMs: nowMs, look, ...trip });
+    const { endpointId } = traveller.delivery;
+    const leg = { kind: move, startMs: nowMs, look, endpointId, ...trip };
+    listener.begin(key, leg);
   }
 
   /**
@@ -301,6 +305,7 @@ export class Journeys {
       kind: 'circle',
       startMs: nowMs,
       look: traveller.look,
+      endpointId: delivery.endpointId,
       tube: round.tube,
       from: lap,
       to: lap + laps,

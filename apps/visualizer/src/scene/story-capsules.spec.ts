@@ -164,6 +164,31 @@ describe('StoryCapsules', () => {
     expect(styleOf()).toEqual({ status: 'capsule', seed, failures: 0 });
   });
 
+  it('tells the hatch what happens at it, and when', () => {
+    const hits: string[] = [];
+    // One place, so that the second capsule cannot be drawn.
+    const capsules = new StoryCapsules(1, ROUTES, (id, hit, seconds) =>
+      hits.push(`${id} ${hit} ${seconds.toFixed(2)}`),
+    );
+    const [created, started] = delivery('b', 0);
+    const refused = {
+      ...started!,
+      type: 'attempt.failed',
+      at: 7_000,
+      reason: 'timeout',
+      latencyMs: 10,
+    } as VizEvent;
+    capsules.add(
+      inOrder([...delivery('a', 0, 5_000), created!, started!, refused]),
+    );
+    capsules.update(9);
+
+    expect(hits).toEqual([
+      'bakery-kitchen gulp 5.01',
+      'bakery-kitchen slam 7.00',
+    ]);
+  });
+
   it('empties the place of one that is gone, and uses it again', () => {
     const capsules = new StoryCapsules(10, ROUTES);
     capsules.add(inOrder([...delivery('a', 0), ...delivery('b', 20_000)]));

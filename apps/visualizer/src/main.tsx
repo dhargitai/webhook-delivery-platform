@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { App } from './app.js';
 import { PlaybackClock } from './playback/playback-clock.js';
 import { ShownCircuits } from './playback/shown-circuits.js';
+import { Hatches } from './scene/hatches.js';
 import { Scene } from './scene/scene.js';
 import { StoryCapsules } from './scene/story-capsules.js';
 import { storyRoutes } from './scene/story-routes.js';
@@ -22,6 +23,7 @@ if (container === null) {
 // chooses the story, and the scene follows it.
 const circuits = new ShownCircuits(LAMP.testMs);
 const playback = new PlaybackClock();
+const hatches = new Hatches();
 const story = new StoryCapsules(
   Math.round(
     numberFromAddress('places', {
@@ -36,15 +38,21 @@ const story = new StoryCapsules(
     kick: CAPSULES.kick,
     lineGap: CAPSULES.lineGap,
   }),
+  (endpointId, hit, seconds) => hatches.hit(endpointId, hit, seconds),
 );
-const openStory = [circuits, playback, story].reduce(
+const openStory = [circuits, playback, story, hatches].reduce(
   followStory,
   openSimulatedSource,
 );
 
 createRoot(container).render(
   <StrictMode>
-    <Scene circuits={circuits} playback={playback} story={story} />
+    <Scene
+      circuits={circuits}
+      playback={playback}
+      story={story}
+      hatches={hatches}
+    />
     <App openStory={openStory} />
   </StrictMode>,
 );
