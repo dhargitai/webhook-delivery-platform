@@ -1,5 +1,6 @@
 import { type Curve, Vector3 } from 'three';
-import type { Easing } from './easing.js';
+import { type Easing, gentle } from './easing.js';
+import type { Spot } from './ring-spot.js';
 
 /** One trip of a capsule through one tube. Times are in seconds. */
 export interface Leg {
@@ -16,6 +17,13 @@ export interface Leg {
    * go opposite ways then use opposite sides, as on a road.
    */
   lane: number;
+  /** Where it keeps across the ring of the loop, instead of a lane. */
+  spot?: Spot;
+  /**
+   * In a tube to or from the ring: at which end it moves between the middle and
+   * its spot, and over which share of the way. Elsewhere it is at its spot.
+   */
+  merge?: { at: 'start' | 'end'; share: number };
   duration: number;
   easing: Easing;
   /** How long it takes to grow to its full size at the start. */
@@ -36,6 +44,7 @@ export interface Pose {
 const UP = new Vector3(0, 1, 0);
 /** Kept, so that a call for every frame makes no garbage. */
 const right = new Vector3();
+const above = new Vector3();
 
 /**
  * Where a capsule is, `seconds` after it started a leg. Before the start it
@@ -45,7 +54,18 @@ const right = new Vector3();
  * same for thousands of capsules.
  */
 export function poseOnLeg(
-  { curve, from = 0, to = 1, lane, duration, easing, appear, disappear }: Leg,
+  {
+    curve,
+    from = 0,
+    to = 1,
+    lane,
+    spot,
+    merge,
+    duration,
+    easing,
+    appear,
+    disappear,
+  }: Leg,
   seconds: number,
   pose: Pose,
 ): void {
@@ -66,11 +86,27 @@ export function poseOnLeg(
     right.crossVectors(direction, UP).normalize();
     position.addScaledVector(right, lane);
   }
+  if (spot !== undefined) {
+    const there = merge === undefined ? 1 : merged(merge, travelled);
+    right.crossVectors(direction, UP).normalize();
+    above.crossVectors(right, direction);
+    position.addScaledVector(right, spot.right * there);
+    position.addScaledVector(above, spot.above * there);
+  }
 
   pose.scale = Math.min(
     appear ? clamp(time / appear, 1) : 1,
     disappear ? clamp((duration - time) / disappear, 1) : 1,
   );
+}
+
+/** How far it is from the middle to its spot, from 0 to 1. */
+function merged(
+  { at, share }: NonNullable<Leg['merge']>,
+  travelled: number,
+): number {
+  const toRing = at === 'end' ? 1 - travelled : travelled;
+  return gentle(1 - clamp(toRing / share, 1));
 }
 
 function clamp(value: number, max: number): number {

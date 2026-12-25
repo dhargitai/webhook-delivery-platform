@@ -14,9 +14,9 @@ export const MANNERS: Record<DrawnMove, Rest> = {
   accept: 'vanish',
   bounce: 'kick',
   // Into the ring, round and out again without stopping.
-  toLoop: undefined,
-  circle: undefined,
-  fromLoop: undefined,
+  toLoop: 'join',
+  circle: 'round',
+  fromLoop: 'part',
   drop: 'end',
 };
 
@@ -97,10 +97,12 @@ export function storyRoutes({
         return CAPSULES.appear + distance / speed;
       case 'kick':
         return cruiseDuration(distance, speed, pull, kick);
-      case undefined:
-        return cruiseDuration(distance, speed, 0);
-      default:
+      case 'start':
+      case 'end':
+      case 'stop':
         return cruiseDuration(distance, speed, pull);
+      default:
+        return distance / speed;
     }
   };
   return (move, delivery, places) => {

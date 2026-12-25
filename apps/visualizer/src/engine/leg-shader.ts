@@ -1,3 +1,5 @@
+import { RING_SPOTS } from './ring-spot.js';
+
 /**
  * What a capsule does at the ends of a leg. Without one it goes at the same
  * speed all the way.
@@ -8,9 +10,21 @@
  * - `vanish`: it shrinks to nothing, all the way.
  * - `kick`: it is thrown back from where it rested, faster than it cruises.
  * - `shift`: from rest to rest, a short way.
+ * - `join`: at the same speed, and to its spot across the ring at the end.
+ * - `round`: at the same speed, at its spot.
+ * - `part`: at the same speed, and from its spot to the middle at the start.
  */
 export type Rest =
-  'start' | 'end' | 'stop' | 'vanish' | 'kick' | 'shift' | undefined;
+  | 'start'
+  | 'end'
+  | 'stop'
+  | 'vanish'
+  | 'kick'
+  | 'shift'
+  | 'join'
+  | 'round'
+  | 'part'
+  | undefined;
 
 /** The place in this list is the number that the shader knows it by. */
 const RESTS: readonly Rest[] = [
@@ -21,6 +35,9 @@ const RESTS: readonly Rest[] = [
   'vanish',
   'kick',
   'shift',
+  'join',
+  'round',
+  'part',
 ];
 
 /** How many numbers the shader gets per capsule for its leg. */
@@ -30,7 +47,7 @@ export const LEG_STRIDE = 4;
  * What kind of leg it is as a single number, because an attribute holds four,
  * and the start, the duration and the row take three. Each choice counts in
  * steps as large as all the choices before it together, as digits do:
- * 7 kinds of rest, times 2 numbers of lanes. `unpackLeg` in the
+ * 10 kinds of rest, times 2 numbers of lanes. `unpackLeg` in the
  * shader takes it apart again.
  */
 export function legCode({
@@ -40,7 +57,7 @@ export function legCode({
   rest?: Rest;
   lanes: 1 | 2;
 }): number {
-  return RESTS.indexOf(rest) + (lanes === 2 ? 7 : 0);
+  return RESTS.indexOf(rest) + (lanes === 2 ? 10 : 0);
 }
 
 /**
@@ -65,6 +82,10 @@ export const POSE_ON_LEG = /* glsl */ `
   uniform float uAppear;
   // How far to the right a capsule keeps where there are two lanes.
   uniform float uLane;
+  // How far from the middle of the ring the spots are, and over which share of
+  // a tube a capsule moves there.
+  uniform float uSpot;
+  uniform float uMerge;
 
   struct Leg {
     float row;
@@ -76,7 +97,7 @@ export const POSE_ON_LEG = /* glsl */ `
     float lane;
     // In seconds.
     float duration;
-    // 0 to 6, in the order of RESTS.
+    // 0 to 9, in the order of RESTS.
     float rest;
   };
 
@@ -93,9 +114,9 @@ export const POSE_ON_LEG = /* glsl */ `
       numbers.z,
       span.x,
       span.y,
-      code / 7 == 1 ? uLane : 0.0,
+      code / 10 == 1 ? uLane : 0.0,
       numbers.y,
-      float(code % 7)
+      float(code % 10)
     );
   }
 
@@ -120,7 +141,21 @@ export const POSE_ON_LEG = /* glsl */ `
     return share;
   }
 
-  Pose poseOnLeg(Leg leg, float seconds) {
+  // ringSpot in ring-spot.ts: to the right, and above.
+  vec2 ringSpot(float seed) {
+    float spot = floor(seed * float(${RING_SPOTS}));
+    float angle = spot * 1.0471976;
+    return spot == 0.0 ? vec2(0.0) : vec2(cos(angle), sin(angle)) * uSpot;
+  }
+
+  // How far it is from the middle to its spot, from 0 to 1.
+  float merged(float rest, float travelled) {
+    if (rest == 8.0) return 1.0;
+    float toRing = rest == 7.0 ? 1.0 - travelled : travelled;
+    return smoothstep(0.0, 1.0, 1.0 - toRing / uMerge);
+  }
+
+  Pose poseOnLeg(Leg leg, float seconds, float seed) {
     float time = clamp(seconds, 0.0, leg.duration);
     float travelled = clamp(ease(time / leg.duration, leg.rest), 0.0, 1.0);
     float along = mix(leg.from, leg.to, travelled);
@@ -152,6 +187,11 @@ export const POSE_ON_LEG = /* glsl */ `
     if (leg.lane != 0.0) {
       vec3 right = normalize(cross(pose.direction, vec3(0.0, 1.0, 0.0)));
       pose.position += right * leg.lane;
+    }
+    if (leg.rest >= 7.0) {
+      vec2 spot = ringSpot(seed) * merged(leg.rest, travelled);
+      vec3 right = normalize(cross(pose.direction, vec3(0.0, 1.0, 0.0)));
+      pose.position += right * spot.x + cross(right, pose.direction) * spot.y;
     }
 
     pose.scale = 1.0;

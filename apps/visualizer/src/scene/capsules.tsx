@@ -97,6 +97,8 @@ export function Capsules({
     lineGap,
     size,
     lane,
+    spot,
+    merge,
     glow,
     wobble,
     wobbleSpeed,
@@ -108,6 +110,9 @@ export function Capsules({
     lineGap: { value: CAPSULES.lineGap, min: 0, max: 1.5, step: 0.05 },
     size: { value: CAPSULES.size, min: 0.05, max: 0.6, step: 0.01 },
     lane: { value: CAPSULES.lane, min: 0, max: 0.3, step: 0.005 },
+    spot: { value: CAPSULES.spot, min: 0, max: 0.6, step: 0.005 },
+    // Not 0, which it would have to divide by.
+    merge: { value: CAPSULES.merge, min: 0.05, max: 1, step: 0.05 },
     glow: { value: CAPSULES.glow, min: 0, max: 2, step: 0.05 },
     wobble: { value: CAPSULES.wobble, min: 0, max: 30, step: 0.5 },
     wobbleSpeed: { value: CAPSULES.wobbleSpeed, min: 0, max: 60, step: 1 },
@@ -144,7 +149,17 @@ export function Capsules({
     });
     return crowdSource(capsules);
   }, [method, members, crowdLegs, rowOf]);
-  const moved = { curves, pull, kick, lane, wobble, wobbleSpeed, ...look };
+  const moved = {
+    curves,
+    pull,
+    kick,
+    lane,
+    spot,
+    merge,
+    wobble,
+    wobbleSpeed,
+    ...look,
+  };
 
   return (
     <>

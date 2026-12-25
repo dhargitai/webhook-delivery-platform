@@ -30,7 +30,8 @@ const DECLARATIONS = /* glsl */ `
   attribute vec4 aLeg;
   // Which part of its tube the leg covers: from and to.
   attribute vec2 aSpan;
-  // Status, brightness, seed, and one that is free.
+  // Status, brightness, seed (for the wobble and the spot in the ring), and one
+  // that is free.
   attribute vec4 aStyle;
   attribute vec3 aOffset;
   uniform float uTime;
@@ -61,9 +62,9 @@ const DECLARATIONS = /* glsl */ `
 const TURN_NORMAL = /* glsl */ `
   Leg leg = unpackLeg(aLeg, aSpan);
   float legTime = uTime - aLeg.x;
-  Pose pose = poseOnLeg(leg, legTime);
+  Pose pose = poseOnLeg(leg, legTime, aStyle.z);
   // It rattles because it moves, so this fades out as it comes to rest.
-  float moving = leg.rest < 2.0 || leg.rest == 5.0
+  float moving = leg.rest < 2.0 || leg.rest == 5.0 || leg.rest > 6.0
     ? 1.0
     : clamp((leg.duration - legTime) / 0.3, 0.0, 1.0) * step(leg.rest, 3.0);
   vec3 up = mix(vec3(0.0, 1.0, 0.0), wobblyUp(aStyle.z, uTime), moving);
@@ -95,6 +96,8 @@ const newUniforms = () => ({
   uKick: { value: 0 },
   uAppear: { value: CAPSULES.appear },
   uLane: { value: 0 },
+  uSpot: { value: 0 },
+  uMerge: { value: 0 },
   uSpread: { value: 0 },
   uWobble: { value: 0 },
   uWobbleSpeed: { value: 0 },
@@ -110,6 +113,10 @@ interface ShaderCapsulesProps {
   /** How many times its cruising speed a refused one leaves the hatch at. */
   kick: number;
   lane: number;
+  /** How far from the middle of the loop's ring it may keep. */
+  spot: number;
+  /** The share of a tube to the ring over which it moves there. */
+  merge: number;
   /** In degrees. */
   wobble: number;
   /** In radians per second. */
@@ -129,6 +136,8 @@ export function ShaderCapsules({
   pull,
   kick,
   lane,
+  spot,
+  merge,
   wobble,
   wobbleSpeed,
   spread = 0,
@@ -208,6 +217,8 @@ export function ShaderCapsules({
     uniforms.uSuction.value = pull;
     uniforms.uKick.value = kick;
     uniforms.uLane.value = lane;
+    uniforms.uSpot.value = spot;
+    uniforms.uMerge.value = merge;
     uniforms.uSpread.value = spread;
     uniforms.uWobble.value = Math.tan((wobble * Math.PI) / 180);
     uniforms.uWobbleSpeed.value = wobbleSpeed;

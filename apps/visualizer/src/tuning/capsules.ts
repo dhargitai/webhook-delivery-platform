@@ -34,6 +34,17 @@ export const CAPSULES = {
    */
   lane: 0.125,
   /**
+   * How far from the middle of the loop's ring six of its seven spots are, in
+   * world units. More than a capsule's width, or neighbours would touch.
+   */
+  spot: 0.235,
+  /**
+   * Over which share of the tube to the ring a capsule moves to its spot, and
+   * back in the tube from it. The tube is thinner than the ring, and from about
+   * 0.3 a capsule sticks out of it.
+   */
+  merge: 0.25,
+  /**
    * Its own light, on top of what falls on it. More is brighter, and paler: a
    * strong light loses its colour on the way to the screen.
    */

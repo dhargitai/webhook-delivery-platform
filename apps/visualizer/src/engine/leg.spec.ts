@@ -130,6 +130,26 @@ describe('poseOnLeg', () => {
     expectClose(poseAt(laps, 2).position, [2, 0, 0]);
   });
 
+  it('keeps its spot across a ring, to the right and above', () => {
+    const leg = { ...PLAIN, spot: { right: 0.2, above: 0.1 } };
+
+    expectClose(poseAt(leg, 0).position, [0, 0.1, 0.2]);
+    expectClose(poseAt(leg, 1).position, [2, 0.1, 0.2]);
+  });
+
+  it('moves to its spot at the end of the way in, and back on the way out', () => {
+    const spot = { right: 0.2, above: 0.1 };
+    const into: Leg = { ...PLAIN, spot, merge: { at: 'end', share: 0.5 } };
+    const out: Leg = { ...PLAIN, spot, merge: { at: 'start', share: 0.5 } };
+
+    expectClose(poseAt(into, 1).position, [2, 0, 0]);
+    expectClose(poseAt(into, 1.5).position, [3, 0.05, 0.1]);
+    expectClose(poseAt(into, 2).position, [4, 0.1, 0.2]);
+    expectClose(poseAt(out, 0).position, [0, 0.1, 0.2]);
+    expectClose(poseAt(out, 0.5).position, [1, 0.05, 0.1]);
+    expectClose(poseAt(out, 1).position, [2, 0, 0]);
+  });
+
   it('faces forwards when it goes nowhere', () => {
     const { position, direction } = poseAt({ ...PLAIN, from: 1, to: 1 }, 1);
 
