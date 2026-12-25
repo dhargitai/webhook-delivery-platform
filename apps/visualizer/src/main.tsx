@@ -33,6 +33,7 @@ const story = new StoryCapsules(
     handle: TUBES.handle,
     speed: CAPSULES.speed,
     pull: CAPSULES.suction,
+    kick: CAPSULES.kick,
   }),
 );
 const openStory = [circuits, playback, story].reduce(

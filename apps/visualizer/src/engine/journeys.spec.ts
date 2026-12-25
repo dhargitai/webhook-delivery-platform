@@ -3,13 +3,25 @@ import { capsuleKey, type VizEvent } from '../contract/viz-event.js';
 import { Simulator } from '../simulator/simulator.js';
 import { type CapsuleLeg, Journeys, type Routes } from './journeys.js';
 
-const ROUTES: Routes = {
-  toSorter: (tenantId) =>
-    tenantId === 'nobody'
-      ? undefined
-      : { tube: `${tenantId}>sorter`, durationMs: 1_000 },
-  toHatch: (endpointId) => ({ tube: `sorter>${endpointId}`, durationMs: 800 }),
-  acceptMs: 200,
+const ROUTES: Routes = (move, { tenantId, endpointId }) => {
+  switch (move) {
+    case 'inbound':
+      return tenantId === 'nobody'
+        ? undefined
+        : { tube: `${tenantId}>sorter`, durationMs: 1_000 };
+    case 'deliver':
+      return { tube: `sorter>${endpointId}`, durationMs: 800 };
+    case 'accept':
+      return { tube: `sorter>${endpointId}`, durationMs: 200 };
+    case 'bounce':
+      return { tube: `sorter>${endpointId}`, durationMs: 400 };
+    case 'toLoop':
+      return { tube: 'sorter>loop', durationMs: 500 };
+    case 'fromLoop':
+      return { tube: 'loop>sorter', durationMs: 500 };
+    case 'drop':
+      return { tube: 'sorter>bin', durationMs: 600 };
+  }
 };
 
 const REF = {
@@ -71,6 +83,14 @@ const failed = {
   reason: 'http_error',
   latencyMs: 90,
 } as const;
+const retry = {
+  type: 'retry.scheduled',
+  at: 200,
+  ...REF,
+  nextAttempt: 2,
+  delayMs: 3_500,
+  tier: 0,
+} as const;
 
 describe('Journeys', () => {
   it('flies the whole way, though the delivery is over before it has left', () => {
@@ -130,21 +150,55 @@ describe('Journeys', () => {
     expect(said.at(-1)).toBe('3000 deliver sorter>kitchen');
   });
 
-  it('takes a capsule away when its attempt fails, on arrival', () => {
+  it('bounces on arrival, though it was refused long before', () => {
     const { hear, until, said } = tell();
     hear(created);
     hear(started);
     hear(failed);
-    // What follows is not drawn yet, and must not bring it back.
-    hear({ ...started, at: 4_000, attempt: 2 });
-    hear({ ...succeeded, at: 4_100, attempt: 2 });
+    hear(retry);
+    hear({ ...started, at: 3_700, attempt: 2 });
+    hear({ ...succeeded, at: 3_800, attempt: 2 });
 
-    until(1_899);
-    expect(said).toHaveLength(2);
     until(20_000);
 
-    expect(said).toHaveLength(3);
+    expect(said.slice(2)).toEqual([
+      '1900 bounce sorter>kitchen',
+      '2300 toLoop sorter>loop',
+      '3700 fromLoop loop>sorter',
+      '4200 deliver sorter>kitchen',
+      '5000 accept sorter>kitchen',
+      'end',
+    ]);
+  });
+
+  it('ends in the bin, and not before it has landed there', () => {
+    const { hear, until, said } = tell();
+    hear(created);
+    hear(started);
+    hear({ ...failed, attempt: 1 });
+    hear({ type: 'delivery.dead_lettered', at: 200, ...REF, attempts: 1 });
+
+    until(2_899);
+    expect(said.at(-1)).toBe('2300 drop sorter>bin');
+    until(2_900);
     expect(said.at(-1)).toBe('end');
+  });
+
+  it('goes straight to the loop when nothing was sent', () => {
+    // Until step 4.7 has a barrier to turn back at.
+    const { hear, until, said } = tell();
+    hear(created);
+    hear({
+      type: 'delivery.parked',
+      at: 110,
+      ...REF,
+      reason: 'circuit_open',
+      delayMs: 3_500,
+    });
+
+    until(10_000);
+
+    expect(said.slice(1)).toEqual(['1100 toLoop sorter>loop']);
   });
 
   it('keeps a replay apart from its original', () => {

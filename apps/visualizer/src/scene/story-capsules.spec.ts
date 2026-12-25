@@ -14,7 +14,9 @@ const ROUTES = storyRoutes({
   handle: TUBES.handle,
   speed: CAPSULES.speed,
   pull: CAPSULES.suction,
+  kick: CAPSULES.kick,
 });
+const KITCHEN = { tenantId: 'bakery', endpointId: 'bakery-kitchen' };
 const ROWS = curveRows(LAYOUT, TUBES.handle).map(({ id }) => id);
 
 /** One delivery to the kitchen, answered `latencyMs` after it started. */
@@ -52,8 +54,8 @@ function legIn(capsules: StoryCapsules, slot: number) {
 
 const IN = 'bakery:out>sorter:in:bakery';
 const OUT = 'sorter:out:bakery-kitchen>bakery-kitchen:hatch';
-const inS = (ROUTES.toSorter('bakery')?.durationMs ?? 0) / 1_000;
-const outS = (ROUTES.toHatch('bakery-kitchen')?.durationMs ?? 0) / 1_000;
+const inS = (ROUTES('inbound', KITCHEN)?.durationMs ?? 0) / 1_000;
+const outS = (ROUTES('deliver', KITCHEN)?.durationMs ?? 0) / 1_000;
 /** A place in the list where nothing can be seen, whenever it is drawn. */
 const EMPTY = legCode({ rest: 'vanish', lanes: 1 });
 
@@ -81,6 +83,45 @@ describe('StoryCapsules', () => {
     capsules.update(6.02);
     expect(legIn(capsules, 0).startS).toBeCloseTo(6.01, 3);
     expect(legIn(capsules, 0).code).toBe(legCode({ rest: 'vanish', lanes: 2 }));
+  });
+
+  it('kicks a refused one back through its tube, and on to the loop', () => {
+    const capsules = new StoryCapsules(10, ROUTES);
+    const [created, started] = delivery('a', 0);
+    const ref = { ...KITCHEN, deliveryId: 'a', eventId: 'evt-a' };
+    const refusedAt = 5_000;
+    capsules.add(
+      inOrder([
+        created!,
+        started!,
+        {
+          type: 'attempt.failed',
+          at: refusedAt,
+          ...ref,
+          attempt: 1,
+          reason: 'http_error',
+          latencyMs: 4_990,
+        } as VizEvent,
+        {
+          type: 'retry.scheduled',
+          at: refusedAt,
+          ...ref,
+          nextAttempt: 2,
+          delayMs: 3_500,
+          tier: 0,
+        } as VizEvent,
+      ]),
+    );
+
+    capsules.update(5.01);
+    expect(legIn(capsules, 0)).toMatchObject({ startS: 5, tube: OUT });
+    expect(legIn(capsules, 0).code).toBe(
+      legCode({ rest: 'kick', backwards: true, lanes: 2 }),
+    );
+
+    capsules.update(8);
+    expect(legIn(capsules, 0).tube).toBe('sorter:out:loop>loop:in');
+    expect(capsules.live).toBe(1);
   });
 
   it('empties the place of one that is gone, and uses it again', () => {

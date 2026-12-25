@@ -6,11 +6,19 @@
  * - `end`: it slows down to rest, and shrinks to nothing on the way.
  * - `stop`: it slows down to rest, and stays there at its full size.
  * - `vanish`: it is at rest at the end all the time, and shrinks to nothing.
+ * - `kick`: it is thrown back from where it rested, faster than it cruises.
  */
-export type Rest = 'start' | 'end' | 'stop' | 'vanish' | undefined;
+export type Rest = 'start' | 'end' | 'stop' | 'vanish' | 'kick' | undefined;
 
 /** The place in this list is the number that the shader knows it by. */
-const RESTS: readonly Rest[] = [undefined, 'start', 'end', 'stop', 'vanish'];
+const RESTS: readonly Rest[] = [
+  undefined,
+  'start',
+  'end',
+  'stop',
+  'vanish',
+  'kick',
+];
 
 /** How many numbers the shader gets per capsule for its leg. */
 export const LEG_STRIDE = 4;
@@ -19,7 +27,7 @@ export const LEG_STRIDE = 4;
  * What kind of leg it is as a single number, because an attribute holds four,
  * and the start, the duration and the row take three. Each choice counts in
  * steps as large as all the choices before it together, as digits do:
- * 5 kinds of rest, times 2 ways, times 2 numbers of lanes. `unpackLeg` in the
+ * 6 kinds of rest, times 2 ways, times 2 numbers of lanes. `unpackLeg` in the
  * shader takes it apart again.
  */
 export function legCode({
@@ -31,7 +39,7 @@ export function legCode({
   backwards?: boolean;
   lanes: 1 | 2;
 }): number {
-  return RESTS.indexOf(rest) + (backwards ? 5 : 0) + (lanes === 2 ? 10 : 0);
+  return RESTS.indexOf(rest) + (backwards ? 6 : 0) + (lanes === 2 ? 12 : 0);
 }
 
 /**
@@ -49,6 +57,8 @@ export const POSE_ON_LEG = /* glsl */ `
   uniform sampler2D uDirections;
   // The share of a trip's time spent speeding up or slowing down.
   uniform float uSuction;
+  // How many times its cruising speed a refused capsule leaves the hatch at.
+  uniform float uKick;
   // How long a capsule takes to grow where it starts, or to shrink where it
   // ends, in seconds.
   uniform float uAppear;
@@ -63,7 +73,7 @@ export const POSE_ON_LEG = /* glsl */ `
     float lane;
     // In seconds.
     float duration;
-    // 0 to 4, in the order of RESTS.
+    // 0 to 5, in the order of RESTS.
     float rest;
   };
 
@@ -78,26 +88,30 @@ export const POSE_ON_LEG = /* glsl */ `
     int code = int(numbers.w);
     return Leg(
       numbers.z,
-      (code / 5) % 2 == 1 ? -1.0 : 1.0,
-      code / 10 == 1 ? uLane : 0.0,
+      (code / 6) % 2 == 1 ? -1.0 : 1.0,
+      code / 12 == 1 ? uLane : 0.0,
       numbers.y,
-      float(code % 5)
+      float(code % 6)
     );
   }
 
-  float suction(float share) {
+  // launched in easing.ts. With a kick of 0 it is the suction.
+  float launched(float share, float kick) {
     // At full speed at once. The first formula below would divide by 0, and
     // rounding can make a share a hair less than 0, which is where it is used.
     if (uSuction == 0.0) return share;
-    return share < uSuction
-      ? share * share / (uSuction * (2.0 - uSuction))
-      : (2.0 * share - uSuction) / (2.0 - uSuction);
+    float lead = (kick - 1.0) / 2.0 * uSuction;
+    float distance = share < uSuction
+      ? kick * share - (kick - 1.0) * share * share / (2.0 * uSuction)
+      : share + lead;
+    return distance / (1.0 + lead);
   }
 
   float ease(float share, float rest) {
-    if (rest == 1.0) return suction(share);
-    if (rest == 2.0 || rest == 3.0) return 1.0 - suction(1.0 - share);
+    if (rest == 1.0) return launched(share, 0.0);
+    if (rest == 2.0 || rest == 3.0) return 1.0 - launched(1.0 - share, 0.0);
     if (rest == 4.0) return 1.0;
+    if (rest == 5.0) return launched(share, uKick);
     return share;
   }
 

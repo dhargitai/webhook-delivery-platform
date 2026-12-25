@@ -8,21 +8,35 @@ export type Easing = (share: number) => number;
 export const even: Easing = (share) => share;
 
 /**
- * From rest, pulled by a force that stays the same, and then on at an even
- * speed. `amount` is the share of the time spent speeding up: 0 is at full
- * speed at once, 1 never stops speeding up.
+ * Leaves at `kick` times its cruising speed, comes to that speed evenly, and
+ * then keeps it. `amount` is the share of the time that this takes: 0 is at
+ * cruising speed at once, 1 is only at the very end.
  *
- * Under an even pull, distance grows with the square of the time, which is a
- * parabola. It goes on as the straight line that touches it there, so the
- * speed does not jump. Both are divided by `2 - amount`, so they end at 1.
+ * Call the cruising speed 1. The speed goes from `kick` to 1 in a straight
+ * line, so on average it is half way between them. While that lasts, the
+ * capsule gets `(kick - 1) / 2 * amount` further than one that cruises, and it
+ * keeps that lead: `lead` below. The distance is a parabola that goes on as the
+ * straight line that touches it, so the speed does not jump. Divided by the
+ * whole distance, `1 + lead`, it ends at 1.
+ */
+export function launched(amount: number, kick: number): Easing {
+  assertShare(amount);
+  assertKick(kick);
+  if (amount === 0) return even;
+  const lead = leadOf(amount, kick);
+  return (share) =>
+    (share < amount
+      ? kick * share - ((kick - 1) * share * share) / (2 * amount)
+      : share + lead) /
+    (1 + lead);
+}
+
+/**
+ * From rest, pulled by a force that stays the same, and then on at an even
+ * speed: a launch without a kick.
  */
 export function suction(amount: number): Easing {
-  assertShare(amount);
-  if (amount === 0) return even;
-  return (share) =>
-    share < amount
-      ? (share * share) / (amount * (2 - amount))
-      : (2 * share - amount) / (2 - amount);
+  return launched(amount, 0);
 }
 
 /** Played backwards: what started at rest now comes to rest. */
@@ -31,17 +45,30 @@ export function reversed(easing: Easing): Easing {
 }
 
 /**
- * How long a trip with `suction` has to take, so that it cruises at `speed`
- * once it is done speeding up. Then a trip that ends at that speed joins one
- * that starts at it.
+ * How long a trip has to take, so that it cruises at `speed` once it is done
+ * speeding up or slowing down. Then a trip that ends at that speed joins one
+ * that starts at it. Without a kick it starts from rest, or ends there.
  */
 export function cruiseDuration(
   length: number,
   speed: number,
   amount: number,
+  kick = 0,
 ): number {
   assertShare(amount);
-  return (length / speed) * (2 / (2 - amount));
+  assertKick(kick);
+  return length / speed / (1 + leadOf(amount, kick));
+}
+
+/** How far it is ahead of one that cruises all the way. Less than 0: behind. */
+function leadOf(amount: number, kick: number): number {
+  return ((kick - 1) / 2) * amount;
+}
+
+function assertKick(kick: number): void {
+  if (!(kick >= 0)) {
+    throw new RangeError(`kick must be 0 or more, got ${kick}`);
+  }
 }
 
 function assertShare(amount: number): void {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cruiseDuration, reversed, suction } from './easing.js';
+import { cruiseDuration, launched, reversed, suction } from './easing.js';
 
 const STEPS = 1_000;
 const AMOUNT = 0.35;
@@ -53,6 +53,43 @@ describe('suction', () => {
   });
 });
 
+describe('launched', () => {
+  it('leaves at a multiple of its cruising speed, and loses it evenly', () => {
+    const steps = stepsOf(launched(AMOUNT, 3));
+    const cruise = steps.at(-1)!;
+
+    expect(steps[0]! / cruise).toBeCloseTo(3, 1);
+    // Halfway through slowing down it has lost half of what was too much.
+    expect(steps[(AMOUNT / 2) * STEPS]! / cruise).toBeCloseTo(2, 1);
+    expect(steps[AMOUNT * STEPS + 5]! / cruise).toBeCloseTo(1);
+  });
+
+  it.each([0, 0.5, 1, 3, 6])(
+    'goes all the way without a jump, at %d',
+    (kick) => {
+      const easing = launched(AMOUNT, kick);
+      const steps = stepsOf(easing);
+      const cruise = steps.at(-1)!;
+      const jumps = steps.slice(1).map((s, i) => Math.abs(s - steps[i]!));
+
+      expect(easing(0)).toBeCloseTo(0);
+      expect(easing(1)).toBeCloseTo(1);
+      expect(Math.min(...steps)).toBeGreaterThan(0);
+      expect(Math.max(...jumps) / cruise).toBeLessThan(0.02);
+    },
+  );
+
+  it('is the suction when it leaves from rest', () => {
+    for (const share of [0.1, AMOUNT, 0.9]) {
+      expect(launched(AMOUNT, 0)(share)).toBeCloseTo(suction(AMOUNT)(share), 9);
+    }
+  });
+
+  it('refuses to leave backwards', () => {
+    expect(() => launched(AMOUNT, -1)).toThrow(RangeError);
+  });
+});
+
 describe('reversed', () => {
   it('ends the way the other starts', () => {
     const start = stepsOf(suction(AMOUNT));
@@ -74,5 +111,13 @@ describe('cruiseDuration', () => {
     const lastStep = stepsOf(suction(AMOUNT)).at(-1)!;
 
     expect((lastStep * length) / (duration / STEPS)).toBeCloseTo(speed);
+  });
+
+  it('is shorter after a kick, and ends at the same speed', () => {
+    const kicked = cruiseDuration(5.6, 3, AMOUNT, 3);
+    const lastStep = stepsOf(launched(AMOUNT, 3)).at(-1)!;
+
+    expect(kicked).toBeLessThan(5.6 / 3);
+    expect((lastStep * 5.6) / (kicked / STEPS)).toBeCloseTo(3);
   });
 });

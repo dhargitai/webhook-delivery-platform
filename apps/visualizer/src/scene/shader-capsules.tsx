@@ -60,7 +60,7 @@ const TURN_NORMAL = /* glsl */ `
   float legTime = uTime - aLeg.x;
   Pose pose = poseOnLeg(leg, legTime);
   // It rattles because it moves, so this fades out as it comes to rest.
-  float moving = leg.rest < 2.0
+  float moving = leg.rest < 2.0 || leg.rest == 5.0
     ? 1.0
     : clamp((leg.duration - legTime) / 0.3, 0.0, 1.0) * step(leg.rest, 3.0);
   vec3 up = mix(vec3(0.0, 1.0, 0.0), wobblyUp(aStyle.z, uTime), moving);
@@ -89,6 +89,7 @@ const newUniforms = () => ({
   uColors: { value: STATUSES.map((status) => new Color(PALETTE[status])) },
   uTime: { value: 0 },
   uSuction: { value: 0 },
+  uKick: { value: 0 },
   uAppear: { value: CAPSULES.appear },
   uLane: { value: 0 },
   uSpread: { value: 0 },
@@ -103,6 +104,8 @@ interface ShaderCapsulesProps {
   glow: number;
   /** The share of a trip's time spent speeding up. */
   pull: number;
+  /** How many times its cruising speed a refused one leaves the hatch at. */
+  kick: number;
   lane: number;
   /** In degrees. */
   wobble: number;
@@ -121,6 +124,7 @@ export function ShaderCapsules({
   size,
   glow,
   pull,
+  kick,
   lane,
   wobble,
   wobbleSpeed,
@@ -193,6 +197,7 @@ export function ShaderCapsules({
     uniforms.uCurves.value = curves.points;
     uniforms.uDirections.value = curves.directions;
     uniforms.uSuction.value = pull;
+    uniforms.uKick.value = kick;
     uniforms.uLane.value = lane;
     uniforms.uSpread.value = spread;
     uniforms.uWobble.value = Math.tan((wobble * Math.PI) / 180);

@@ -10,24 +10,16 @@ import {
   type CapsuleLeg,
   type JourneyListener,
   Journeys,
-  type LegKind,
   type Routes,
 } from '../engine/journeys.js';
-import { LEG_STRIDE, legCode, type Rest } from '../engine/leg-shader.js';
+import { LEG_STRIDE, legCode } from '../engine/leg-shader.js';
 import { Slots } from '../engine/slots.js';
 import type { StoryFollower } from '../sources/follow-story.js';
 import { LAYOUT } from '../tuning/layout.js';
 import { TUBES } from '../tuning/tubes.js';
 import { curveRows } from './curve-rows.js';
+import { MANNERS } from './story-routes.js';
 import { TUBE_LIST } from './tube-list.js';
-
-/** What a capsule does at the ends of each leg. */
-const REST: Record<LegKind, Rest> = {
-  inbound: 'start',
-  // At full size: it may have to wait there for the answer.
-  deliver: 'stop',
-  accept: 'vanish',
-};
 
 /** Which rows the tubes have does not depend on how much they bend. */
 const ROWS = new Map(
@@ -113,7 +105,7 @@ export class StoryCapsules
     const slot = this.slots.take(key);
     const row = ROWS.get(tube);
     if (slot === undefined || row === undefined) return;
-    const code = legCode({ rest: REST[kind], lanes: LANES.get(tube) ?? 1 });
+    const code = legCode({ ...MANNERS[kind], lanes: LANES.get(tube) ?? 1 });
     this.write(slot, [startMs / 1_000, durationMs / 1_000, row, code]);
   }
 

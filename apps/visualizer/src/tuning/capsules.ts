@@ -6,6 +6,12 @@ export const CAPSULES = {
    * and at a hatch from full speed to rest. 0 is at once.
    */
   suction: 0.35,
+  /**
+   * How many times its cruising speed a refused capsule leaves the hatch at. It
+   * loses the rest within the share of the time above. 1 is no kick at all, and
+   * below that it creeps away.
+   */
+  kick: 3,
   /** How long it takes to grow at a station and to shrink at a hatch, in s. */
   appear: 0.15,
   /**
