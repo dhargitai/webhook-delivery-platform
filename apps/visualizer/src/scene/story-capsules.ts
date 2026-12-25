@@ -42,6 +42,8 @@ export interface Buildings {
   /** At a time in s. */
   hatch(endpointId: string, hit: Hit, seconds: number): void;
   circuit(endpointId: string, state: CircuitState): void;
+  /** A dead letter comes out of the tube over the bin, at a time in s. */
+  bin(seconds: number): void;
 }
 
 /**
@@ -67,6 +69,7 @@ export class StoryCapsules
     private readonly buildings: Buildings = {
       hatch: () => {},
       circuit: () => {},
+      bin: () => {},
     },
   ) {
     this.legs = new Float32Array(capacity * LEG_STRIDE);
@@ -132,6 +135,7 @@ export class StoryCapsules
       this.buildings.hatch(endpointId, 'gulp', startMs / 1_000);
     if (kind === 'bounce')
       this.buildings.hatch(endpointId, 'slam', startMs / 1_000);
+    if (kind === 'drop') this.buildings.bin((startMs + durationMs) / 1_000);
     const slot = this.slots.take(key);
     const row = ROWS.get(tube);
     if (slot === undefined || row === undefined) return;

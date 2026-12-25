@@ -10,6 +10,7 @@ import {
   InstancedBufferGeometry,
   type WebGLProgramParametersWithUniforms,
 } from 'three';
+import { BANDS } from '../engine/bands.js';
 import {
   type CapsuleSource,
   OFFSET_STRIDE,
@@ -97,12 +98,11 @@ const MOVE = /* glsl */ `
 `;
 
 /** The part of the fragment shader that draws a dark band per failed attempt. */
-const BANDS = /* glsl */ `
-  // Room for one band per attempt, away from the round ends, which would hide
-  // the first one from most sides.
-  float band = (vAlong - 0.16) / 0.72 * float(${MAX_ATTEMPTS});
-  bool marked = band > 0.0 && band < floor(vFailures + 0.5) && fract(band) < 0.6;
-  float ink = marked ? 0.12 : 1.0;
+const DRAW_BANDS = /* glsl */ `
+  // As inkAt in bands.ts.
+  float band = (vAlong - ${BANDS.start}) / ${BANDS.reach} * float(${MAX_ATTEMPTS});
+  bool marked = band > 0.0 && band < floor(vFailures + 0.5) && fract(band) < ${BANDS.width};
+  float ink = marked ? ${BANDS.ink} : 1.0;
 `;
 
 const newUniforms = () => ({
@@ -215,7 +215,7 @@ export function ShaderCapsules({
         .replace(
           'void main() {',
           `varying vec3 vColorOfStatus; varying float vBrightness;
-           varying float vAlong; varying float vFailures; void main() {${BANDS}`,
+           varying float vAlong; varying float vFailures; void main() {${DRAW_BANDS}`,
         )
         .replace(
           '#include <color_fragment>',

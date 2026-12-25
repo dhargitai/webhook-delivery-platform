@@ -1,4 +1,5 @@
 import type { LayoutItem } from '../tuning/layout.js';
+import { BIN } from '../tuning/bin.js';
 import { BUILDING, SORTER } from '../tuning/proportions.js';
 import { add, type Vector } from './vector.js';
 
@@ -65,7 +66,13 @@ function localSockets(
     }
     case 'bin':
       return [
-        { id: `${id}:in`, flow: 'in', position: [0, h, 0], direction: UP },
+        // Above the rim, so that a capsule can be seen to fall.
+        {
+          id: `${id}:in`,
+          flow: 'in',
+          position: [0, h + BIN.mouth, 0],
+          direction: UP,
+        },
       ];
     case 'loop': {
       // At the front and back of the ring, where it runs along x: a capsule

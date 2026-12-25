@@ -17,6 +17,7 @@ import { MOON, SKY } from '../tuning/lights.js';
 import { PALETTE } from '../tuning/palette.js';
 import { TUBES } from '../tuning/tubes.js';
 import type { PlaybackClock } from '../playback/playback-clock.js';
+import type { Pile } from '../engine/pile.js';
 import type { ShownCircuits } from '../playback/shown-circuits.js';
 import { FrameMeter } from '../stats/frame-meter.js';
 import { cameraAxes, cameraPosition } from './camera-position.js';
@@ -32,6 +33,7 @@ import { PlaybackContext, PlaybackDriver } from './playback.js';
 import { SHAPES } from './shapes.js';
 import { socketsOf } from './sockets.js';
 import { tubeCurve } from './tube-curve.js';
+import { DeadLetters } from './dead-letters.js';
 import { type Hatches, HatchesContext } from './hatches.js';
 import type { StoryCapsules } from './story-capsules.js';
 import { HANDLE_CONTROL, TUBE_LIST } from './tube-list.js';
@@ -303,11 +305,13 @@ export function Scene({
   playback,
   story,
   hatches,
+  pile,
 }: {
   circuits: ShownCircuits;
   playback: PlaybackClock;
   story: StoryCapsules;
   hatches: Hatches;
+  pile: Pile;
 }) {
   const [visitor] = useState(() => new VisitorView(CAMERA.maxZoom));
   const [meter] = useState(() => new FrameMeter(1_000));
@@ -344,6 +348,7 @@ export function Scene({
             <Traffic story={story} />
             <CircuitsContext value={circuits}>
               <Barriers story={story} />
+              <DeadLetters pile={pile} />
               <HatchesContext value={hatches}>
                 {LAYOUT.map((item) => (
                   <Item key={item.id} {...item} />

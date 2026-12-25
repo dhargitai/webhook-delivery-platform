@@ -3,6 +3,7 @@ import { useControls } from 'leva';
 import { type ComponentType, type Ref, useContext, useRef } from 'react';
 import { MathUtils, type Mesh, type MeshStandardMaterial } from 'three';
 import type { HatchSettings } from '../engine/hatch.js';
+import { BIN } from '../tuning/bin.js';
 import { HATCH } from '../tuning/hatch.js';
 import type { LayoutItem, Role } from '../tuning/layout.js';
 import { LIGHT_FADE, WINDOWS } from '../tuning/lights.js';
@@ -145,7 +146,7 @@ function Loop({ size: [w, h] }: ShapeProps) {
 
 /** Four walls and a floor, open at the top. */
 function Bin({ size: [w, h, d] }: ShapeProps) {
-  const wall = 0.12;
+  const { wall } = BIN;
   const x = (w - wall) / 2;
   const z = (d - wall) / 2;
   return (

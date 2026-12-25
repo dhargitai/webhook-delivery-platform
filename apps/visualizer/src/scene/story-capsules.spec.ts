@@ -171,6 +171,7 @@ describe('StoryCapsules', () => {
       hatch: (id, hit, seconds) =>
         hits.push(`${id} ${hit} ${seconds.toFixed(2)}`),
       circuit: (id, state) => hits.push(`${id} is ${state}`),
+      bin: (seconds) => hits.push(`bin ${seconds.toFixed(2)}`),
     });
     const [created, started] = delivery('b', 0);
     const refused = {
@@ -203,6 +204,37 @@ describe('StoryCapsules', () => {
       'bakery-kitchen is open',
       'bakery-kitchen slam 7.00',
     ]);
+  });
+
+  it('tells the bin when a dead letter comes out of its tube', () => {
+    const drops: number[] = [];
+    const capsules = new StoryCapsules(1, ROUTES, {
+      hatch: () => {},
+      circuit: () => {},
+      bin: (seconds) => drops.push(seconds),
+    });
+    const [created, started] = delivery('a', 0);
+    const dead = {
+      ...started!,
+      type: 'delivery.dead_lettered',
+      at: 3_000,
+      attempts: 8,
+    } as VizEvent;
+    const refused = {
+      ...started!,
+      type: 'attempt.failed',
+      at: 3_000,
+      attempt: 8,
+      reason: 'timeout',
+      latencyMs: 10,
+    } as VizEvent;
+    capsules.add(inOrder([created!, started!, refused, dead]));
+    capsules.update(9);
+
+    const seconds = (move: 'bounce' | 'drop') =>
+      (ROUTES(move, KITCHEN, FIRST)?.durationMs ?? 0) / 1_000;
+    expect(drops).toHaveLength(1);
+    expect(drops[0]).toBeCloseTo(3 + seconds('bounce') + seconds('drop'), 5);
   });
 
   it('empties the place of one that is gone, and uses it again', () => {

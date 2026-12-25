@@ -43,7 +43,7 @@ export const LAYOUT: readonly LayoutItem[] = [
     position: [-5.5, 1.79, 0],
     size: [3.42, 0.72, 3.42],
   },
-  { id: 'bin', role: 'bin', position: [6.5, 0, 0], size: [2, 0.8, 2] },
+  { id: 'bin', role: 'bin', position: [6.5, 0, 0], size: [2.4, 1, 2.4] },
 
   // The two buildings of a tenant are neighbours.
   {

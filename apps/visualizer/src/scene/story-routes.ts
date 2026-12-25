@@ -20,7 +20,8 @@ export const MANNERS: Record<DrawnMove, Rest> = {
   toLoop: 'join',
   circle: 'round',
   fromLoop: 'part',
-  drop: 'end',
+  // At full speed out of the tube: the pile takes over from there.
+  drop: undefined,
 };
 
 /** The id of the tube that a move goes through, or of the ring. */

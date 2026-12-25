@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { App } from './app.js';
 import { PlaybackClock } from './playback/playback-clock.js';
 import { ShownCircuits } from './playback/shown-circuits.js';
+import { newPile } from './scene/dead-letters.js';
 import { Hatches } from './scene/hatches.js';
 import { Scene } from './scene/scene.js';
 import { StoryCapsules } from './scene/story-capsules.js';
@@ -23,6 +24,7 @@ if (container === null) {
 const circuits = new ShownCircuits();
 const playback = new PlaybackClock();
 const hatches = new Hatches();
+const pile = newPile();
 const story = new StoryCapsules(
   Math.round(
     numberFromAddress('places', {
@@ -40,9 +42,10 @@ const story = new StoryCapsules(
   {
     hatch: (endpointId, hit, seconds) => hatches.hit(endpointId, hit, seconds),
     circuit: (endpointId, state) => circuits.show(endpointId, state),
+    bin: (seconds) => pile.drop(seconds),
   },
 );
-const openStory = [circuits, playback, story, hatches].reduce(
+const openStory = [circuits, playback, story, hatches, pile].reduce(
   followStory,
   openSimulatedSource,
 );
@@ -54,6 +57,7 @@ createRoot(container).render(
       playback={playback}
       story={story}
       hatches={hatches}
+      pile={pile}
     />
     <App openStory={openStory} />
   </StrictMode>,
