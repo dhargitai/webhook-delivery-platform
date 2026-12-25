@@ -7,23 +7,40 @@ import {
   nextMoves,
 } from './capsule-moves.js';
 
-/** A way through one tube, and how long it takes. */
+/** A way through a tube, or a part of it, and how long it takes. */
 export interface Trip {
   /** The id of the tube. */
   tube: string;
+  /** Shares of its length. Backwards when `from` is the larger one. */
+  from: number;
+  to: number;
   durationMs: number;
 }
 
 /**
  * The moves that have a way in the scene. Until step 4.7 there is no barrier. A
  * capsule goes there and back from the sorter, so without it the way is whole.
+ *
+ * No event asks for `moveUp`: it is what the others do when a capsule leaves
+ * the line that they wait in.
  */
-export type DrawnMove = Exclude<Move, 'toBarrier' | 'turnBack'>;
+export type DrawnMove = Exclude<Move, 'toBarrier' | 'turnBack'> | 'moveUp';
+
+/** Places in the line at a hatch. The first one, right at it, is 0. */
+export interface Places {
+  /** Where it waited until now, if it did. */
+  from: number;
+  /** Where it will wait, if it does. */
+  to: number;
+}
+
+type Delivery = Pick<CapsuleEvent, 'tenantId' | 'endpointId'>;
 
 /** The way of a move. Undefined for a tenant or endpoint not in the scene. */
 export type Routes = (
   move: DrawnMove,
-  delivery: Pick<CapsuleEvent, 'tenantId' | 'endpointId'>,
+  delivery: Delivery,
+  places: Places,
 ) => Trip | undefined;
 
 export interface CapsuleLeg extends Trip {
@@ -40,32 +57,50 @@ export interface JourneyListener {
   end(key: string): void;
 }
 
-/** A capsule that is still under way, as far as the events have told. */
 interface Traveller {
-  /** When it has done everything it was told so far, and can go on. */
-  readyMs: number;
-  /** Where it is once it has done all that. */
+  key: string;
+  delivery: Delivery;
+  /** Where it is once it has done everything it was told so far. */
   state: CapsuleState;
+  /** What it was told and has not begun, with when it was told. */
+  todo: { move: DrawnMove | 'end'; atMs: number }[];
+  /** When its last leg ends, or ended. */
+  freeMs: number;
+  /** The line it is in, from when it sets off for the hatch. */
+  line?: Traveller[];
+  /** Its place in the line. When others have left, it is due to move up. */
+  place: number;
+  /** When the last one before it left the line. */
+  gapMs: number;
+  /** When it does the next thing, as the agenda has it. */
+  dueMs?: number;
 }
-
-type Step = { key: string; leg: CapsuleLeg } | { key: string; leg: null };
 
 /**
  * Turns the events of the story into journeys that take time.
  *
  * A delivery is usually over before its capsule has left the station. So an
- * event does not move a capsule. It adds legs to the end of its journey, which
- * ones is for `nextMoves` to say. A leg begins when the capsule has done the ones before. An event that comes later
- * than that begins its leg at once, and until then the capsule waits where its
- * last leg ended.
+ * event does not move a capsule. It adds moves to the end of what the capsule
+ * still has to do, and which ones is for `nextMoves` to say. The next one
+ * begins when the last one is done, or when its event happens, if that is
+ * later. Until then the capsule waits where it is.
+ *
+ * An endpoint is called for several deliveries at once, so several capsules can
+ * wait at one hatch. They stand in line, in the order they set off. But the
+ * answers come in any order: whoever gets one leaves, from wherever it stands,
+ * and the ones behind it move up. This is why no leg is worked out before it
+ * begins: where it starts depends on who has left by then.
  */
 export class Journeys {
+  /** The ones that events can still reach. */
   private readonly travellers = new Map<string, Traveller>();
-  /** The legs that have not begun, of all capsules, by when they do. */
-  private agenda = new Agenda<Step>();
+  /** Who waits at which hatch, or is on the way there, by endpoint. */
+  private readonly lines = new Map<string, Traveller[]>();
+  /** When each capsule has something to do next. */
+  private agenda = new Agenda<Traveller>();
   private lastSeq = -1;
 
-  /** Can be replaced at any time. A leg that was planned stays as it is. */
+  /** Can be replaced at any time. A leg that has begun stays as it is. */
   constructor(public routes: Routes) {}
 
   /** Takes the next events, in order. One it has already seen is ignored. */
@@ -80,17 +115,21 @@ export class Journeys {
   /** Tells what has begun or ended up to `nowMs`, in order. */
   advance(nowMs: number, listener: JourneyListener): void {
     for (;;) {
-      const due = this.agenda.takeDue(nowMs);
-      if (due === undefined) return;
-      const { key, leg } = due.item;
-      if (leg === null) listener.end(key);
-      else listener.begin(key, leg);
+      const next = this.agenda.takeDue(nowMs);
+      if (next === undefined) return;
+      const { at, item: traveller } = next;
+      // Its plans have changed since: there is another entry for it.
+      if (traveller.dueMs !== at) continue;
+      traveller.dueMs = undefined;
+      this.goOn(traveller, at, listener);
+      this.schedule(traveller);
     }
   }
 
   /** Another story starts, from nothing. */
   reset(): void {
     this.travellers.clear();
+    this.lines.clear();
     this.agenda = new Agenda();
     this.lastSeq = -1;
   }
@@ -100,37 +139,110 @@ export class Journeys {
     const known = this.travellers.get(key);
     const { state, moves } = nextMoves(known?.state, event);
     if (state === undefined) return;
-    if (known === undefined && this.routes('inbound', event) === undefined) {
-      return;
-    }
-    const traveller = known ?? { readyMs: event.at, state };
+    if (known === undefined && !this.hasWay('inbound', event)) return;
+
+    const { at: atMs, tenantId, endpointId } = event;
+    const traveller: Traveller = known ?? {
+      key,
+      delivery: { tenantId, endpointId },
+      state,
+      todo: [],
+      freeMs: atMs,
+      place: 0,
+      gapMs: atMs,
+    };
     traveller.state = state;
     this.travellers.set(key, traveller);
 
     for (const move of moves) {
       if (move === 'toBarrier' || move === 'turnBack') continue;
-      const trip = this.routes(move, event);
-      if (trip !== undefined) this.plan(key, traveller, move, trip, event.at);
+      if (this.hasWay(move, event)) traveller.todo.push({ move, atMs });
     }
-    if (state.place === 'gone') this.finish(key, traveller, event.at);
+    if (state.place === 'gone') {
+      traveller.todo.push({ move: 'end', atMs });
+      // It still has its way to go, but later events find nobody.
+      this.travellers.delete(key);
+    }
+    this.schedule(traveller);
   }
 
-  /** Adds a leg to the end of a journey. It begins at `atMs` or later. */
-  private plan(
-    key: string,
+  private hasWay(move: DrawnMove, delivery: Delivery): boolean {
+    return this.routes(move, delivery, { from: 0, to: 0 }) !== undefined;
+  }
+
+  /** Puts it on the agenda for the next thing it can do, if there is any. */
+  private schedule(traveller: Traveller): void {
+    const dueMs = this.nextDue(traveller);
+    if (dueMs === traveller.dueMs) return;
+    traveller.dueMs = dueMs;
+    if (dueMs !== undefined) this.agenda.add(dueMs, traveller);
+  }
+
+  private nextDue(traveller: Traveller): number | undefined {
+    const { todo, line, place, freeMs, gapMs } = traveller;
+    const [next] = todo;
+    // One that is about to leave does not move up first.
+    if (next !== undefined) return Math.max(freeMs, next.atMs);
+    if (line !== undefined && line.indexOf(traveller) < place) {
+      return Math.max(freeMs, gapMs);
+    }
+    return undefined;
+  }
+
+  /** Does the next thing, which is due now. */
+  private goOn(
     traveller: Traveller,
-    kind: DrawnMove,
-    trip: Trip,
-    atMs: number,
+    nowMs: number,
+    listener: JourneyListener,
   ): void {
-    const startMs = Math.max(traveller.readyMs, atMs);
-    traveller.readyMs = startMs + trip.durationMs;
-    this.agenda.add(startMs, { key, leg: { kind, startMs, ...trip } });
+    const { key, place: from, line } = traveller;
+    const move = traveller.todo.shift()?.move ?? 'moveUp';
+    if (move === 'end') {
+      listener.end(key);
+      return;
+    }
+    if (move === 'moveUp') {
+      traveller.place = line?.indexOf(traveller) ?? 0;
+    } else {
+      this.leaveLine(traveller, nowMs);
+      if (move === 'deliver') this.joinLine(traveller, nowMs);
+    }
+
+    const places = { from, to: traveller.place };
+    const trip = this.routes(move, traveller.delivery, places);
+    if (trip === undefined) return;
+    traveller.freeMs = nowMs + trip.durationMs;
+    listener.begin(key, { kind: move, startMs: nowMs, ...trip });
   }
 
-  /** The journey ends when all of it is done. */
-  private finish(key: string, traveller: Traveller, atMs: number): void {
-    this.agenda.add(Math.max(traveller.readyMs, atMs), { key, leg: null });
-    this.travellers.delete(key);
+  /** Goes to the end of the line at its hatch. */
+  private joinLine(traveller: Traveller, nowMs: number): void {
+    const { delivery } = traveller;
+    const line = this.lines.get(delivery.endpointId) ?? [];
+    this.lines.set(delivery.endpointId, line);
+    const trip = this.routes('deliver', delivery, { from: 0, to: 0 });
+    const arrivalMs = nowMs + (trip?.durationMs ?? 0);
+    // Whoever already has an answer and is gone by then takes up no place.
+    // Without this, capsules would stop short at buildings that are quick.
+    traveller.place = line.filter(
+      ({ freeMs, todo: [next] }) =>
+        next === undefined || Math.max(freeMs, next.atMs) > arrivalMs,
+    ).length;
+    line.push(traveller);
+    traveller.line = line;
+  }
+
+  /** Leaves the line, if it is in one, and lets the ones behind it move up. */
+  private leaveLine(traveller: Traveller, nowMs: number): void {
+    const { line } = traveller;
+    if (line === undefined) return;
+    const index = line.indexOf(traveller);
+    line.splice(index, 1);
+    traveller.line = undefined;
+    traveller.place = 0;
+    for (const behind of line.slice(index)) {
+      behind.gapMs = nowMs;
+      this.schedule(behind);
+    }
   }
 }

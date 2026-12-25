@@ -4,8 +4,12 @@ import type { Easing } from './easing.js';
 /** One trip of a capsule through one tube. Times are in seconds. */
 export interface Leg {
   curve: Curve<Vector3>;
-  /** From its end to its start, as a refused capsule goes. */
-  backwards?: boolean;
+  /**
+   * Which part of the curve it covers, as shares of its length: all of it if
+   * not given. From 1 to 0 is the way back, as a refused capsule goes.
+   */
+  from?: number;
+  to?: number;
   /**
    * How far to the right of the middle to keep, in world units. Capsules that
    * go opposite ways then use opposite sides, as on a road.
@@ -40,19 +44,19 @@ const right = new Vector3();
  * same for thousands of capsules.
  */
 export function poseOnLeg(
-  { curve, backwards, lane, duration, easing, appear, disappear }: Leg,
+  { curve, from = 0, to = 1, lane, duration, easing, appear, disappear }: Leg,
   seconds: number,
   pose: Pose,
 ): void {
   const time = clamp(seconds, duration);
   const travelled = clamp(easing(time / duration), 1);
-  const along = backwards ? 1 - travelled : travelled;
+  const along = from + (to - from) * travelled;
 
   const { position, direction } = pose;
   // By distance: `getPoint` would hurry through some parts of a curve.
   curve.getPointAt(along, position);
   curve.getTangentAt(along, direction);
-  if (backwards) direction.negate();
+  if (to < from) direction.negate();
   if (lane !== 0) {
     // The cross product is at a right angle to both. Straight up or down there
     // is no right hand side, so only tubes that never point there have lanes.

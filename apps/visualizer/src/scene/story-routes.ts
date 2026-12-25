@@ -1,23 +1,23 @@
 import { cruiseDuration } from '../engine/easing.js';
-import type { DrawnMove, Routes } from '../engine/journeys.js';
+import type { DrawnMove, Places, Routes } from '../engine/journeys.js';
 import type { Rest } from '../engine/leg-shader.js';
 import { CAPSULES } from '../tuning/capsules.js';
 import { tubeCurve } from './tube-curve.js';
 import { TUBE_LIST } from './tube-list.js';
 
-/** How a capsule goes through the tube of each move. */
-export const MANNERS: Record<DrawnMove, { rest?: Rest; backwards?: boolean }> =
-  {
-    inbound: { rest: 'start' },
-    // At full size: it may have to wait there for the answer.
-    deliver: { rest: 'stop' },
-    accept: { rest: 'vanish' },
-    bounce: { rest: 'kick', backwards: true },
-    // Until step 4.4 lets it circle, it is out of sight while it waits.
-    toLoop: { rest: 'end' },
-    fromLoop: { rest: 'start' },
-    drop: { rest: 'end' },
-  };
+/** What a capsule does at the ends of each move. */
+export const MANNERS: Record<DrawnMove, Rest> = {
+  inbound: 'start',
+  // At full size: it may have to wait there for the answer.
+  deliver: 'stop',
+  moveUp: 'shift',
+  accept: 'vanish',
+  bounce: 'kick',
+  // Until step 4.4 lets it circle, it is out of sight while it waits.
+  toLoop: 'end',
+  fromLoop: 'start',
+  drop: 'end',
+};
 
 /** The id of the tube that a move goes through. */
 function tubeFor(
@@ -28,6 +28,7 @@ function tubeFor(
     case 'inbound':
       return `${tenantId}:out>sorter:in:${tenantId}`;
     case 'deliver':
+    case 'moveUp':
     case 'accept':
     case 'bounce':
       return `sorter:out:${endpointId}>${endpointId}:hatch`;
@@ -46,6 +47,7 @@ export function storyRoutes({
   speed,
   pull,
   kick,
+  lineGap,
 }: {
   handle: number;
   /** In world units per second. */
@@ -54,6 +56,8 @@ export function storyRoutes({
   pull: number;
   /** How many times `speed` a refused capsule leaves the hatch at. */
   kick: number;
+  /** How far apart capsules wait at a hatch, in world units. */
+  lineGap: number;
 }): Routes {
   const lengths = new Map(
     TUBE_LIST.map(({ id, from, to }) => [
@@ -61,15 +65,51 @@ export function storyRoutes({
       tubeCurve(from, to, handle).getLength(),
     ]),
   );
-  const seconds = (length: number, rest: Rest): number => {
-    if (rest === 'vanish') return CAPSULES.appear;
-    if (rest === undefined) return cruiseDuration(length, speed, 0);
-    return cruiseDuration(length, speed, pull, rest === 'kick' ? kick : 0);
+  /** Where in a tube a place in the line is, as a share of its length. */
+  const placeAt = (place: number, length: number): number => {
+    // Those that do not fit share the last place, a gap away from the sorter.
+    const last = Math.max(0, Math.floor(length / lineGap) - 1);
+    return 1 - (Math.min(place, last) * lineGap) / length;
   };
-  return (move, delivery) => {
+  /** The part of its tube that a move covers. */
+  const spanOf = (move: DrawnMove, places: Places, length: number) => {
+    const from = placeAt(places.from, length);
+    const to = placeAt(places.to, length);
+    switch (move) {
+      case 'deliver':
+        return { from: 0, to };
+      case 'moveUp':
+        return { from, to };
+      case 'accept':
+        return { from, to: 1 };
+      case 'bounce':
+        return { from, to: 0 };
+      default:
+        return { from: 0, to: 1 };
+    }
+  };
+  const seconds = (rest: Rest, distance: number, places: Places): number => {
+    switch (rest) {
+      case 'shift':
+        return CAPSULES.moveUp * (places.from - places.to);
+      case 'vanish':
+        // From further back it has to pass the others first.
+        return CAPSULES.appear + distance / speed;
+      case 'kick':
+        return cruiseDuration(distance, speed, pull, kick);
+      case undefined:
+        return cruiseDuration(distance, speed, 0);
+      default:
+        return cruiseDuration(distance, speed, pull);
+    }
+  };
+  return (move, delivery, places) => {
     const tube = tubeFor(move, delivery);
     const length = lengths.get(tube);
     if (length === undefined) return undefined;
-    return { tube, durationMs: seconds(length, MANNERS[move].rest) * 1_000 };
+    const { from, to } = spanOf(move, places, length);
+    const distance = Math.abs(to - from) * length;
+    const durationMs = seconds(MANNERS[move], distance, places) * 1_000;
+    return { tube, from, to, durationMs };
   };
 }

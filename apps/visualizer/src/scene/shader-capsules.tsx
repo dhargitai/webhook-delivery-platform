@@ -12,6 +12,7 @@ import {
 import {
   type CapsuleSource,
   OFFSET_STRIDE,
+  SPAN_STRIDE,
   STATUSES,
   STYLE_STRIDE,
 } from '../engine/capsule-source.js';
@@ -27,6 +28,8 @@ import type { CurveTexture } from './use-curve-texture.js';
  */
 const DECLARATIONS = /* glsl */ `
   attribute vec4 aLeg;
+  // Which part of its tube the leg covers: from and to.
+  attribute vec2 aSpan;
   // Status, brightness, seed, and one that is free.
   attribute vec4 aStyle;
   attribute vec3 aOffset;
@@ -56,7 +59,7 @@ const DECLARATIONS = /* glsl */ `
  * upright.
  */
 const TURN_NORMAL = /* glsl */ `
-  Leg leg = unpackLeg(aLeg);
+  Leg leg = unpackLeg(aLeg, aSpan);
   float legTime = uTime - aLeg.x;
   Pose pose = poseOnLeg(leg, legTime);
   // It rattles because it moves, so this fades out as it comes to rest.
@@ -130,11 +133,13 @@ export function ShaderCapsules({
   wobbleSpeed,
   spread = 0,
 }: ShaderCapsulesProps) {
-  const { legs, geometry } = useMemo(() => {
+  const { legs, spans, geometry } = useMemo(() => {
     // One value per capsule, where the usual attribute has one per corner.
     const attribute = new InstancedBufferAttribute(source.legs, LEG_STRIDE);
     // A hint to the driver that this list changes often.
     attribute.setUsage(DynamicDrawUsage);
+    const span = new InstancedBufferAttribute(source.spans, SPAN_STRIDE);
+    span.setUsage(DynamicDrawUsage);
 
     // The corners of one capsule, and the lists with what differs.
     const shape = new CapsuleGeometry(
@@ -148,6 +153,7 @@ export function ShaderCapsules({
     instanced.setAttribute('position', shape.getAttribute('position'));
     instanced.setAttribute('normal', shape.getAttribute('normal'));
     instanced.setAttribute('aLeg', attribute);
+    instanced.setAttribute('aSpan', span);
     instanced.setAttribute(
       'aStyle',
       new InstancedBufferAttribute(source.styles, STYLE_STRIDE),
@@ -156,7 +162,7 @@ export function ShaderCapsules({
       'aOffset',
       new InstancedBufferAttribute(source.offsets, OFFSET_STRIDE),
     );
-    return { legs: attribute, geometry: instanced };
+    return { legs: attribute, spans: span, geometry: instanced };
   }, [source, size]);
   useEffect(() => () => geometry.dispose(), [geometry]);
 
@@ -191,7 +197,10 @@ export function ShaderCapsules({
   const clock = useContext(PlaybackContext);
   useFrame(() => {
     const now = clock.seconds;
-    if (source.update(now)) legs.needsUpdate = true;
+    if (source.update(now)) {
+      legs.needsUpdate = true;
+      spans.needsUpdate = true;
+    }
     geometry.instanceCount = source.count;
     uniforms.uTime.value = now;
     uniforms.uCurves.value = curves.points;

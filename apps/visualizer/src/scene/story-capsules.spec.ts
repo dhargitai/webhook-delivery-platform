@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { VizEvent } from '../contract/viz-event.js';
-import { STYLE_STRIDE } from '../engine/capsule-source.js';
+import { SPAN_STRIDE, STYLE_STRIDE } from '../engine/capsule-source.js';
 import { LEG_STRIDE, legCode } from '../engine/leg-shader.js';
 import { Simulator } from '../simulator/simulator.js';
 import { CAPSULES } from '../tuning/capsules.js';
@@ -15,7 +15,9 @@ const ROUTES = storyRoutes({
   speed: CAPSULES.speed,
   pull: CAPSULES.suction,
   kick: CAPSULES.kick,
+  lineGap: CAPSULES.lineGap,
 });
+const FIRST = { from: 0, to: 0 };
 const KITCHEN = { tenantId: 'bakery', endpointId: 'bakery-kitchen' };
 const ROWS = curveRows(LAYOUT, TUBES.handle).map(({ id }) => id);
 
@@ -49,13 +51,17 @@ function legIn(capsules: StoryCapsules, slot: number) {
     start,
     start + LEG_STRIDE,
   );
-  return { startS, durationS, tube: ROWS[row ?? -1], code };
+  const [from, to] = capsules.spans.subarray(
+    slot * SPAN_STRIDE,
+    slot * SPAN_STRIDE + SPAN_STRIDE,
+  );
+  return { startS, durationS, tube: ROWS[row ?? -1], code, from, to };
 }
 
 const IN = 'bakery:out>sorter:in:bakery';
 const OUT = 'sorter:out:bakery-kitchen>bakery-kitchen:hatch';
-const inS = (ROUTES('inbound', KITCHEN)?.durationMs ?? 0) / 1_000;
-const outS = (ROUTES('deliver', KITCHEN)?.durationMs ?? 0) / 1_000;
+const inS = (ROUTES('inbound', KITCHEN, FIRST)?.durationMs ?? 0) / 1_000;
+const outS = (ROUTES('deliver', KITCHEN, FIRST)?.durationMs ?? 0) / 1_000;
 /** A place in the list where nothing can be seen, whenever it is drawn. */
 const EMPTY = legCode({ rest: 'vanish', lanes: 1 });
 
@@ -114,10 +120,13 @@ describe('StoryCapsules', () => {
     );
 
     capsules.update(5.01);
-    expect(legIn(capsules, 0)).toMatchObject({ startS: 5, tube: OUT });
-    expect(legIn(capsules, 0).code).toBe(
-      legCode({ rest: 'kick', backwards: true, lanes: 2 }),
-    );
+    expect(legIn(capsules, 0)).toMatchObject({
+      startS: 5,
+      tube: OUT,
+      from: 1,
+      to: 0,
+    });
+    expect(legIn(capsules, 0).code).toBe(legCode({ rest: 'kick', lanes: 2 }));
 
     capsules.update(8);
     expect(legIn(capsules, 0).tube).toBe('sorter:out:loop>loop:in');

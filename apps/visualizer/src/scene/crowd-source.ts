@@ -19,6 +19,8 @@ export function crowdSource(capsules: readonly CrowdCapsule[]): CapsuleSource {
   const legs = new LoopingLegs(capsules);
   return {
     legs: legs.data,
+    // Every leg of theirs is a whole tube, from its start to its end.
+    spans: new Float32Array(capsules.flatMap(() => [0, 1])),
     styles: new Float32Array(
       capsules.flatMap(({ status, brightness }, place) => [
         STATUSES.indexOf(status),

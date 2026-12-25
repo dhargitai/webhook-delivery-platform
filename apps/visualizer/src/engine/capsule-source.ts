@@ -5,6 +5,8 @@ export type Status = (typeof STATUSES)[number];
 
 /** Numbers per capsule in `styles`: status, brightness, seed, and a free one. */
 export const STYLE_STRIDE = 4;
+/** Numbers per capsule in `spans`: from and to. */
+export const SPAN_STRIDE = 2;
 /** Numbers per capsule in `offsets`: x, y and z. */
 export const OFFSET_STRIDE = 3;
 
@@ -26,12 +28,14 @@ const GOLDEN_RATIO = (1 + Math.sqrt(5)) / 2;
 export interface CapsuleSource {
   /** `LEG_STRIDE` numbers per place: start and duration in s, row, code. */
   readonly legs: Float32Array<ArrayBuffer>;
+  /** `SPAN_STRIDE` numbers per place: which part of its tube the leg covers. */
+  readonly spans: Float32Array<ArrayBuffer>;
   /** Does not change once it is drawn. */
   readonly styles: Float32Array<ArrayBuffer>;
   /** Where a capsule is from its route when `spread` is 1. For a crowd. */
   readonly offsets: Float32Array<ArrayBuffer>;
   /** Only the places below this one are drawn. */
   readonly count: number;
-  /** Brings the legs up to `now`, in s. Tells whether any changed. */
+  /** Brings the legs and spans up to `now`, in s. Tells whether any changed. */
   update(now: number): boolean;
 }

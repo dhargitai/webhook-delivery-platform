@@ -13,11 +13,11 @@ const leg = (duration: number): Leg => ({
   easing: even,
 });
 
-/** 4 seconds through row 7, then 2 seconds back through row 9. */
+/** 4 seconds through row 7, then 2 seconds through row 9. */
 const JOURNEY: Journey = {
   stops: [
     { row: 7, code: legCode({ rest: 'start', lanes: 1 }) },
-    { row: 9, code: legCode({ rest: 'end', lanes: 2, backwards: true }) },
+    { row: 9, code: legCode({ rest: 'end', lanes: 2 }) },
   ],
   legs: [leg(4), leg(2)],
   ahead: 0,

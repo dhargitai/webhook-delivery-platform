@@ -70,9 +70,9 @@ function forShader(
   { ahead, offset, tint }: CrowdMember,
 ): CrowdCapsule {
   return {
-    stops: ways.map(({ tube, backwards, rest }) => ({
+    stops: ways.map(({ tube, rest }) => ({
       row: rowOf(tube.id),
-      code: legCode({ rest, backwards, lanes: tube.lanes }),
+      code: legCode({ rest, lanes: tube.lanes }),
     })),
     legs,
     ahead,
@@ -94,6 +94,7 @@ export function Capsules({
     speed,
     suction: pull,
     kick,
+    lineGap,
     size,
     lane,
     glow,
@@ -104,6 +105,7 @@ export function Capsules({
     speed: { value: CAPSULES.speed, min: 0.5, max: 20, step: 0.5 },
     suction: { value: CAPSULES.suction, min: 0, max: 1, step: 0.05 },
     kick: { value: CAPSULES.kick, min: 0, max: 8, step: 0.25 },
+    lineGap: { value: CAPSULES.lineGap, min: 0, max: 1.5, step: 0.05 },
     size: { value: CAPSULES.size, min: 0.05, max: 0.6, step: 0.01 },
     lane: { value: CAPSULES.lane, min: 0, max: 0.3, step: 0.005 },
     glow: { value: CAPSULES.glow, min: 0, max: 2, step: 0.05 },
@@ -125,8 +127,8 @@ export function Capsules({
     [handle, lane, speed, pull],
   );
   useEffect(() => {
-    story.setRoutes(storyRoutes({ handle, speed, pull, kick }));
-  }, [story, handle, speed, pull, kick]);
+    story.setRoutes(storyRoutes({ handle, speed, pull, kick, lineGap }));
+  }, [story, handle, speed, pull, kick, lineGap]);
   const members = useMemo(() => crowdOf(crowd), [crowd]);
   const look = { size, glow };
 

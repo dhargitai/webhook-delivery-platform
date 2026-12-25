@@ -12,6 +12,13 @@ export const CAPSULES = {
    * below that it creeps away.
    */
   kick: 3,
+  /**
+   * How far apart the middles of two capsules are that wait at the same hatch,
+   * in world units. Less than a capsule's length, and they overlap.
+   */
+  lineGap: 0.6,
+  /** How long it takes to move up by one place in that line, in s. */
+  moveUp: 0.25,
   /** How long it takes to grow at a station and to shrink at a hatch, in s. */
   appear: 0.15,
   /**

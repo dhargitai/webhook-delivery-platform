@@ -39,6 +39,9 @@ export function suction(amount: number): Easing {
   return launched(amount, 0);
 }
 
+/** From rest to rest, fastest in the middle: a short move up in a line. */
+export const gentle: Easing = (share) => share * share * (3 - 2 * share);
+
 /** Played backwards: what started at rest now comes to rest. */
 export function reversed(easing: Easing): Easing {
   return (share) => 1 - easing(1 - share);

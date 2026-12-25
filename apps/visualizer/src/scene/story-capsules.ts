@@ -3,6 +3,7 @@ import {
   type CapsuleSource,
   OFFSET_STRIDE,
   seedOf,
+  SPAN_STRIDE,
   STATUSES,
   STYLE_STRIDE,
 } from '../engine/capsule-source.js';
@@ -41,6 +42,7 @@ export class StoryCapsules
   implements CapsuleSource, StoryFollower, JourneyListener
 {
   readonly legs: Float32Array<ArrayBuffer>;
+  readonly spans: Float32Array<ArrayBuffer>;
   readonly styles: Float32Array<ArrayBuffer>;
   readonly offsets: Float32Array<ArrayBuffer>;
   private readonly slots: Slots;
@@ -53,6 +55,7 @@ export class StoryCapsules
     routes: Routes,
   ) {
     this.legs = new Float32Array(capacity * LEG_STRIDE);
+    this.spans = new Float32Array(capacity * SPAN_STRIDE);
     this.styles = new Float32Array(capacity * STYLE_STRIDE);
     for (let slot = 0; slot < capacity; slot++) {
       this.styles.set(
@@ -65,7 +68,7 @@ export class StoryCapsules
     this.journeys = new Journeys(routes);
   }
 
-  /** Other ways, or other times for them. Holds for legs not planned yet. */
+  /** Other ways, or other times for them. Holds for legs not begun yet. */
   setRoutes(routes: Routes): void {
     this.journeys.routes = routes;
   }
@@ -101,11 +104,15 @@ export class StoryCapsules
     return this.slots.live;
   }
 
-  begin(key: string, { kind, tube, startMs, durationMs }: CapsuleLeg): void {
+  begin(
+    key: string,
+    { kind, tube, startMs, durationMs, from, to }: CapsuleLeg,
+  ): void {
     const slot = this.slots.take(key);
     const row = ROWS.get(tube);
     if (slot === undefined || row === undefined) return;
-    const code = legCode({ ...MANNERS[kind], lanes: LANES.get(tube) ?? 1 });
+    const code = legCode({ rest: MANNERS[kind], lanes: LANES.get(tube) ?? 1 });
+    this.spans.set([from, to], slot * SPAN_STRIDE);
     this.write(slot, [startMs / 1_000, durationMs / 1_000, row, code]);
   }
 

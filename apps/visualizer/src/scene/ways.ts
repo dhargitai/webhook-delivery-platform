@@ -15,7 +15,6 @@ import type { Tube } from './tubes.js';
 /** A tube to go through, and how. */
 export interface Way {
   tube: Tube;
-  backwards?: boolean;
   rest?: 'start' | 'end';
 }
 
@@ -43,11 +42,10 @@ export function legsOf(
   way: readonly Way[],
   { handle, lane, speed, pull }: WaySettings,
 ): Leg[] {
-  return way.map(({ tube: { from, to, lanes }, backwards, rest }) => {
+  return way.map(({ tube: { from, to, lanes }, rest }) => {
     const curve = tubeCurve(from, to, handle);
     return {
       curve,
-      backwards,
       lane: lanes === 2 ? lane : 0,
       duration: cruiseDuration(
         curve.getLength(),

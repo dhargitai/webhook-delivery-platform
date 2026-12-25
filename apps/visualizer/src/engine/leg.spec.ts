@@ -107,10 +107,25 @@ describe('poseOnLeg', () => {
   });
 
   it('runs a tube from its end to its start, facing that way', () => {
-    const back = poseAt({ ...PLAIN, backwards: true }, 0.5);
+    const back = poseAt({ ...PLAIN, from: 1, to: 0 }, 0.5);
 
     expectClose(back.position, [3, 0, 0]);
     expectClose(back.direction, [-1, 0, 0]);
+  });
+
+  it('covers a part of a tube, and rests where that ends', () => {
+    const part = { ...PLAIN, from: 0.25, to: 0.75 };
+
+    expectClose(poseAt(part, 0).position, [1, 0, 0]);
+    expectClose(poseAt(part, 1).position, [2, 0, 0]);
+    expectClose(poseAt(part, 9).position, [3, 0, 0]);
+  });
+
+  it('faces forwards when it goes nowhere', () => {
+    const { position, direction } = poseAt({ ...PLAIN, from: 1, to: 1 }, 1);
+
+    expectClose(position, [4, 0, 0]);
+    expectClose(direction, [1, 0, 0]);
   });
 
   it('keeps to the right, so the two directions use opposite sides', () => {
@@ -119,6 +134,6 @@ describe('poseOnLeg', () => {
     // Seen from above, with x to the right, z points down: going right, the
     // right hand side is down.
     expectClose(poseAt(leg, 1).position, [2, 0, 0.1]);
-    expectClose(poseAt({ ...leg, backwards: true }, 1).position, [2, 0, -0.1]);
+    expectClose(poseAt({ ...leg, from: 1, to: 0 }, 1).position, [2, 0, -0.1]);
   });
 });

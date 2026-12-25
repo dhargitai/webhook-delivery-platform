@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { cruiseDuration, launched, reversed, suction } from './easing.js';
+import {
+  cruiseDuration,
+  gentle,
+  launched,
+  reversed,
+  suction,
+} from './easing.js';
 
 const STEPS = 1_000;
 const AMOUNT = 0.35;
@@ -87,6 +93,20 @@ describe('launched', () => {
 
   it('refuses to leave backwards', () => {
     expect(() => launched(AMOUNT, -1)).toThrow(RangeError);
+  });
+});
+
+describe('gentle', () => {
+  it('starts and ends at rest, and is half way at half time', () => {
+    const steps = stepsOf(gentle);
+    const fastest = Math.max(...steps);
+
+    expect(gentle(0)).toBe(0);
+    expect(gentle(0.5)).toBeCloseTo(0.5);
+    expect(gentle(1)).toBe(1);
+    expect(steps[0]! / fastest).toBeLessThan(0.01);
+    expect(steps.at(-1)! / fastest).toBeLessThan(0.01);
+    expect(Math.min(...steps)).toBeGreaterThan(0);
   });
 });
 

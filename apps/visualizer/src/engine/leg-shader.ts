@@ -5,10 +5,12 @@
  * - `start`: it is pulled away from rest, and grows.
  * - `end`: it slows down to rest, and shrinks to nothing on the way.
  * - `stop`: it slows down to rest, and stays there at its full size.
- * - `vanish`: it is at rest at the end all the time, and shrinks to nothing.
+ * - `vanish`: it shrinks to nothing, all the way.
  * - `kick`: it is thrown back from where it rested, faster than it cruises.
+ * - `shift`: from rest to rest, a short way.
  */
-export type Rest = 'start' | 'end' | 'stop' | 'vanish' | 'kick' | undefined;
+export type Rest =
+  'start' | 'end' | 'stop' | 'vanish' | 'kick' | 'shift' | undefined;
 
 /** The place in this list is the number that the shader knows it by. */
 const RESTS: readonly Rest[] = [
@@ -18,6 +20,7 @@ const RESTS: readonly Rest[] = [
   'stop',
   'vanish',
   'kick',
+  'shift',
 ];
 
 /** How many numbers the shader gets per capsule for its leg. */
@@ -27,19 +30,17 @@ export const LEG_STRIDE = 4;
  * What kind of leg it is as a single number, because an attribute holds four,
  * and the start, the duration and the row take three. Each choice counts in
  * steps as large as all the choices before it together, as digits do:
- * 6 kinds of rest, times 2 ways, times 2 numbers of lanes. `unpackLeg` in the
+ * 7 kinds of rest, times 2 numbers of lanes. `unpackLeg` in the
  * shader takes it apart again.
  */
 export function legCode({
   rest,
-  backwards = false,
   lanes,
 }: {
   rest?: Rest;
-  backwards?: boolean;
   lanes: 1 | 2;
 }): number {
-  return RESTS.indexOf(rest) + (backwards ? 6 : 0) + (lanes === 2 ? 12 : 0);
+  return RESTS.indexOf(rest) + (lanes === 2 ? 7 : 0);
 }
 
 /**
@@ -67,13 +68,14 @@ export const POSE_ON_LEG = /* glsl */ `
 
   struct Leg {
     float row;
-    // 1 from the start of the curve to its end, -1 the other way.
-    float way;
+    // The part of the curve it covers, as shares of its length.
+    float from;
+    float to;
     // How far to the right of the middle, in world units.
     float lane;
     // In seconds.
     float duration;
-    // 0 to 5, in the order of RESTS.
+    // 0 to 6, in the order of RESTS.
     float rest;
   };
 
@@ -83,15 +85,16 @@ export const POSE_ON_LEG = /* glsl */ `
     float scale;
   };
 
-  // From start, duration, row and code. See legCode.
-  Leg unpackLeg(vec4 numbers) {
+  // From start, duration, row and code, and the part of the curve. See legCode.
+  Leg unpackLeg(vec4 numbers, vec2 span) {
     int code = int(numbers.w);
     return Leg(
       numbers.z,
-      (code / 6) % 2 == 1 ? -1.0 : 1.0,
-      code / 12 == 1 ? uLane : 0.0,
+      span.x,
+      span.y,
+      code / 7 == 1 ? uLane : 0.0,
       numbers.y,
-      float(code % 6)
+      float(code % 7)
     );
   }
 
@@ -110,15 +113,17 @@ export const POSE_ON_LEG = /* glsl */ `
   float ease(float share, float rest) {
     if (rest == 1.0) return launched(share, 0.0);
     if (rest == 2.0 || rest == 3.0) return 1.0 - launched(1.0 - share, 0.0);
-    if (rest == 4.0) return 1.0;
     if (rest == 5.0) return launched(share, uKick);
+    // From rest to rest: GLSL has the same formula as easing.ts built in.
+    if (rest == 6.0) return smoothstep(0.0, 1.0, share);
     return share;
   }
 
   Pose poseOnLeg(Leg leg, float seconds) {
     float time = clamp(seconds, 0.0, leg.duration);
     float travelled = clamp(ease(time / leg.duration, leg.rest), 0.0, 1.0);
-    float along = leg.way < 0.0 ? 1.0 - travelled : travelled;
+    float along = mix(leg.from, leg.to, travelled);
+    float way = leg.to < leg.from ? -1.0 : 1.0;
 
     // The two samples it is between, and how far from the first to the second.
     int samples = textureSize(uCurves, 0).x;
@@ -136,7 +141,7 @@ export const POSE_ON_LEG = /* glsl */ `
     );
     // Looked up rather than taken from the two places: that would be the same
     // all the way between two samples, and a capsule would turn in jerks.
-    pose.direction = leg.way * normalize(mix(
+    pose.direction = way * normalize(mix(
       texelFetch(uDirections, before, 0).xyz,
       texelFetch(uDirections, after, 0).xyz,
       share
