@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DrawnMove } from '../engine/journeys.js';
 import { WORLD } from '../simulator/world.js';
+import { BARRIER } from '../tuning/barrier.js';
 import { CAPSULES } from '../tuning/capsules.js';
 import { LAYOUT } from '../tuning/layout.js';
 import { TUBES } from '../tuning/tubes.js';
@@ -25,6 +26,8 @@ const MOVES: DrawnMove[] = [
   'moveUp',
   'accept',
   'bounce',
+  'toBarrier',
+  'turnBack',
   'toLoop',
   'circle',
   'fromLoop',
@@ -93,6 +96,28 @@ describe('storyRoutes', () => {
       }
     }
     expect(CAPSULES.lineGap).toBeGreaterThan(CAPSULES.size * CAPSULES.length);
+  });
+
+  it('stops just before the barrier, and turns back from there', () => {
+    const routes = storyRoutes(SETTINGS);
+    for (const { id: tenantId, endpoints } of WORLD.tenants) {
+      for (const { id: endpointId } of endpoints) {
+        const delivery = { tenantId, endpointId };
+        const there = routes('toBarrier', delivery, FIRST)!;
+        const tube = TUBE_LIST.find(({ id }) => id === there.tube)!;
+        const length = tubeCurve(tube.from, tube.to, TUBES.handle).getLength();
+        const nose = there.to * length + (CAPSULES.size * CAPSULES.length) / 2;
+
+        expect(there.from).toBe(0);
+        expect(BARRIER.at * length - nose).toBeGreaterThan(0);
+        expect(BARRIER.at * length - nose).toBeLessThan(0.15);
+        expect(routes('turnBack', delivery, FIRST)).toMatchObject({
+          tube: there.tube,
+          from: there.to,
+          to: 0,
+        });
+      }
+    }
   });
 
   it('goes round the loop as fast as through a tube', () => {

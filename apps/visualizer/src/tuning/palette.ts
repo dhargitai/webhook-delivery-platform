@@ -55,6 +55,8 @@ export const PALETTE = {
   capsuleParked: '#a78bfa',
   capsuleAccepted: '#6ee787',
   capsuleDead: '#7d828c',
+  /** The barrier before a building. Lit in the red of the lamp when it is shut. */
+  barrier: '#c9554a',
   /** What the lamps say about a circuit. */
   circuitOpen: '#ff1205',
   circuitHalfOpen: '#ff8c00',

@@ -13,6 +13,7 @@ import { RING_SPOTS } from './ring-spot.js';
  * - `join`: at the same speed, and to its spot across the ring at the end.
  * - `round`: at the same speed, at its spot.
  * - `part`: at the same speed, and from its spot to the middle at the start.
+ * - `turn`: pulled back from where it stopped, and over into the other lane.
  */
 export type Rest =
   | 'start'
@@ -24,6 +25,7 @@ export type Rest =
   | 'join'
   | 'round'
   | 'part'
+  | 'turn'
   | undefined;
 
 /** The place in this list is the number that the shader knows it by. */
@@ -38,6 +40,7 @@ const RESTS: readonly Rest[] = [
   'join',
   'round',
   'part',
+  'turn',
 ];
 
 /** How many numbers the shader gets per capsule for its leg. */
@@ -47,7 +50,7 @@ export const LEG_STRIDE = 4;
  * What kind of leg it is as a single number, because an attribute holds four,
  * and the start, the duration and the row take three. Each choice counts in
  * steps as large as all the choices before it together, as digits do:
- * 10 kinds of rest, times 2 numbers of lanes. `unpackLeg` in the
+ * 11 kinds of rest, times 2 numbers of lanes. `unpackLeg` in the
  * shader takes it apart again.
  */
 export function legCode({
@@ -57,7 +60,7 @@ export function legCode({
   rest?: Rest;
   lanes: 1 | 2;
 }): number {
-  return RESTS.indexOf(rest) + (lanes === 2 ? 10 : 0);
+  return RESTS.indexOf(rest) + (lanes === 2 ? 11 : 0);
 }
 
 /**
@@ -86,6 +89,8 @@ export const POSE_ON_LEG = /* glsl */ `
   // a tube a capsule moves there.
   uniform float uSpot;
   uniform float uMerge;
+  // Over which share of its way back a turned capsule changes lanes.
+  uniform float uTurn;
 
   struct Leg {
     float row;
@@ -97,7 +102,7 @@ export const POSE_ON_LEG = /* glsl */ `
     float lane;
     // In seconds.
     float duration;
-    // 0 to 9, in the order of RESTS.
+    // 0 to 10, in the order of RESTS.
     float rest;
   };
 
@@ -114,9 +119,9 @@ export const POSE_ON_LEG = /* glsl */ `
       numbers.z,
       span.x,
       span.y,
-      code / 10 == 1 ? uLane : 0.0,
+      code / 11 == 1 ? uLane : 0.0,
       numbers.y,
-      float(code % 10)
+      float(code % 11)
     );
   }
 
@@ -133,7 +138,7 @@ export const POSE_ON_LEG = /* glsl */ `
   }
 
   float ease(float share, float rest) {
-    if (rest == 1.0) return launched(share, 0.0);
+    if (rest == 1.0 || rest == 10.0) return launched(share, 0.0);
     if (rest == 2.0 || rest == 3.0) return 1.0 - launched(1.0 - share, 0.0);
     if (rest == 5.0) return launched(share, uKick);
     // From rest to rest: GLSL has the same formula as easing.ts built in.
@@ -186,9 +191,14 @@ export const POSE_ON_LEG = /* glsl */ `
     ));
     if (leg.lane != 0.0) {
       vec3 right = normalize(cross(pose.direction, vec3(0.0, 1.0, 0.0)));
-      pose.position += right * leg.lane;
+      float side = leg.rest == 10.0
+        ? 2.0 * smoothstep(0.0, uTurn, travelled) - 1.0
+        : 1.0;
+      pose.position += right * leg.lane * side;
     }
-    if (leg.rest >= 7.0) {
+    // It is pulled back as it is, and keeps facing the way it came.
+    if (leg.rest == 10.0) pose.direction = -pose.direction;
+    if (leg.rest >= 7.0 && leg.rest <= 9.0) {
       vec2 spot = ringSpot(seed) * merged(leg.rest, travelled);
       vec3 right = normalize(cross(pose.direction, vec3(0.0, 1.0, 0.0)));
       pose.position += right * spot.x + cross(right, pose.direction) * spot.y;

@@ -1,6 +1,7 @@
 import { cruiseDuration } from '../engine/easing.js';
 import type { DrawnMove, Places, Routes } from '../engine/journeys.js';
 import type { Rest } from '../engine/leg-shader.js';
+import { BARRIER } from '../tuning/barrier.js';
 import { CAPSULES } from '../tuning/capsules.js';
 import { LAYOUT } from '../tuning/layout.js';
 import { curveRows } from './curve-rows.js';
@@ -13,6 +14,8 @@ export const MANNERS: Record<DrawnMove, Rest> = {
   moveUp: 'shift',
   accept: 'vanish',
   bounce: 'kick',
+  toBarrier: 'stop',
+  turnBack: 'turn',
   // Into the ring, round and out again without stopping.
   toLoop: 'join',
   circle: 'round',
@@ -32,6 +35,8 @@ function tubeFor(
     case 'moveUp':
     case 'accept':
     case 'bounce':
+    case 'toBarrier':
+    case 'turnBack':
       return `sorter:out:${endpointId}>${endpointId}:hatch`;
     case 'toLoop':
       return 'sorter:out:loop>loop:in';
@@ -75,6 +80,9 @@ export function storyRoutes({
   const spanOf = (move: DrawnMove, places: Places, length: number) => {
     const from = placeAt(places.from, length);
     const to = placeAt(places.to, length);
+    // Its nose is half its length ahead of it.
+    const ahead = BARRIER.gap + (CAPSULES.size * CAPSULES.length) / 2;
+    const stop = BARRIER.at - ahead / length;
     switch (move) {
       case 'deliver':
         return { from: 0, to };
@@ -84,6 +92,10 @@ export function storyRoutes({
         return { from, to: 1 };
       case 'bounce':
         return { from, to: 0 };
+      case 'toBarrier':
+        return { from: 0, to: stop };
+      case 'turnBack':
+        return { from: stop, to: 0 };
       default:
         return { from: 0, to: 1 };
     }
@@ -100,6 +112,7 @@ export function storyRoutes({
       case 'start':
       case 'end':
       case 'stop':
+      case 'turn':
         return cruiseDuration(distance, speed, pull);
       default:
         return distance / speed;

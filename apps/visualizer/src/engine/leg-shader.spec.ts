@@ -14,13 +14,14 @@ describe('legCode', () => {
       'join',
       'round',
       'part',
+      'turn',
     ];
     const codes = rests.flatMap((rest) =>
       ([1, 2] as const).map((lanes) => legCode({ rest, lanes })),
     );
 
     expect([...codes].sort((a, b) => a - b)).toEqual(
-      Array.from({ length: 10 * 2 }, (_, i) => i),
+      Array.from({ length: 11 * 2 }, (_, i) => i),
     );
   });
 });

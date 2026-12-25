@@ -19,15 +19,11 @@ export interface Trip {
 }
 
 /**
- * The moves that have a way in the scene. Until step 4.7 there is no barrier. A
- * capsule goes there and back from the sorter, so without it the way is whole.
- *
- * Two of them come from no event alone. `moveUp` is what the others do when a
+ * Two of these come from no event alone. `moveUp` is what the others do when a
  * capsule leaves the line that they wait in. `circle` is how it waits in the
  * loop, and its way is once round.
  */
-export type DrawnMove =
-  Exclude<Move, 'toBarrier' | 'turnBack'> | 'moveUp' | 'circle';
+export type DrawnMove = Move | 'moveUp' | 'circle';
 
 /** Places in the line at a hatch. The first one, right at it, is 0. */
 export interface Places {
@@ -45,6 +41,28 @@ export type Routes = (
   delivery: Delivery,
   places: Places,
 ) => Trip | undefined;
+
+/** Who is still on the way to the barrier of a building. */
+export interface Traffic {
+  /** A capsule that has to get through, because its call was made. */
+  calling: boolean;
+  /** One that has to stop there. */
+  stopping: boolean;
+}
+
+/** The same as it is counted, for one kind of capsule. */
+interface Expected {
+  /** Those that were told of and have not left the sorter. */
+  waiting: number;
+  /** When the last one that left is past the barrier, or has stopped there. */
+  untilMs: number;
+}
+
+/**
+ * The share of its flight after which a capsule is past the barrier for sure.
+ * It needs a little less than its share of the way, since it slows down later.
+ */
+const PASSED = 0.6;
 
 export interface CapsuleLeg extends Trip {
   kind: DrawnMove;
@@ -123,6 +141,8 @@ export class Journeys {
   private readonly travellers = new Map<string, Traveller>();
   /** Who waits at which hatch, or is on the way there, by endpoint. */
   private readonly lines = new Map<string, Traveller[]>();
+  /** Who is expected at each barrier, by move and endpoint. */
+  private readonly expected = new Map<string, Expected>();
   /** When each capsule has something to do next. */
   private agenda = new Agenda<Traveller>();
   private lastSeq = -1;
@@ -157,8 +177,30 @@ export class Journeys {
   reset(): void {
     this.travellers.clear();
     this.lines.clear();
+    this.expected.clear();
     this.agenda = new Agenda();
     this.lastSeq = -1;
+  }
+
+  traffic(endpointId: string, nowMs: number): Traffic {
+    const isExpected = (move: DrawnMove): boolean => {
+      const { waiting, untilMs } = this.expectedOf(move, endpointId);
+      return waiting > 0 || nowMs < untilMs;
+    };
+    return {
+      calling: isExpected('deliver'),
+      stopping: isExpected('toBarrier'),
+    };
+  }
+
+  private expectedOf(move: DrawnMove, endpointId: string): Expected {
+    const key = `${move} ${endpointId}`;
+    let expected = this.expected.get(key);
+    if (expected === undefined) {
+      expected = { waiting: 0, untilMs: -Infinity };
+      this.expected.set(key, expected);
+    }
+    return expected;
   }
 
   private take(event: CapsuleEvent): void {
@@ -184,8 +226,11 @@ export class Journeys {
     this.travellers.set(key, traveller);
 
     for (const move of moves) {
-      if (move === 'toBarrier' || move === 'turnBack') continue;
-      if (this.hasWay(move, event)) traveller.todo.push({ move, atMs, look });
+      if (!this.hasWay(move, event)) continue;
+      traveller.todo.push({ move, atMs, look });
+      if (move === 'deliver' || move === 'toBarrier') {
+        this.expectedOf(move, endpointId).waiting++;
+      }
     }
     if (
       state.place === 'loop' &&
@@ -263,6 +308,13 @@ export class Journeys {
     if (trip === undefined) return;
     traveller.lap = move === 'toLoop' ? WAY_IN : undefined;
     traveller.freeMs = nowMs + trip.durationMs;
+    if (move === 'deliver' || move === 'toBarrier') {
+      const share = move === 'deliver' ? PASSED : 1;
+      const untilMs = nowMs + trip.durationMs * share;
+      const expected = this.expectedOf(move, traveller.delivery.endpointId);
+      expected.waiting--;
+      expected.untilMs = Math.max(expected.untilMs, untilMs);
+    }
     const { endpointId } = traveller.delivery;
     const leg = { kind: move, startMs: nowMs, look, endpointId, ...trip };
     listener.begin(key, leg);

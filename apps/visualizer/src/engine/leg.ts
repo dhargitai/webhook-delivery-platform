@@ -17,6 +17,12 @@ export interface Leg {
    * go opposite ways then use opposite sides, as on a road.
    */
   lane: number;
+  /**
+   * For one that turns back where it stopped: over this first share of its way
+   * it swings here from the other lane. It is pulled back as it is, so it keeps
+   * facing the way it came.
+   */
+  turn?: number;
   /** Where it keeps across the ring of the loop, instead of a lane. */
   spot?: Spot;
   /**
@@ -59,6 +65,7 @@ export function poseOnLeg(
     from = 0,
     to = 1,
     lane,
+    turn,
     spot,
     merge,
     duration,
@@ -84,7 +91,9 @@ export function poseOnLeg(
     // The cross product is at a right angle to both. Straight up or down there
     // is no right hand side, so only tubes that never point there have lanes.
     right.crossVectors(direction, UP).normalize();
-    position.addScaledVector(right, lane);
+    const side =
+      turn === undefined ? 1 : 2 * gentle(clamp(travelled / turn, 1)) - 1;
+    position.addScaledVector(right, lane * side);
   }
   if (spot !== undefined) {
     const there = merge === undefined ? 1 : merged(merge, travelled);
@@ -93,6 +102,7 @@ export function poseOnLeg(
     position.addScaledVector(right, spot.right * there);
     position.addScaledVector(above, spot.above * there);
   }
+  if (turn !== undefined) direction.negate();
 
   pose.scale = Math.min(
     appear ? clamp(time / appear, 1) : 1,

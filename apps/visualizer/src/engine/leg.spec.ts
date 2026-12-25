@@ -150,6 +150,21 @@ describe('poseOnLeg', () => {
     expectClose(poseAt(out, 1).position, [2, 0, 0]);
   });
 
+  it('turns back without a jump: it swings over into the other lane', () => {
+    const there: Leg = { ...PLAIN, lane: 0.1, from: 0, to: 0.5 };
+    const back: Leg = { ...PLAIN, lane: 0.1, from: 0.5, to: 0, turn: 0.5 };
+    const stopped = poseAt(there, 2);
+    const turning = poseAt(back, 0);
+
+    expectClose(stopped.position, [2, 0, 0.1]);
+    expectClose(turning.position, [2, 0, 0.1]);
+    // It is pulled back as it is, so it still faces the way it came.
+    expectClose(turning.direction, [1, 0, 0]);
+    expectClose(poseAt(back, 0.5).position, [1.5, 0, 0]);
+    expectClose(poseAt(back, 1).position, [1, 0, -0.1]);
+    expectClose(poseAt(back, 2).position, [0, 0, -0.1]);
+  });
+
   it('faces forwards when it goes nowhere', () => {
     const { position, direction } = poseAt({ ...PLAIN, from: 1, to: 1 }, 1);
 

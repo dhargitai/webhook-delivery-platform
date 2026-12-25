@@ -18,6 +18,7 @@ import {
   STYLE_STRIDE,
 } from '../engine/capsule-source.js';
 import { LEG_STRIDE, POSE_ON_LEG } from '../engine/leg-shader.js';
+import { BARRIER } from '../tuning/barrier.js';
 import { CAPSULES } from '../tuning/capsules.js';
 import { PALETTE } from '../tuning/palette.js';
 import { PlaybackContext } from './playback.js';
@@ -116,6 +117,7 @@ const newUniforms = () => ({
   uLane: { value: 0 },
   uSpot: { value: 0 },
   uMerge: { value: 0 },
+  uTurn: { value: BARRIER.turn },
   uSpread: { value: 0 },
   uWobble: { value: 0 },
   uWobbleSpeed: { value: 0 },

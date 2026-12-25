@@ -13,6 +13,7 @@ import {
   type JourneyListener,
   Journeys,
   type Routes,
+  type Traffic,
 } from '../engine/journeys.js';
 import { LEG_STRIDE, legCode } from '../engine/leg-shader.js';
 import { Slots } from '../engine/slots.js';
@@ -95,6 +96,11 @@ export class StoryCapsules
     const { changed } = this;
     this.changed = false;
     return changed;
+  }
+
+  /** Who is on the way to the barrier of a building, `now` in s. */
+  traffic(endpointId: string, now: number): Traffic {
+    return this.journeys.traffic(endpointId, now * 1_000);
   }
 
   get count(): number {

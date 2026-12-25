@@ -14,6 +14,9 @@ const TRIPS: Record<DrawnMove, { tube: string; durationMs: number }> = {
   moveUp: { tube: 'sorter>hatch', durationMs: 100 },
   accept: { tube: 'sorter>hatch', durationMs: 200 },
   bounce: { tube: 'sorter>hatch', durationMs: 400 },
+  // They take no time here, which keeps the sums of the other tests simple.
+  toBarrier: { tube: 'sorter>hatch', durationMs: 0 },
+  turnBack: { tube: 'sorter>hatch', durationMs: 0 },
   toLoop: { tube: 'sorter>loop', durationMs: 500 },
   circle: { tube: 'loop', durationMs: 1_000 },
   fromLoop: { tube: 'loop>sorter', durationMs: 500 },
@@ -185,8 +188,7 @@ describe('Journeys', () => {
     expect(said.at(-1)).toBe('end');
   });
 
-  it('goes straight to the loop when nothing was sent', () => {
-    // Until step 4.7 has a barrier to turn back at.
+  it('turns back at the barrier when nothing was sent', () => {
     const { hear, until, said } = tell();
     hear(created);
     hear({
@@ -200,6 +202,8 @@ describe('Journeys', () => {
     until(3_000);
 
     expect(said.slice(1)).toEqual([
+      '1100 toBarrier sorter>hatch',
+      '1100 turnBack sorter>hatch',
       '1100 toLoop sorter>loop',
       '1600 circle loop',
     ]);
@@ -551,6 +555,8 @@ describe('Journeys, in the loop', () => {
 
     expect(legs.map(({ kind }) => kind)).toEqual([
       'inbound',
+      'toBarrier',
+      'turnBack',
       'toLoop',
       'circle',
       'fromLoop',
@@ -665,6 +671,8 @@ describe('Journeys, and how a capsule looks', () => {
     until(4_000);
 
     expect(looksOf(legs).slice(1)).toEqual([
+      'toBarrier capsuleParked 0',
+      'turnBack capsuleParked 0',
       'toLoop capsuleParked 0',
       'circle capsuleParked 0',
       'circle capsuleWaiting 1',
@@ -702,5 +710,61 @@ describe('Journeys, and how a capsule looks', () => {
       kind: 'moveUp',
       look: { status: 'capsuleWaiting' },
     });
+  });
+});
+
+describe('Journeys, and who is on the way to a barrier', () => {
+  const at = (journeys: Journeys, now: number, id = 'kitchen') => {
+    const { calling, stopping } = journeys.traffic(id, now);
+    return `${calling ? 'calling' : ''}${stopping ? 'stopping' : ''}`;
+  };
+
+  it('knows of a call from when it is told until the capsule has passed', () => {
+    const { journeys, hear, until } = tell();
+    hear(created);
+    expect(at(journeys, 100)).toBe('');
+    hear(started);
+    // All over for the delivery, but its capsule has not even left.
+    hear(succeeded);
+    until(900);
+    expect(at(journeys, 900)).toBe('calling');
+    expect(at(journeys, 900, 'accounts')).toBe('');
+
+    // It takes 800 ms to the hatch, and the barrier is on the way.
+    until(1_200);
+    expect(at(journeys, 1_200)).toBe('calling');
+    until(1_890);
+    expect(at(journeys, 1_890)).toBe('');
+  });
+
+  it('knows of one that will be stopped until it has turned back', () => {
+    const { journeys, hear, until } = tell();
+    hear(created);
+    hear({
+      type: 'delivery.parked',
+      at: 110,
+      ...REF,
+      reason: 'circuit_open',
+      delayMs: 3_500,
+    });
+    until(900);
+    expect(at(journeys, 900)).toBe('stopping');
+    until(1_200);
+    expect(at(journeys, 1_200)).toBe('');
+  });
+
+  it('counts every one of several, and none in another story', () => {
+    const { journeys, until } = tell();
+    const both = ['a', 'b'].flatMap((deliveryId, i) => [
+      { v: 1, seq: 2 * i, ...created, deliveryId, at: i * 500 },
+      { v: 1, seq: 2 * i + 1, ...started, deliveryId, at: i * 500 },
+    ]) as VizEvent[];
+    journeys.add(both);
+    // The first has passed, and the second leaves the sorter only at 1500.
+    until(1_499);
+    expect(at(journeys, 1_499)).toBe('calling');
+
+    journeys.reset();
+    expect(at(journeys, 0)).toBe('');
   });
 });

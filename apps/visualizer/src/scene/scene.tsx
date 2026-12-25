@@ -20,6 +20,7 @@ import type { PlaybackClock } from '../playback/playback-clock.js';
 import type { ShownCircuits } from '../playback/shown-circuits.js';
 import { FrameMeter } from '../stats/frame-meter.js';
 import { cameraAxes, cameraPosition } from './camera-position.js';
+import { Barriers } from './barriers.js';
 import { Capsules } from './capsules.js';
 import { CircuitsContext } from './circuits-context.js';
 import { CurveCheck } from './curve-check.js';
@@ -342,6 +343,7 @@ export function Scene({
             <PlaybackDriver />
             <Traffic story={story} />
             <CircuitsContext value={circuits}>
+              <Barriers story={story} />
               <HatchesContext value={hatches}>
                 {LAYOUT.map((item) => (
                   <Item key={item.id} {...item} />
