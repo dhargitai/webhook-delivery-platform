@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { VizEvent } from '../contract/viz-event.js';
+import { STYLE_STRIDE } from '../engine/capsule-source.js';
 import { LEG_STRIDE, legCode } from '../engine/leg-shader.js';
 import { Simulator } from '../simulator/simulator.js';
 import { CAPSULES } from '../tuning/capsules.js';
@@ -109,6 +110,13 @@ describe('StoryCapsules', () => {
 
     capsules.update(30);
     expect(capsules).toMatchObject({ drawn: 0, live: 0 });
+  });
+
+  it('gives each place its own seed, which the wobble needs', () => {
+    const { styles } = new StoryCapsules(3, ROUTES);
+    const seeds = [0, 1, 2].map((slot) => styles[slot * STYLE_STRIDE + 2]);
+
+    expect(new Set(seeds).size).toBe(3);
   });
 
   it('starts empty with another story', () => {

@@ -96,6 +96,8 @@ export function Capsules({
     size,
     lane,
     glow,
+    wobble,
+    wobbleSpeed,
   } = useControls('Capsule', {
     // Not 0, at which a trip would never end.
     speed: { value: CAPSULES.speed, min: 0.5, max: 20, step: 0.5 },
@@ -103,6 +105,8 @@ export function Capsules({
     size: { value: CAPSULES.size, min: 0.05, max: 0.6, step: 0.01 },
     lane: { value: CAPSULES.lane, min: 0, max: 0.3, step: 0.005 },
     glow: { value: CAPSULES.glow, min: 0, max: 2, step: 0.05 },
+    wobble: { value: CAPSULES.wobble, min: 0, max: 30, step: 0.5 },
+    wobbleSpeed: { value: CAPSULES.wobbleSpeed, min: 0, max: 60, step: 1 },
   });
   // The tubes' own control, so that the capsules keep to their path.
   const { handle } = useControls('Tubes', HANDLE_CONTROL);
@@ -136,7 +140,7 @@ export function Capsules({
     });
     return crowdSource(capsules);
   }, [method, members, crowdLegs, rowOf]);
-  const moved = { curves, pull, lane, ...look };
+  const moved = { curves, pull, lane, wobble, wobbleSpeed, ...look };
 
   return (
     <>

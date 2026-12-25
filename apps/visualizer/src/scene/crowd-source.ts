@@ -1,6 +1,7 @@
 import type { Vector3 } from 'three';
 import {
   type CapsuleSource,
+  seedOf,
   STATUSES,
   type Status,
 } from '../engine/capsule-source.js';
@@ -19,10 +20,10 @@ export function crowdSource(capsules: readonly CrowdCapsule[]): CapsuleSource {
   return {
     legs: legs.data,
     styles: new Float32Array(
-      capsules.flatMap(({ status, brightness }) => [
+      capsules.flatMap(({ status, brightness }, place) => [
         STATUSES.indexOf(status),
         brightness,
-        0,
+        seedOf(place),
         0,
       ]),
     ),

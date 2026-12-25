@@ -27,14 +27,27 @@ import type { CurveTexture } from './use-curve-texture.js';
  */
 const DECLARATIONS = /* glsl */ `
   attribute vec4 aLeg;
-  // Status, brightness, and two that are free.
+  // Status, brightness, seed, and one that is free.
   attribute vec4 aStyle;
   attribute vec3 aOffset;
   uniform float uTime;
   uniform float uSpread;
+  // How far a capsule tilts, as a slope, and how fast.
+  uniform float uWobble;
+  uniform float uWobbleSpeed;
   uniform vec3 uColors[${STATUSES.length}];
   varying vec3 vColorOfStatus;
   varying float vBrightness;
+
+  // Where the top of the upright shape points, near enough to straight up. Two
+  // waves of different lengths, so that it takes long to repeat itself.
+  vec3 wobblyUp(float seed, float seconds) {
+    // Each capsule is somewhere else in the wave.
+    float phase = seed * 6.2832;
+    float angle = seconds * uWobbleSpeed + phase;
+    vec2 tilt = vec2(sin(angle), cos(angle * 0.73 + phase));
+    return normalize(vec3(tilt.x * uWobble, 1.0, tilt.y * uWobble));
+  }
 `;
 
 /**
@@ -43,8 +56,18 @@ const DECLARATIONS = /* glsl */ `
  * upright.
  */
 const TURN_NORMAL = /* glsl */ `
-  Pose pose = poseOnLeg(unpackLeg(aLeg), uTime - aLeg.x);
-  vec3 objectNormal = turned(normal, pose.direction);
+  Leg leg = unpackLeg(aLeg);
+  float legTime = uTime - aLeg.x;
+  Pose pose = poseOnLeg(leg, legTime);
+  // It rattles because it moves, so this fades out as it comes to rest.
+  float moving = leg.rest < 2.0
+    ? 1.0
+    : clamp((leg.duration - legTime) / 0.3, 0.0, 1.0) * step(leg.rest, 3.0);
+  vec3 up = mix(vec3(0.0, 1.0, 0.0), wobblyUp(aStyle.z, uTime), moving);
+  // The direction is tilted, once, rather than each corner and normal. That
+  // rolls the capsule a little differently, which on a round one is not seen.
+  vec3 direction = turned(normalize(up), pose.direction);
+  vec3 objectNormal = turned(normal, direction);
   vColorOfStatus = uColors[int(aStyle.x)];
   vBrightness = aStyle.y;
 `;
@@ -56,7 +79,7 @@ const TURN_NORMAL = /* glsl */ `
  */
 const MOVE = /* glsl */ `
   vec3 transformed =
-    turned(position * pose.scale, pose.direction)
+    turned(position * pose.scale, direction)
     + pose.position + aOffset * uSpread;
 `;
 
@@ -69,6 +92,8 @@ const newUniforms = () => ({
   uAppear: { value: CAPSULES.appear },
   uLane: { value: 0 },
   uSpread: { value: 0 },
+  uWobble: { value: 0 },
+  uWobbleSpeed: { value: 0 },
 });
 
 interface ShaderCapsulesProps {
@@ -79,6 +104,10 @@ interface ShaderCapsulesProps {
   /** The share of a trip's time spent speeding up. */
   pull: number;
   lane: number;
+  /** In degrees. */
+  wobble: number;
+  /** In radians per second. */
+  wobbleSpeed: number;
   spread?: number;
 }
 
@@ -93,6 +122,8 @@ export function ShaderCapsules({
   glow,
   pull,
   lane,
+  wobble,
+  wobbleSpeed,
   spread = 0,
 }: ShaderCapsulesProps) {
   const { legs, geometry } = useMemo(() => {
@@ -164,6 +195,8 @@ export function ShaderCapsules({
     uniforms.uSuction.value = pull;
     uniforms.uLane.value = lane;
     uniforms.uSpread.value = spread;
+    uniforms.uWobble.value = Math.tan((wobble * Math.PI) / 180);
+    uniforms.uWobbleSpeed.value = wobbleSpeed;
   });
 
   return (

@@ -26,6 +26,13 @@ export const CAPSULES = {
    */
   glow: 0.25,
   /**
+   * How far it tilts as it rattles through a tube, in degrees. The shape is
+   * long, so a few are enough: from about 6 its ends leave a tube with two lanes.
+   */
+  wobble: 4,
+  /** How fast it rattles, in radians per second: 6.3 is once a second. */
+  wobbleSpeed: 14,
+  /**
    * The most deliveries that are drawn at once. The simulator has about 200 with
    * every building broken.
    */

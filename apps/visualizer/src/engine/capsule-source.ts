@@ -3,10 +3,21 @@ export const STATUSES = ['capsule', 'capsuleRefused'] as const;
 /** One of the colours in the palette. */
 export type Status = (typeof STATUSES)[number];
 
-/** Numbers per capsule in `styles`: status, brightness, and two that are free. */
+/** Numbers per capsule in `styles`: status, brightness, seed, and a free one. */
 export const STYLE_STRIDE = 4;
 /** Numbers per capsule in `offsets`: x, y and z. */
 export const OFFSET_STRIDE = 3;
+
+/**
+ * A number from 0 to 1 for a place in the lists, for what should differ from
+ * one capsule to the next without a meaning. Steps of the golden ratio spread
+ * evenly and never repeat, and neighbours are far apart.
+ */
+export function seedOf(place: number): number {
+  return (place * GOLDEN_RATIO) % 1;
+}
+
+const GOLDEN_RATIO = (1 + Math.sqrt(5)) / 2;
 
 /**
  * Something that has capsules to draw: lists with a place for each one, which

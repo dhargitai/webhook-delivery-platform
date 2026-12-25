@@ -2,6 +2,7 @@ import type { VizEvent } from '../contract/viz-event.js';
 import {
   type CapsuleSource,
   OFFSET_STRIDE,
+  seedOf,
   STATUSES,
   STYLE_STRIDE,
 } from '../engine/capsule-source.js';
@@ -62,7 +63,10 @@ export class StoryCapsules
     this.legs = new Float32Array(capacity * LEG_STRIDE);
     this.styles = new Float32Array(capacity * STYLE_STRIDE);
     for (let slot = 0; slot < capacity; slot++) {
-      this.styles.set([STATUSES.indexOf('capsule'), 1], slot * STYLE_STRIDE);
+      this.styles.set(
+        [STATUSES.indexOf('capsule'), 1, seedOf(slot)],
+        slot * STYLE_STRIDE,
+      );
     }
     this.offsets = new Float32Array(capacity * OFFSET_STRIDE);
     this.slots = new Slots(capacity);
