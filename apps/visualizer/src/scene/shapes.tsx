@@ -4,6 +4,7 @@ import { type ComponentType, type Ref, useContext, useRef } from 'react';
 import { MathUtils, type Mesh, type MeshStandardMaterial } from 'three';
 import type { HatchSettings } from '../engine/hatch.js';
 import { BIN } from '../tuning/bin.js';
+import { CALM } from '../tuning/calm.js';
 import { HATCH } from '../tuning/hatch.js';
 import type { LayoutItem, Role } from '../tuning/layout.js';
 import { LIGHT_FADE, WINDOWS } from '../tuning/lights.js';
@@ -14,6 +15,7 @@ import { CircuitsContext } from './circuits-context.js';
 import { Glass } from './glass.js';
 import { HatchesContext } from './hatches.js';
 import { PlaybackContext } from './playback.js';
+import { useCalm } from './use-calm.js';
 import type { Vector } from './vector.js';
 
 /**
@@ -185,7 +187,7 @@ function Shutter({
   at: Vector;
   size: Vector;
 }) {
-  const settings: HatchSettings = useControls('Hatch', {
+  const controls: HatchSettings = useControls('Hatch', {
     ajar: { value: HATCH.ajar, min: 0, max: 1, step: 0.05 },
     // Not 0: it falls the whole way in this time.
     slam: { value: HATCH.slam, min: 0.01, max: 0.5, step: 0.01 },
@@ -195,6 +197,7 @@ function Shutter({
     damping: { value: HATCH.damping, min: 0, max: 80, step: 1 },
     rebound: { value: HATCH.rebound, min: 0, max: 0.95, step: 0.05 },
   });
+  const settings = useCalm() ? { ...controls, ...CALM.hatch } : controls;
   const hatches = useContext(HatchesContext);
   const clock = useContext(PlaybackContext);
   const shutter = useRef<Mesh>(null);
@@ -225,14 +228,13 @@ function Shutter({
   );
 }
 
-const REDUCED_MOTION = window.matchMedia('(prefers-reduced-motion: reduce)');
-
 /** A house with its hatch and windows on the +z face, and a lamp on the roof. */
 function Building({ id, size: [w, h, d] }: ShapeProps) {
   // Every building asks for the same control, so one slider sets them all.
   const { windowGlow } = useControls('Lights', {
     windowGlow: { value: WINDOWS.glow, min: 0, max: 5, step: 0.1 },
   });
+  const calm = useCalm();
   const circuits = useContext(CircuitsContext);
   const leftWindow = useRef<MeshStandardMaterial>(null);
   const rightWindow = useRef<MeshStandardMaterial>(null);
@@ -242,7 +244,7 @@ function Building({ id, size: [w, h, d] }: ShapeProps) {
   // themselves, so React has nothing to render.
   useFrame(({ clock }, seconds) => {
     const now = clock.elapsedTime * 1_000;
-    const light = circuitLight(circuits.at(id), now, REDUCED_MOTION.matches);
+    const light = circuitLight(circuits.at(id), now, calm);
     const fade = (material: MeshStandardMaterial | null, glow: number) => {
       if (material === null) return;
       material.emissiveIntensity = MathUtils.damp(

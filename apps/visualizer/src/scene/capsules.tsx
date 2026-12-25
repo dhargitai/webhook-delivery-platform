@@ -19,6 +19,7 @@ import {
 import type { Leg, Pose } from '../engine/leg.js';
 import { legCode } from '../engine/leg-shader.js';
 import { numberFromAddress } from '../tuning/address.js';
+import { CALM } from '../tuning/calm.js';
 import { CAPSULES } from '../tuning/capsules.js';
 import { PALETTE } from '../tuning/palette.js';
 import { CapsuleShape, type Look } from './capsule-shape.js';
@@ -29,6 +30,7 @@ import { ShaderCapsules } from './shader-capsules.js';
 import type { StoryCapsules } from './story-capsules.js';
 import { storyRoutes } from './story-routes.js';
 import { HANDLE_CONTROL } from './tube-list.js';
+import { useCalm } from './use-calm.js';
 import type { CurveTexture } from './use-curve-texture.js';
 import { CROWD_WAYS, legsOf, type Way } from './ways.js';
 
@@ -90,19 +92,7 @@ export function Capsules({
   story: StoryCapsules;
   curves: CurveTexture;
 }) {
-  const {
-    speed,
-    suction: pull,
-    kick,
-    lineGap,
-    size,
-    lane,
-    spot,
-    merge,
-    glow,
-    wobble,
-    wobbleSpeed,
-  } = useControls('Capsule', {
+  const controls = useControls('Capsule', {
     // Not 0, at which a trip would never end.
     speed: { value: CAPSULES.speed, min: 0.5, max: 20, step: 0.5 },
     suction: { value: CAPSULES.suction, min: 0, max: 1, step: 0.05 },
@@ -117,6 +107,20 @@ export function Capsules({
     wobble: { value: CAPSULES.wobble, min: 0, max: 30, step: 0.5 },
     wobbleSpeed: { value: CAPSULES.wobbleSpeed, min: 0, max: 60, step: 1 },
   });
+  const calm = useCalm();
+  const {
+    speed,
+    suction: pull,
+    kick,
+    lineGap,
+    size,
+    lane,
+    spot,
+    merge,
+    glow,
+    wobble,
+    wobbleSpeed,
+  } = calm ? { ...controls, ...CALM.capsule } : controls;
   // The tubes' own control, so that the capsules keep to their path.
   const { handle } = useControls('Tubes', HANDLE_CONTROL);
   const { crowd, method, spread } = useControls('Stress', {

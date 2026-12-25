@@ -159,14 +159,16 @@ function describeEvent(event: VizEvent): string {
 export function LiveLog({
   timeScale,
   openStory,
+  startSpeed,
 }: {
   timeScale: number;
   openStory: OpenStory;
+  startSpeed: number;
 }) {
   const [seed, setSeed] = useState(1);
   const [onlyTrouble, setOnlyTrouble] = useState(false);
   const [behaviours, setBehaviours] = useState<Behaviours>({});
-  const [speed, setSpeed] = useState(1);
+  const [speed, setSpeed] = useState(startSpeed);
   const { events, circuits, counts, replay } = useStory({
     openStory,
     seed,

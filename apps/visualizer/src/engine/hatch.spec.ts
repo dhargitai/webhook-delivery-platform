@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { CALM } from '../tuning/calm.js';
 import { HATCH } from '../tuning/hatch.js';
 import { Hatch, type HatchSettings } from './hatch.js';
 
@@ -93,5 +94,21 @@ describe('Hatch', () => {
 
     expect(hatch.at(0.18, slow)).toBeGreaterThan(0.05);
     expect(hatch.at(0.2, slow)).toBeCloseTo(0, 1);
+  });
+
+  it('closes softly and stays put for those who want less motion', () => {
+    const hatch = new Hatch();
+    hatch.hit('slam', 0);
+    const calm = settings(CALM.hatch);
+    const seen = watch(hatch, calm, { from: 0, seconds: 3 });
+    const steps = seen.slice(1).map((open, i) => open - seen[i]!);
+
+    // Down once and up once: no bounce, and nothing past where it should be.
+    const down = steps.filter((step) => step < -1e-3);
+    expect(steps.slice(0, down.length).every((step) => step <= 0)).toBe(true);
+    expect(Math.max(...seen)).toBeLessThan(HATCH.ajar + 0.01);
+    expect(Math.min(...seen)).toBeLessThan(0.02);
+    // A normal slam moves about five times as far in a frame.
+    expect(Math.max(...steps.map(Math.abs))).toBeLessThan(0.055);
   });
 });

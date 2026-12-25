@@ -5,12 +5,14 @@ import { PlaybackClock } from './playback/playback-clock.js';
 import { ShownCircuits } from './playback/shown-circuits.js';
 import { newPile } from './scene/dead-letters.js';
 import { Hatches } from './scene/hatches.js';
+import { prefersReducedMotion } from './reduced-motion.js';
 import { Scene } from './scene/scene.js';
 import { StoryCapsules } from './scene/story-capsules.js';
 import { storyRoutes } from './scene/story-routes.js';
 import { followStory } from './sources/follow-story.js';
 import { openSimulatedSource } from './sources/simulated-source.js';
 import { numberFromAddress } from './tuning/address.js';
+import { CALM } from './tuning/calm.js';
 import { CAPSULES } from './tuning/capsules.js';
 import { TUBES } from './tuning/tubes.js';
 
@@ -59,6 +61,9 @@ createRoot(container).render(
       hatches={hatches}
       pile={pile}
     />
-    <App openStory={openStory} />
+    <App
+      openStory={openStory}
+      startSpeed={prefersReducedMotion() ? CALM.speed : 1}
+    />
   </StrictMode>,
 );

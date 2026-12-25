@@ -160,8 +160,11 @@ export class Pile {
 
   constructor(
     private readonly places: readonly RestingPlace[],
-    /** The height of the tube's mouth, and how a capsule falls from there. */
-    private readonly fall: { mouth: number; seconds: number; hop: number },
+    /**
+     * The height of the tube's mouth, and how a capsule falls from there. Can be
+     * replaced at any time.
+     */
+    public fall: { mouth: number; seconds: number; hop: number },
   ) {
     this.turns = places.map(({ axis }) =>
       new Quaternion().setFromUnitVectors(STANDING, new Vector3(...axis)),

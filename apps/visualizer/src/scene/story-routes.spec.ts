@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { DrawnMove } from '../engine/journeys.js';
 import { WORLD } from '../simulator/world.js';
 import { BARRIER } from '../tuning/barrier.js';
+import { CALM } from '../tuning/calm.js';
 import { CAPSULES } from '../tuning/capsules.js';
 import { LAYOUT } from '../tuning/layout.js';
 import { TUBES } from '../tuning/tubes.js';
@@ -118,6 +119,15 @@ describe('storyRoutes', () => {
         });
       }
     }
+  });
+
+  it('comes back no faster than it cruises for those who want less motion', () => {
+    const calm = storyRoutes({ ...SETTINGS, ...CALM.capsule });
+    const { tube, durationMs } = calm('bounce', KITCHEN, FIRST)!;
+    const { from, to } = TUBE_LIST.find(({ id }) => id === tube)!;
+    const length = tubeCurve(from, to, TUBES.handle).getLength();
+
+    expect(durationMs).toBeCloseTo((length / SETTINGS.speed) * 1_000, 3);
   });
 
   it('goes round the loop as fast as through a tube', () => {

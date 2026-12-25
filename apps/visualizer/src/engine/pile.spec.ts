@@ -1,6 +1,7 @@
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { BIN } from '../tuning/bin.js';
+import { CALM } from '../tuning/calm.js';
 import { CAPSULES } from '../tuning/capsules.js';
 import { LAYOUT } from '../tuning/layout.js';
 import { Pile, type RestingPlace, restingPlaces } from './pile.js';
@@ -151,5 +152,18 @@ describe('Pile', () => {
 
     expect(some.count(9)).toBe(0);
     expect(some.shown(9)).toBe(0);
+  });
+
+  it('sinks to its place without a hop for those who want less motion', () => {
+    const some = pile();
+    some.fall = { ...FALL, ...CALM.pile };
+    some.drop(0);
+    const heights = Array.from(
+      { length: 101 },
+      (_, i) => some.at(0, (i / 100) * CALM.pile.seconds).position.y,
+    );
+
+    expect(heights[50]).toBeGreaterThan(PLACES[0]!.position[1]);
+    expect(heights).toEqual([...heights].sort((a, b) => b - a));
   });
 });

@@ -10,6 +10,7 @@ import {
   Vector3,
 } from 'three';
 import { BARRIER } from '../tuning/barrier.js';
+import { CALM } from '../tuning/calm.js';
 import { PALETTE } from '../tuning/palette.js';
 import { TUBES } from '../tuning/tubes.js';
 import { CircuitsContext } from './circuits-context.js';
@@ -19,6 +20,7 @@ import type { StoryCapsules } from './story-capsules.js';
 import { tubeCurve } from './tube-curve.js';
 import { HANDLE_CONTROL, TUBE_LIST } from './tube-list.js';
 import type { Tube } from './tubes.js';
+import { useCalm } from './use-calm.js';
 
 const UP = new Vector3(0, 1, 0);
 
@@ -39,9 +41,10 @@ function Barrier({ tube, story }: { tube: Tube; story: StoryCapsules }) {
   // The socket at the building: `bakery-kitchen:hatch`.
   const endpointId = to.id.replace(/:hatch$/, '');
   const { handle } = useControls('Tubes', HANDLE_CONTROL);
-  const { swing } = useControls('Barrier', {
+  const controls = useControls('Barrier', {
     swing: { value: BARRIER.swing, min: 1, max: 60, step: 1 },
   });
+  const { swing } = useCalm() ? CALM.barrier : controls;
   const circuits = useContext(CircuitsContext);
   const clock = useContext(PlaybackContext);
   const gate = useRef<Group>(null);

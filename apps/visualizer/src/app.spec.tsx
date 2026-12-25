@@ -23,6 +23,14 @@ function rows(): string[][] {
 }
 
 describe('App', () => {
+  it('starts the story at the speed it is given', () => {
+    render(<App openStory={openInPageSource} startSpeed={0.5} />);
+    const speeds = screen.getByRole('group', { name: 'Speed' });
+
+    const pressed = within(speeds).getByRole('button', { pressed: true });
+    expect(pressed.textContent).toBe('0.5x');
+  });
+
   it('names the page and says its traffic is simulated', () => {
     render(<App openStory={openInPageSource} />);
 

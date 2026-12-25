@@ -13,11 +13,13 @@ import {
 import { inkAt } from '../engine/bands.js';
 import { Pile, restingPlaces } from '../engine/pile.js';
 import { BIN } from '../tuning/bin.js';
+import { CALM } from '../tuning/calm.js';
 import { CAPSULES } from '../tuning/capsules.js';
 import { LABELS } from '../tuning/labels.js';
 import { LAYOUT } from '../tuning/layout.js';
 import { PALETTE } from '../tuning/palette.js';
 import { PlaybackContext } from './playback.js';
+import { useCalm } from './use-calm.js';
 import type { Vector } from './vector.js';
 
 const LENGTH = CAPSULES.size * CAPSULES.length;
@@ -40,13 +42,15 @@ const PLACES = restingPlaces(
   { most: BIN.places, seed: BIN.seed },
 );
 
+const FALL = {
+  mouth: THE_BIN.size[1] + BIN.mouth,
+  seconds: BIN.fall,
+  hop: BIN.hop,
+};
+
 /** An empty pile for the bin of the layout. */
 export function newPile(): Pile {
-  return new Pile(PLACES, {
-    mouth: THE_BIN.size[1] + BIN.mouth,
-    seconds: BIN.fall,
-    hop: BIN.hop,
-  });
+  return new Pile(PLACES, FALL);
 }
 
 /** A capsule with all its bands, as every dead letter has. */
@@ -84,6 +88,10 @@ const FULL_SIZE = new Vector3(1, 1, 1);
 export function DeadLetters({ pile }: { pile: Pile }) {
   const clock = useContext(PlaybackContext);
   const narrow = useThree(({ size }) => size.width < LABELS.narrowBelow);
+  const calm = useCalm();
+  useEffect(() => {
+    pile.fall = calm ? { ...FALL, ...CALM.pile } : FALL;
+  }, [pile, calm]);
   const mesh = useRef<InstancedMesh>(null);
   const number = useRef<HTMLSpanElement>(null);
   const drawn = useRef({ count: -1, moving: false });

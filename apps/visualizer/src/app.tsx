@@ -20,7 +20,14 @@ function formatDuration(ms: number): string {
   return `${Math.round((ms / unit.ms) * 10) / 10} ${unit.name}`;
 }
 
-export function App({ openStory }: { openStory: OpenStory }) {
+export function App({
+  openStory,
+  startSpeed = 1,
+}: {
+  openStory: OpenStory;
+  /** How fast the story starts, where 1 is normal. */
+  startSpeed?: number;
+}) {
   const [timeScale, setTimeScale] = useState(DEFAULT_TIME_SCALE);
 
   return (
@@ -62,7 +69,11 @@ export function App({ openStory }: { openStory: OpenStory }) {
           ))}
         </tbody>
       </table>
-      <LiveLog timeScale={timeScale} openStory={openStory} />
+      <LiveLog
+        timeScale={timeScale}
+        openStory={openStory}
+        startSpeed={startSpeed}
+      />
     </main>
   );
 }
