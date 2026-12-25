@@ -349,7 +349,7 @@ export function Scene({
           <FrameTimer meter={meter} />
         </Canvas>
       </div>
-      <FrameReadout meter={meter} />
+      <FrameReadout meter={meter} story={story} />
       <ZoomButtons view={visitor} />
     </div>
   );

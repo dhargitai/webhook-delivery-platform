@@ -18,6 +18,7 @@ import {
 } from 'three';
 import type { Leg, Pose } from '../engine/leg.js';
 import { legCode } from '../engine/leg-shader.js';
+import { numberFromAddress } from '../tuning/address.js';
 import { CAPSULES } from '../tuning/capsules.js';
 import { PALETTE } from '../tuning/palette.js';
 import { CapsuleShape, type Look } from './capsule-shape.js';
@@ -47,18 +48,15 @@ type Method = (typeof METHODS)[number];
  * measurement can be repeated exactly.
  */
 function crowdFromAddress(): { crowd: number; method: Method; spread: number } {
-  const query = new URLSearchParams(window.location.search);
-  const number = (name: string, fallback: number, max: number) => {
-    const asked = Number(query.get(name) ?? fallback);
-    return Number.isFinite(asked)
-      ? Math.min(max, Math.max(0, asked))
-      : fallback;
-  };
+  const asked = new URLSearchParams(window.location.search).get('method');
+  const capsules = numberFromAddress('capsules', {
+    fallback: 0,
+    max: CROWD_MAX,
+  });
   return {
-    crowd: Math.round(number('capsules', 0, CROWD_MAX)),
-    method:
-      METHODS.find((method) => method === query.get('method')) ?? 'shader',
-    spread: number('spread', 0.15, 3),
+    crowd: Math.round(capsules),
+    method: METHODS.find((method) => method === asked) ?? 'shader',
+    spread: numberFromAddress('spread', { fallback: 0.15, max: 3 }),
   };
 }
 

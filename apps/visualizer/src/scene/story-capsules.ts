@@ -54,7 +54,11 @@ export class StoryCapsules
   private readonly journeys: Journeys;
   private changed = false;
 
-  constructor(capacity: number, routes: Routes) {
+  /** `capacity` is the most capsules that are drawn at once. */
+  constructor(
+    readonly capacity: number,
+    routes: Routes,
+  ) {
     this.legs = new Float32Array(capacity * LEG_STRIDE);
     this.styles = new Float32Array(capacity * STYLE_STRIDE);
     for (let slot = 0; slot < capacity; slot++) {

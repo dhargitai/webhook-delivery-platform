@@ -1,5 +1,6 @@
 import { addAfterEffect, addEffect, useThree } from '@react-three/fiber';
 import { useEffect, useState } from 'react';
+import { type CapsuleCounts, capsuleText } from '../stats/capsule-text.js';
 import type { FrameMeter, FrameStats } from '../stats/frame-meter.js';
 import { PALETTE } from '../tuning/palette.js';
 
@@ -23,13 +24,26 @@ export function FrameTimer({ meter }: { meter: FrameMeter }) {
   return null;
 }
 
-/** Goes over the canvas, and shows what the timer measured. */
-export function FrameReadout({ meter }: { meter: FrameMeter }) {
+/**
+ * Goes over the canvas, and shows what the timer measured, and how many
+ * capsules the story has.
+ */
+export function FrameReadout({
+  meter,
+  story,
+}: {
+  meter: FrameMeter;
+  story: CapsuleCounts;
+}) {
   const [stats, setStats] = useState<FrameStats | null>(null);
+  const [capsules, setCapsules] = useState('');
   useEffect(() => {
-    const timer = setInterval(() => setStats(meter.read()), READ_MS);
+    const timer = setInterval(() => {
+      setStats(meter.read());
+      setCapsules(capsuleText(story));
+    }, READ_MS);
     return () => clearInterval(timer);
-  }, [meter]);
+  }, [meter, story]);
   if (stats === null) return null;
 
   return (
@@ -50,6 +64,7 @@ export function FrameReadout({ meter }: { meter: FrameMeter }) {
         `${stats.slowestMs.toFixed(1)} ms slowest frame`,
         `${stats.workMs.toFixed(1)} ms JavaScript per frame`,
         `${stats.drawCalls} draw calls`,
+        capsules,
       ].join('\n')}
     </pre>
   );

@@ -8,6 +8,7 @@ import { StoryCapsules } from './scene/story-capsules.js';
 import { storyRoutes } from './scene/story-routes.js';
 import { followStory } from './sources/follow-story.js';
 import { openSimulatedSource } from './sources/simulated-source.js';
+import { numberFromAddress } from './tuning/address.js';
 import { CAPSULES } from './tuning/capsules.js';
 import { LAMP } from './tuning/lights.js';
 import { TUBES } from './tuning/tubes.js';
@@ -22,7 +23,12 @@ if (container === null) {
 const circuits = new ShownCircuits(LAMP.testMs);
 const playback = new PlaybackClock();
 const story = new StoryCapsules(
-  CAPSULES.places,
+  Math.round(
+    numberFromAddress('places', {
+      fallback: CAPSULES.places,
+      max: CAPSULES.places,
+    }),
+  ),
   storyRoutes({
     handle: TUBES.handle,
     speed: CAPSULES.speed,
