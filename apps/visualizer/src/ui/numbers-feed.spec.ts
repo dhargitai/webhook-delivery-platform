@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CapsuleLeg } from '../engine/journeys.js';
 import { PlaybackClock } from '../playback/playback-clock.js';
-import { NO_NUMBERS, StoryNumbers } from '../playback/story-numbers.js';
+import { StoryNumbers } from '../playback/story-numbers.js';
 import { feedNumbers } from './numbers-feed.js';
 import { createStore } from './store.js';
 import { storyStarted } from './story-started.js';
@@ -26,7 +26,12 @@ function setUp() {
     playback: new PlaybackClock(),
     everyMs: 500,
   });
-  return { store, numbers, feed, dead: () => store.getState().numbers.dead };
+  return {
+    store,
+    numbers,
+    feed,
+    dead: () => store.getState().numbers.all.dead,
+  };
 }
 
 describe('feedNumbers', () => {
@@ -49,13 +54,15 @@ describe('feedNumbers', () => {
   });
 
   it('clears the numbers at once when another story starts', () => {
-    const { store, numbers, feed } = setUp();
+    const { store, numbers, feed, dead } = setUp();
     numbers.begin('a', DROP);
     vi.advanceTimersByTime(500);
+    expect(store.getState().numbers.byEndpoint['kitchen']?.dead).toBe(1);
 
     store.dispatch(storyStarted());
 
-    expect(store.getState().numbers).toEqual(NO_NUMBERS);
+    expect(dead()).toBe(0);
+    expect(store.getState().numbers.byEndpoint).toEqual({});
     feed.stop();
   });
 

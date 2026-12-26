@@ -26,26 +26,36 @@ import type { Vector } from './vector.js';
  * long as every part stays within that size.
  */
 
-type ShapeProps = Pick<LayoutItem, 'id' | 'size'>;
+type ShapeProps = Pick<LayoutItem, 'id' | 'size'> & {
+  /** How much light it gives off while someone points at it or chose it. */
+  glow?: number;
+};
 
 interface SurfaceProps {
   color: string;
   /** Light of its own, which it shows whatever falls on it. None by default. */
   emissive?: string;
+  /** How strong that light is. 0 by default. */
+  glow?: number;
   /** For a surface whose light changes: the material to change, each frame. */
   material?: Ref<MeshStandardMaterial>;
 }
 
 /** Matte: Three.js's standard material is fully rough and not a metal. */
-function Surface({ color, emissive = '#000000', material }: SurfaceProps) {
+function Surface({
+  color,
+  emissive = '#000000',
+  glow = 0,
+  material,
+}: SurfaceProps) {
   return (
     <meshStandardMaterial
       ref={material}
       color={color}
       emissive={emissive}
-      // Off until someone turns it on through `material`. React sets a prop
-      // again only when its value changes, so this does not undo that.
-      emissiveIntensity={0}
+      // React sets a prop again only when its value changes, so this does not
+      // undo what someone sets through `material`.
+      emissiveIntensity={glow}
     />
   );
 }
@@ -229,7 +239,7 @@ function Shutter({
 }
 
 /** A house with its hatch and windows on the +z face, and a lamp on the roof. */
-function Building({ id, size: [w, h, d] }: ShapeProps) {
+function Building({ id, size: [w, h, d], glow }: ShapeProps) {
   // Every building asks for the same control, so one slider sets them all.
   const { windowGlow } = useControls('Lights', {
     windowGlow: { value: WINDOWS.glow, min: 0, max: 5, step: 0.1 },
@@ -266,11 +276,19 @@ function Building({ id, size: [w, h, d] }: ShapeProps) {
   const front = body[2] / 2 + thin / 2;
   return (
     <>
-      <Block at={[0, 0, 0]} size={body} color={PALETTE.building} />
+      <Block
+        at={[0, 0, 0]}
+        size={body}
+        color={PALETTE.building}
+        emissive={PALETTE.building}
+        glow={glow}
+      />
       <Block
         at={[0, h * 0.72, 0]}
         size={[w, h * 0.08, d]}
         color={PALETTE.roof}
+        emissive={PALETTE.roof}
+        glow={glow}
       />
       <Shutter
         id={id}

@@ -13,16 +13,22 @@ function tell() {
     startMs: number,
     {
       key = `capsule-${++capsules}`,
+      endpointId = 'kitchen',
       durationMs = 0,
       latencyMs,
-    }: { key?: string; durationMs?: number; latencyMs?: number } = {},
+    }: {
+      key?: string;
+      endpointId?: string;
+      durationMs?: number;
+      latencyMs?: number;
+    } = {},
   ) => {
     const leg: CapsuleLeg = {
       kind,
       startMs,
       durationMs,
       latencyMs,
-      endpointId: 'kitchen',
+      endpointId,
       look: { status: 'capsule', failures: 0 },
       tube: 'a tube',
       from: 0,
@@ -130,6 +136,26 @@ describe('StoryNumbers', () => {
     expect(waiting()).toBe(0);
   });
 
+  it('keeps the numbers of each endpoint apart', () => {
+    const { numbers, begin } = tell();
+    begin('accept', 1_000, { endpointId: 'kitchen', latencyMs: 100 });
+    begin('accept', 1_000, { endpointId: 'accounts', latencyMs: 900 });
+    begin('drop', 1_000, { endpointId: 'accounts' });
+    begin('toLoop', 1_000, { endpointId: 'accounts', key: 'a' });
+
+    const { kitchen, accounts } = numbers.readByEndpoint(2_000);
+    expect(kitchen).toMatchObject({ successRate: 1, latencyMs: 100, dead: 0 });
+    expect(accounts).toMatchObject({
+      successRate: 0.5,
+      latencyMs: 900,
+      waiting: 1,
+      dead: 1,
+    });
+
+    numbers.end('a');
+    expect(numbers.readByEndpoint(2_000)['accounts']?.waiting).toBe(0);
+  });
+
   it('starts from nothing with another story', () => {
     const { numbers, begin } = tell();
     begin('accept', 1_000, { latencyMs: 100 });
@@ -139,5 +165,6 @@ describe('StoryNumbers', () => {
     numbers.reset();
 
     expect(numbers.read(1_000)).toEqual(new StoryNumbers(WINDOW_MS).read(0));
+    expect(numbers.readByEndpoint(1_000)).toEqual({});
   });
 });

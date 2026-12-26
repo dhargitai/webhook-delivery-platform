@@ -273,6 +273,16 @@ describe('StoryCapsules', () => {
     // No more events: the last capsules only have to finish their way.
     capsules.update(120);
 
+    // Every endpoint has its share, and together they are what the bar shows.
+    const each = Object.values(numbers.readByEndpoint(60_000));
+    const all = numbers.read(60_000);
+    const sum = (of: 'waiting' | 'dead' | 'deliveredPerSecond') =>
+      each.reduce((total, endpoint) => total + endpoint[of], 0);
+    expect(each).toHaveLength(6);
+    expect(sum('waiting')).toBe(all.waiting);
+    expect(sum('dead')).toBe(all.dead);
+    expect(sum('deliveredPerSecond')).toBeCloseTo(all.deliveredPerSecond);
+
     expect(dead).toBeGreaterThan(5);
     expect(numbers.read(120_000).dead).toBe(dead);
     expect(numbers.read(120_000).successRate).toBeCloseTo(

@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react';
 import { PALETTE } from '../tuning/palette.js';
 import { latencyText, rateText, shareText } from './number-text.js';
-import { type UiState, useUiSelector } from './store.js';
+import { Stat } from './stat.js';
 
 const BAR: CSSProperties = {
   display: 'flex',
@@ -37,55 +37,27 @@ export function TopBar() {
     <header style={BAR}>
       <span style={LABEL}>Simulated</span>
       <dl style={NUMBERS}>
-        <Stat name="Waiting" text={({ numbers }) => String(numbers.waiting)} />
+        <Stat
+          name="Waiting"
+          text={({ numbers }) => String(numbers.all.waiting)}
+        />
         <Stat
           name="Dead letters"
-          text={({ numbers }) => String(numbers.dead)}
+          text={({ numbers }) => String(numbers.all.dead)}
         />
         <Stat
           name="Delivered per second"
-          text={({ numbers }) => rateText(numbers.deliveredPerSecond)}
+          text={({ numbers }) => rateText(numbers.all.deliveredPerSecond)}
         />
         <Stat
           name="Finished deliveries that got through"
-          text={({ numbers }) => shareText(numbers.successRate)}
+          text={({ numbers }) => shareText(numbers.all.successRate)}
         />
         <Stat
           name="Response time, all endpoints (p95)"
-          text={({ numbers }) => latencyText(numbers.latencyMs)}
+          text={({ numbers }) => latencyText(numbers.all.latencyMs)}
         />
       </dl>
     </header>
-  );
-}
-
-/**
- * One number. It selects the finished text and not the value behind it, so it
- * renders again only when there is something else to read.
- */
-function Stat({
-  name,
-  text,
-}: {
-  name: string;
-  text: (state: UiState) => string;
-}) {
-  const value = useUiSelector(text);
-  return (
-    <div>
-      <dt style={{ color: PALETTE.labelMuted, fontSize: 13 }}>{name}</dt>
-      <dd
-        style={{
-          margin: 0,
-          fontSize: 20,
-          fontWeight: 600,
-          lineHeight: 1.2,
-          // Every digit as wide as the others, or the number would shake.
-          fontVariantNumeric: 'tabular-nums',
-        }}
-      >
-        {value}
-      </dd>
-    </div>
   );
 }

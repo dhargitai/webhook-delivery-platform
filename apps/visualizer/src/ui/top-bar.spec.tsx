@@ -32,7 +32,7 @@ function setUp() {
     onRender,
     show: (numbers: Numbers) =>
       act(() => {
-        store.dispatch(numbersRead(numbers));
+        store.dispatch(numbersRead({ all: numbers, byEndpoint: {} }));
       }),
   };
 }

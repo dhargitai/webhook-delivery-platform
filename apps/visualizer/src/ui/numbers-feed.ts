@@ -20,7 +20,13 @@ export function feedNumbers({
   everyMs: number;
 }): { stop(): void } {
   const timer = setInterval(
-    () => store.dispatch(numbersRead(numbers.read(playback.now))),
+    () =>
+      store.dispatch(
+        numbersRead({
+          all: numbers.read(playback.now),
+          byEndpoint: numbers.readByEndpoint(playback.now),
+        }),
+      ),
     everyMs,
   );
   return { stop: () => clearInterval(timer) };

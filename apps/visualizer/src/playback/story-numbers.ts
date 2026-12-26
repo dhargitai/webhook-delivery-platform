@@ -29,15 +29,58 @@ export const NO_NUMBERS: Numbers = {
 const PERCENTILE = 0.95;
 
 /**
- * Keeps the numbers of the page. It hears of the capsules and not of the
- * events, which are seconds ahead: a number must not tell what nobody has seen
- * yet. It hears of every capsule, also of those that are not drawn.
+ * Keeps the numbers of the page, for all endpoints together and for each one. It
+ * hears of the capsules and not of the events, which are seconds ahead: a number
+ * must not tell what nobody has seen yet. It hears of every capsule, also of
+ * those that are not drawn.
  *
  * The rates and the latency are about the last `windowMs` of the story, so that
- * they show an outage, and its end. Older entries are dropped, so a long story
- * does not fill the memory.
+ * they show an outage, and its end.
  */
 export class StoryNumbers implements Pick<JourneyListener, 'begin' | 'end'> {
+  private all: Tally;
+  private readonly byEndpoint = new Map<string, Tally>();
+
+  constructor(private readonly windowMs: number) {
+    this.all = new Tally(windowMs);
+  }
+
+  begin(key: string, leg: CapsuleLeg): void {
+    let own = this.byEndpoint.get(leg.endpointId);
+    if (own === undefined) {
+      own = new Tally(this.windowMs);
+      this.byEndpoint.set(leg.endpointId, own);
+    }
+    this.all.begin(key, leg);
+    own.begin(key, leg);
+  }
+
+  end(key: string): void {
+    this.all.end(key);
+    for (const own of this.byEndpoint.values()) own.end(key);
+  }
+
+  /** Another story starts, from nothing. */
+  reset(): void {
+    this.all = new Tally(this.windowMs);
+    this.byEndpoint.clear();
+  }
+
+  /** The numbers of all together at a moment of the story, in ms. */
+  read(nowMs: number): Numbers {
+    return this.all.read(nowMs);
+  }
+
+  /** By endpoint id. One that no capsule has set off for yet is missing. */
+  readByEndpoint(nowMs: number): Record<string, Numbers> {
+    return Object.fromEntries(
+      [...this.byEndpoint].map(([id, own]) => [id, own.read(nowMs)]),
+    );
+  }
+}
+
+/** Older entries are dropped, so a long story does not fill the memory. */
+class Tally {
   /** When each one went into its building. */
   private delivered: number[] = [];
   /** When each one falls into the bin, which can be in a moment from now. */
@@ -69,16 +112,6 @@ export class StoryNumbers implements Pick<JourneyListener, 'begin' | 'end'> {
     this.waiting.delete(key);
   }
 
-  /** Another story starts, from nothing. */
-  reset(): void {
-    this.delivered = [];
-    this.dropped = [];
-    this.calls = [];
-    this.waiting.clear();
-    this.allDropped = 0;
-  }
-
-  /** The numbers at a moment of the story, in ms. */
   read(nowMs: number): Numbers {
     const isRecent = (atMs: number) =>
       atMs > nowMs - this.windowMs && atMs <= nowMs;

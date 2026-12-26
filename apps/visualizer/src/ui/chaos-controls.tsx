@@ -1,21 +1,15 @@
 import type { CSSProperties } from 'react';
 import { useDispatch } from 'react-redux';
-import { labelsOf } from '../scene/labels.js';
-import { WORLD } from '../simulator/world.js';
 import { CHAOS } from '../tuning/chaos.js';
-import { LAYOUT } from '../tuning/layout.js';
 import { PALETTE } from '../tuning/palette.js';
 import {
   allRepaired,
   behaviourChosen,
   somethingBroken,
 } from './behaviours-slice.js';
+import { ENDPOINTS } from './endpoints.js';
+import { endpointSelected } from './selection-slice.js';
 import { useUiSelector } from './store.js';
-
-/** Named as in the scene. */
-const ENDPOINTS = labelsOf(LAYOUT, WORLD)
-  .filter(({ side }) => side === 'receiver')
-  .map(({ id, tenant, name }) => ({ id, name: `${tenant} ${name}` }));
 
 const SECTION: CSSProperties = {
   padding: 16,
@@ -44,6 +38,18 @@ const ROWS: CSSProperties = {
   // the buttons after it and not to those before it.
   gap: '16px 40px',
   marginTop: 16,
+};
+
+const NAME: CSSProperties = {
+  display: 'block',
+  padding: 0,
+  border: 0,
+  background: 'none',
+  color: 'inherit',
+  font: 'inherit',
+  textDecoration: `underline ${PALETTE.roof}`,
+  textUnderlineOffset: 3,
+  cursor: 'pointer',
 };
 
 /** Where a visitor breaks the endpoints, and repairs them. */
@@ -89,7 +95,14 @@ function EndpointRow({ id, name }: { id: string; name: string }) {
     >
       {/* As wide as the longest name, so that the buttons line up. */}
       <div style={{ width: 144, whiteSpace: 'nowrap' }}>
-        <div>{name}</div>
+        {/* The same as a click on its building, which needs a mouse. */}
+        <button
+          type="button"
+          style={NAME}
+          onClick={() => dispatch(endpointSelected(id))}
+        >
+          {name}
+        </button>
         <div style={{ color: PALETTE.labelMuted, fontSize: 13 }}>
           circuit {circuit.replace('_', '-')}
         </div>

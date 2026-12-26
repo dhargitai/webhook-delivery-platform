@@ -8,7 +8,6 @@ import { StoryNumbers } from './playback/story-numbers.js';
 import { newPile } from './scene/dead-letters.js';
 import { Hatches } from './scene/hatches.js';
 import { prefersReducedMotion } from './reduced-motion.js';
-import { Scene } from './scene/scene.js';
 import { StoryCapsules } from './scene/story-capsules.js';
 import { storyRoutes } from './scene/story-routes.js';
 import { followStory } from './sources/follow-story.js';
@@ -21,6 +20,7 @@ import { TUBES } from './tuning/tubes.js';
 import { ChaosControls } from './ui/chaos-controls.js';
 import { circuitShown } from './ui/circuits-slice.js';
 import { feedNumbers } from './ui/numbers-feed.js';
+import { SelectableScene } from './ui/selectable-scene.js';
 import { sendBehaviours } from './ui/send-behaviours.js';
 import { createStore } from './ui/store.js';
 import { storyStarted } from './ui/story-started.js';
@@ -83,7 +83,7 @@ createRoot(container).render(
   <StrictMode>
     <Provider store={store}>
       <TopBar />
-      <Scene
+      <SelectableScene
         circuits={circuits}
         playback={playback}
         story={story}

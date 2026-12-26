@@ -2,6 +2,7 @@ import { Html, Line, OrthographicCamera } from '@react-three/drei';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Leva, useControls } from 'leva';
 import {
+  type ReactNode,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -30,6 +31,7 @@ import { FrameReadout, FrameTimer } from './frame-stats.js';
 import { Glass } from './glass.js';
 import { labelsOf } from './labels.js';
 import { PlaybackContext, PlaybackDriver } from './playback.js';
+import { Selectable } from './selectable.js';
 import { SHAPES } from './shapes.js';
 import { socketsOf } from './sockets.js';
 import { tubeCurve } from './tube-curve.js';
@@ -119,11 +121,24 @@ function Lights() {
 }
 
 /** One object of the layout: the shape of its role, moved to its place. */
-function Item({ id, role, position, size }: LayoutItem) {
+function Item({
+  id,
+  role,
+  position,
+  size,
+  chosen,
+  onSelect,
+}: LayoutItem & { chosen: boolean; onSelect: (id: string) => void }) {
   const Shape = SHAPES[role];
   return (
     <group position={position}>
-      <Shape id={id} size={size} />
+      {role === 'building' ? (
+        <Selectable id={id} chosen={chosen} onSelect={onSelect}>
+          {(glow) => <Shape id={id} size={size} glow={glow} />}
+        </Selectable>
+      ) : (
+        <Shape id={id} size={size} />
+      )}
     </group>
   );
 }
@@ -296,9 +311,6 @@ function Labels() {
   ));
 }
 
-/** Open, the tweak panel would cover a phone's canvas: there it starts folded. */
-const PANEL_FOLDED = window.innerWidth < 600;
-
 /** The post office, drawn from the layout, with lights that follow `circuits`. */
 export function Scene({
   circuits,
@@ -306,12 +318,21 @@ export function Scene({
   story,
   hatches,
   pile,
+  selected,
+  onSelect,
+  children,
 }: {
   circuits: ShownCircuits;
   playback: PlaybackClock;
   story: StoryCapsules;
   hatches: Hatches;
   pile: Pile;
+  /** The id of the building that was chosen, if any. */
+  selected: string | null;
+  /** With null for a click on none of them. */
+  onSelect: (id: string | null) => void;
+  /** What goes over it. */
+  children?: ReactNode;
 }) {
   const [visitor] = useState(() => new VisitorView(CAMERA.maxZoom));
   const [meter] = useState(() => new FrameMeter(1_000));
@@ -327,7 +348,8 @@ export function Scene({
         background: PALETTE.night,
       }}
     >
-      <Leva collapsed={PANEL_FOLDED} />
+      {/* Open, the tweak panel would cover the details of an endpoint. */}
+      <Leva collapsed />
       <div
         ref={area}
         style={{
@@ -338,7 +360,7 @@ export function Scene({
           touchAction: zoomedIn ? 'none' : 'pan-x pan-y',
         }}
       >
-        <Canvas>
+        <Canvas onPointerMissed={() => onSelect(null)}>
           <SceneCamera visitor={visitor} />
           <Lights />
           <Helpers />
@@ -351,7 +373,12 @@ export function Scene({
               <DeadLetters pile={pile} />
               <HatchesContext value={hatches}>
                 {LAYOUT.map((item) => (
-                  <Item key={item.id} {...item} />
+                  <Item
+                    key={item.id}
+                    {...item}
+                    chosen={item.id === selected}
+                    onSelect={onSelect}
+                  />
                 ))}
               </HatchesContext>
             </CircuitsContext>
@@ -363,6 +390,7 @@ export function Scene({
       </div>
       <FrameReadout meter={meter} story={story} />
       <ZoomButtons view={visitor} />
+      {children}
     </div>
   );
 }
