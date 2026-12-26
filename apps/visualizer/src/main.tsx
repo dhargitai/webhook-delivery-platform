@@ -1,5 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { Provider } from 'react-redux';
 import { App } from './app.js';
 import { PlaybackClock } from './playback/playback-clock.js';
 import { ShownCircuits } from './playback/shown-circuits.js';
@@ -17,6 +18,9 @@ import { CALM } from './tuning/calm.js';
 import { CAPSULES } from './tuning/capsules.js';
 import { NUMBERS } from './tuning/numbers.js';
 import { TUBES } from './tuning/tubes.js';
+import { feedNumbers } from './ui/numbers-feed.js';
+import { createStore } from './ui/store.js';
+import { TopBar } from './ui/top-bar.js';
 
 const container = document.getElementById('root');
 if (container === null) {
@@ -51,24 +55,38 @@ const story = new StoryCapsules(
   },
   numbers,
 );
-const openStory = [circuits, playback, story, hatches, pile, numbers].reduce(
-  followStory,
-  openSimulatedSource,
-);
+const store = createStore();
+const feed = feedNumbers({
+  store,
+  numbers,
+  playback,
+  everyMs: NUMBERS.refreshMs,
+});
+const openStory = [
+  circuits,
+  playback,
+  story,
+  hatches,
+  pile,
+  numbers,
+  feed,
+].reduce(followStory, openSimulatedSource);
 
 createRoot(container).render(
   <StrictMode>
-    <Scene
-      circuits={circuits}
-      playback={playback}
-      story={story}
-      hatches={hatches}
-      pile={pile}
-      numbers={numbers}
-    />
-    <App
-      openStory={openStory}
-      startSpeed={prefersReducedMotion() ? CALM.speed : 1}
-    />
+    <Provider store={store}>
+      <TopBar />
+      <Scene
+        circuits={circuits}
+        playback={playback}
+        story={story}
+        hatches={hatches}
+        pile={pile}
+      />
+      <App
+        openStory={openStory}
+        startSpeed={prefersReducedMotion() ? CALM.speed : 1}
+      />
+    </Provider>
   </StrictMode>,
 );

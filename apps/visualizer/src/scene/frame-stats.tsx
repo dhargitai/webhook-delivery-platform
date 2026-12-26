@@ -2,9 +2,6 @@ import { addAfterEffect, addEffect, useThree } from '@react-three/fiber';
 import { useEffect, useState } from 'react';
 import { type CapsuleCounts, capsuleText } from '../stats/capsule-text.js';
 import type { FrameMeter, FrameStats } from '../stats/frame-meter.js';
-import type { PlaybackClock } from '../playback/playback-clock.js';
-import type { StoryNumbers } from '../playback/story-numbers.js';
-import { numbersText } from '../stats/numbers-text.js';
 import { PALETTE } from '../tuning/palette.js';
 
 /** How often the numbers change, in ms: slow enough to read. */
@@ -28,31 +25,25 @@ export function FrameTimer({ meter }: { meter: FrameMeter }) {
 }
 
 /**
- * Goes over the canvas, and shows what the timer measured, how many capsules
- * the story has, and how its deliveries are doing.
+ * Goes over the canvas, and shows what the timer measured, and how many
+ * capsules the story has.
  */
 export function FrameReadout({
   meter,
   story,
-  numbers,
-  playback,
 }: {
   meter: FrameMeter;
   story: CapsuleCounts;
-  numbers: StoryNumbers;
-  playback: PlaybackClock;
 }) {
   const [stats, setStats] = useState<FrameStats | null>(null);
   const [capsules, setCapsules] = useState('');
-  const [deliveries, setDeliveries] = useState('');
   useEffect(() => {
     const timer = setInterval(() => {
       setStats(meter.read());
       setCapsules(capsuleText(story));
-      setDeliveries(numbersText(numbers.read(playback.now)));
     }, READ_MS);
     return () => clearInterval(timer);
-  }, [meter, story, numbers, playback]);
+  }, [meter, story]);
   if (stats === null) return null;
 
   return (
@@ -74,8 +65,6 @@ export function FrameReadout({
         `${stats.workMs.toFixed(1)} ms JavaScript per frame`,
         `${stats.drawCalls} draw calls`,
         capsules,
-        '',
-        deliveries,
       ].join('\n')}
     </pre>
   );

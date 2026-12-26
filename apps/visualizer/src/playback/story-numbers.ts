@@ -17,6 +17,15 @@ export interface Numbers {
   dead: number;
 }
 
+/** Before anything has happened. */
+export const NO_NUMBERS: Numbers = {
+  deliveredPerSecond: 0,
+  successRate: null,
+  latencyMs: null,
+  waiting: 0,
+  dead: 0,
+};
+
 const PERCENTILE = 0.95;
 
 /**

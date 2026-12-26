@@ -5,4 +5,9 @@ export const NUMBERS = {
    * less they jump about, with more they are slow to show an outage.
    */
   windowMs: 30_000,
+  /**
+   * How often the page shows new ones, in ms. Much faster and nobody can read
+   * them, much slower and they seem to have nothing to do with the scene.
+   */
+  refreshMs: 500,
 } as const;
