@@ -71,6 +71,11 @@ export class StoryCapsules
       circuit: () => {},
       bin: () => {},
     },
+    /** Hears of all capsules too, with everything that `Journeys` tells. */
+    private readonly numbers: Pick<JourneyListener, 'begin' | 'end'> = {
+      begin: () => {},
+      end: () => {},
+    },
   ) {
     this.legs = new Float32Array(capacity * LEG_STRIDE);
     this.spans = new Float32Array(capacity * SPAN_STRIDE);
@@ -127,10 +132,9 @@ export class StoryCapsules
     return this.slots.live;
   }
 
-  begin(
-    key: string,
-    { kind, tube, startMs, durationMs, from, to, look, endpointId }: CapsuleLeg,
-  ): void {
+  begin(key: string, leg: CapsuleLeg): void {
+    this.numbers.begin(key, leg);
+    const { kind, tube, startMs, durationMs, from, to, look, endpointId } = leg;
     if (kind === 'accept')
       this.buildings.hatch(endpointId, 'gulp', startMs / 1_000);
     if (kind === 'bounce')
@@ -158,6 +162,7 @@ export class StoryCapsules
   }
 
   end(key: string): void {
+    this.numbers.end(key);
     const slot = this.slots.release(key);
     // The place is still drawn, as long as there are others after it.
     if (slot !== undefined) this.write(slot, EMPTY);

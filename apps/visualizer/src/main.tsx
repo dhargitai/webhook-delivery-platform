@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { App } from './app.js';
 import { PlaybackClock } from './playback/playback-clock.js';
 import { ShownCircuits } from './playback/shown-circuits.js';
+import { StoryNumbers } from './playback/story-numbers.js';
 import { newPile } from './scene/dead-letters.js';
 import { Hatches } from './scene/hatches.js';
 import { prefersReducedMotion } from './reduced-motion.js';
@@ -14,6 +15,7 @@ import { openSimulatedSource } from './sources/simulated-source.js';
 import { numberFromAddress } from './tuning/address.js';
 import { CALM } from './tuning/calm.js';
 import { CAPSULES } from './tuning/capsules.js';
+import { NUMBERS } from './tuning/numbers.js';
 import { TUBES } from './tuning/tubes.js';
 
 const container = document.getElementById('root');
@@ -27,6 +29,7 @@ const circuits = new ShownCircuits();
 const playback = new PlaybackClock();
 const hatches = new Hatches();
 const pile = newPile();
+const numbers = new StoryNumbers(NUMBERS.windowMs);
 const story = new StoryCapsules(
   Math.round(
     numberFromAddress('places', {
@@ -46,8 +49,9 @@ const story = new StoryCapsules(
     circuit: (endpointId, state) => circuits.show(endpointId, state),
     bin: (seconds) => pile.drop(seconds),
   },
+  numbers,
 );
-const openStory = [circuits, playback, story, hatches, pile].reduce(
+const openStory = [circuits, playback, story, hatches, pile, numbers].reduce(
   followStory,
   openSimulatedSource,
 );
@@ -60,6 +64,7 @@ createRoot(container).render(
       story={story}
       hatches={hatches}
       pile={pile}
+      numbers={numbers}
     />
     <App
       openStory={openStory}

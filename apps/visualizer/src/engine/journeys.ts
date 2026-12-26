@@ -75,6 +75,8 @@ export interface CapsuleLeg extends Trip {
   look: Look;
   /** Where its delivery goes. */
   endpointId: string;
+  /** How long the call took, on the leg that shows its answer. */
+  latencyMs?: number;
 }
 
 /** What has to be drawn from now on. */
@@ -104,6 +106,8 @@ interface Todo {
   circuit?: CircuitChange;
   /** When its wait in the loop is over, for `circle`. */
   untilMs?: number;
+  /** How long the call took that this is the answer to. */
+  latencyMs?: number;
 }
 
 /** Where capsules enter and leave the loop, in laps. */
@@ -299,6 +303,7 @@ export class Journeys {
       circuit = undefined;
       traveller.todo.push(todo);
       if (move === 'accept' || move === 'bounce') {
+        todo.latencyMs = latencyOf(event);
         this.answers.set(endpointId, todo);
       }
       if (move === 'deliver' || move === 'toBarrier') {
@@ -361,10 +366,11 @@ export class Journeys {
         return;
       }
     }
-    const { move, look, circuit }: Omit<Todo, 'atMs'> = todo.shift() ?? {
-      move: 'moveUp',
-      look: traveller.look,
-    };
+    const { move, look, circuit, latencyMs }: Omit<Todo, 'atMs'> =
+      todo.shift() ?? {
+        move: 'moveUp',
+        look: traveller.look,
+      };
     traveller.look = look;
     if (circuit !== undefined) this.show(circuit, listener);
     if (move === 'end') {
@@ -391,8 +397,14 @@ export class Journeys {
       expected.untilMs = Math.max(expected.untilMs, untilMs);
     }
     const { endpointId } = traveller.delivery;
-    const leg = { kind: move, startMs: nowMs, look, endpointId, ...trip };
-    listener.begin(key, leg);
+    listener.begin(key, {
+      kind: move,
+      startMs: nowMs,
+      look,
+      endpointId,
+      latencyMs,
+      ...trip,
+    });
   }
 
   /**
@@ -469,5 +481,18 @@ export class Journeys {
       behind.gapMs = nowMs;
       this.schedule(behind);
     }
+  }
+}
+
+/** How long a call took. Undefined for an event that ends none. */
+function latencyOf(event: CapsuleEvent): number | undefined {
+  switch (event.type) {
+    case 'attempt.succeeded':
+      return event.latencyMs;
+    case 'attempt.failed':
+      // Its 0 ms are not a quick answer: nobody was asked.
+      return event.reason === 'circuit_open' ? undefined : event.latencyMs;
+    default:
+      return undefined;
   }
 }

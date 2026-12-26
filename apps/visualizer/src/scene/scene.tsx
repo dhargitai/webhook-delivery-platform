@@ -19,6 +19,7 @@ import { TUBES } from '../tuning/tubes.js';
 import type { PlaybackClock } from '../playback/playback-clock.js';
 import type { Pile } from '../engine/pile.js';
 import type { ShownCircuits } from '../playback/shown-circuits.js';
+import type { StoryNumbers } from '../playback/story-numbers.js';
 import { FrameMeter } from '../stats/frame-meter.js';
 import { cameraAxes, cameraPosition } from './camera-position.js';
 import { Barriers } from './barriers.js';
@@ -306,12 +307,14 @@ export function Scene({
   story,
   hatches,
   pile,
+  numbers,
 }: {
   circuits: ShownCircuits;
   playback: PlaybackClock;
   story: StoryCapsules;
   hatches: Hatches;
   pile: Pile;
+  numbers: StoryNumbers;
 }) {
   const [visitor] = useState(() => new VisitorView(CAMERA.maxZoom));
   const [meter] = useState(() => new FrameMeter(1_000));
@@ -361,7 +364,12 @@ export function Scene({
           <FrameTimer meter={meter} />
         </Canvas>
       </div>
-      <FrameReadout meter={meter} story={story} />
+      <FrameReadout
+        meter={meter}
+        story={story}
+        numbers={numbers}
+        playback={playback}
+      />
       <ZoomButtons view={visitor} />
     </div>
   );

@@ -725,6 +725,45 @@ describe('Journeys, and how a capsule looks', () => {
   });
 });
 
+describe('Journeys, and how long a call took', () => {
+  const latencies = (legs: CapsuleLeg[]) =>
+    legs.map(({ kind, latencyMs }) => [kind, latencyMs]);
+
+  it('tells it with the leg that shows the answer, and with no other', () => {
+    const { hear, until, legs } = tell();
+    hear(created);
+    hear(started);
+    hear({ ...failed, latencyMs: 90 });
+    hear(retry);
+    hear({ ...started, at: 3_700, attempt: 2 });
+    hear({ ...succeeded, at: 3_760, attempt: 2, latencyMs: 60 });
+
+    until(30_000);
+
+    expect(latencies(legs)).toEqual([
+      ['inbound', undefined],
+      ['deliver', undefined],
+      ['bounce', 90],
+      ['toLoop', undefined],
+      ['circle', undefined],
+      ['fromLoop', undefined],
+      ['deliver', undefined],
+      ['accept', 60],
+    ]);
+  });
+
+  it('has none for an attempt that made no call', () => {
+    const { hear, until, legs } = tell();
+    hear(created);
+    hear({ ...failed, reason: 'circuit_open', latencyMs: 0 });
+
+    until(1_500);
+
+    expect(legs.map(({ kind }) => kind)).toContain('turnBack');
+    expect(legs.every(({ latencyMs }) => latencyMs === undefined)).toBe(true);
+  });
+});
+
 describe('Journeys, and who is on the way to a barrier', () => {
   const at = (journeys: Journeys, now: number, id = 'kitchen') => {
     const { calling, stopping } = journeys.traffic(id, now);

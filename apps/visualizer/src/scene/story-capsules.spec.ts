@@ -6,6 +6,7 @@ import {
   STYLE_STRIDE,
 } from '../engine/capsule-source.js';
 import { LEG_STRIDE, legCode } from '../engine/leg-shader.js';
+import { StoryNumbers } from '../playback/story-numbers.js';
 import { Simulator } from '../simulator/simulator.js';
 import { CAPSULES } from '../tuning/capsules.js';
 import { LAYOUT } from '../tuning/layout.js';
@@ -235,6 +236,17 @@ describe('StoryCapsules', () => {
       (ROUTES(move, KITCHEN, FIRST)?.durationMs ?? 0) / 1_000;
     expect(drops).toHaveLength(1);
     expect(drops[0]).toBeCloseTo(3 + seconds('bounce') + seconds('drop'), 5);
+  });
+
+  it('counts every delivery, also the ones it has no place to draw', () => {
+    const numbers = new StoryNumbers(30_000);
+    const capsules = new StoryCapsules(1, ROUTES, undefined, numbers);
+    capsules.add(inOrder([...delivery('a', 0), ...delivery('b', 100)]));
+
+    capsules.update(20);
+
+    // Two in the 20 s since the story began.
+    expect(numbers.read(20_000).deliveredPerSecond).toBeCloseTo(0.1);
   });
 
   it('empties the place of one that is gone, and uses it again', () => {
