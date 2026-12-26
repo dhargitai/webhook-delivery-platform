@@ -1,6 +1,7 @@
 import { configureStore } from '@reduxjs/toolkit';
 import { useSelector } from 'react-redux';
 import { behavioursSlice } from './behaviours-slice.js';
+import { captionSlice } from './caption-slice.js';
 import { circuitsSlice } from './circuits-slice.js';
 import { numbersSlice } from './numbers-slice.js';
 import { selectionSlice } from './selection-slice.js';
@@ -17,6 +18,7 @@ export function createStore() {
       behaviours: behavioursSlice.reducer,
       circuits: circuitsSlice.reducer,
       selection: selectionSlice.reducer,
+      caption: captionSlice.reducer,
     },
   });
 }

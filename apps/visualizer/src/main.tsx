@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Provider } from 'react-redux';
 import { App } from './app.js';
+import { Captions } from './playback/captions.js';
 import { PlaybackClock } from './playback/playback-clock.js';
 import { ShownCircuits } from './playback/shown-circuits.js';
 import { StoryNumbers } from './playback/story-numbers.js';
@@ -15,8 +16,11 @@ import { openSimulatedSource } from './sources/simulated-source.js';
 import { numberFromAddress } from './tuning/address.js';
 import { CALM } from './tuning/calm.js';
 import { CAPSULES } from './tuning/capsules.js';
+import { CAPTIONS } from './tuning/captions.js';
 import { NUMBERS } from './tuning/numbers.js';
 import { TUBES } from './tuning/tubes.js';
+import { CaptionLine } from './ui/caption-line.js';
+import { feedCaptions } from './ui/captions-feed.js';
 import { ChaosControls } from './ui/chaos-controls.js';
 import { circuitShown } from './ui/circuits-slice.js';
 import { feedNumbers } from './ui/numbers-feed.js';
@@ -35,9 +39,11 @@ if (container === null) {
 // chooses the story, and the scene follows it.
 const store = createStore();
 // The page hears of a circuit from its lamp, so the two cannot disagree.
-const circuits = new ShownCircuits((endpointId, state) =>
-  store.dispatch(circuitShown({ endpointId, state })),
-);
+const captions = new Captions(CAPTIONS.leastMs);
+const circuits = new ShownCircuits((endpointId, state) => {
+  store.dispatch(circuitShown({ endpointId, state }));
+  captions.circuit(endpointId, state);
+});
 const playback = new PlaybackClock();
 const hatches = new Hatches();
 const pile = newPile();
@@ -61,8 +67,15 @@ const story = new StoryCapsules(
     circuit: (endpointId, state) => circuits.show(endpointId, state),
     bin: (seconds) => pile.drop(seconds),
   },
-  numbers,
+  {
+    begin: (key, leg) => {
+      numbers.begin(key, leg);
+      captions.begin(key, leg);
+    },
+    end: (key) => numbers.end(key),
+  },
 );
+feedCaptions({ store, captions, everyMs: CAPTIONS.everyMs });
 feedNumbers({
   store,
   numbers,
@@ -76,6 +89,7 @@ const openStory = [
   hatches,
   pile,
   numbers,
+  captions,
   { reset: () => store.dispatch(storyStarted()) },
 ].reduce(followStory, sendBehaviours(openSimulatedSource, store));
 
@@ -90,6 +104,7 @@ createRoot(container).render(
         hatches={hatches}
         pile={pile}
       />
+      <CaptionLine />
       <ChaosControls />
       <App
         openStory={openStory}

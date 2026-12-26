@@ -6,6 +6,7 @@ import {
   STYLE_STRIDE,
 } from '../engine/capsule-source.js';
 import { LEG_STRIDE, legCode } from '../engine/leg-shader.js';
+import { Captions } from '../playback/captions.js';
 import { StoryNumbers } from '../playback/story-numbers.js';
 import { Simulator } from '../simulator/simulator.js';
 import { CAPSULES } from '../tuning/capsules.js';
@@ -288,6 +289,45 @@ describe('StoryCapsules', () => {
     expect(numbers.read(120_000).successRate).toBeCloseTo(
       delivered / (delivered + dead),
     );
+  });
+
+  it('gives the captions of an outage their order, from the capsules alone', () => {
+    const captions = new Captions(0);
+    const capsules = new StoryCapsules(
+      1_000,
+      ROUTES,
+      {
+        hatch: () => {},
+        circuit: (id, state) => captions.circuit(id, state),
+        bin: () => {},
+      },
+      captions,
+    );
+    const sim = new Simulator({ seed: 1 });
+    const told: string[] = [];
+    const set = (behaviour: 'down' | 'healthy') => {
+      sim.setEndpointBehaviour('bakery-accounts', behaviour);
+      captions.behave('bakery-accounts', behaviour);
+    };
+    for (let now = 100; now <= 120_000; now += 100) {
+      if (now === 5_000) set('down');
+      if (now === 70_000) set('healthy');
+      capsules.add(sim.advance(now));
+      capsules.update(now / 1_000);
+      const { kind } = captions.read(now);
+      if (kind !== told.at(-1)) told.push(kind);
+    }
+
+    expect(told).toEqual([
+      'start',
+      'refused',
+      'opened',
+      // More than once: each cooldown is twice as long as the last.
+      'stillDown',
+      'dead',
+      'repaired',
+      'back',
+    ]);
   });
 
   it('empties the place of one that is gone, and uses it again', () => {

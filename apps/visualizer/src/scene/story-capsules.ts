@@ -72,7 +72,7 @@ export class StoryCapsules
       bin: () => {},
     },
     /** Hears of all capsules too, with everything that `Journeys` tells. */
-    private readonly numbers: Pick<JourneyListener, 'begin' | 'end'> = {
+    private readonly audience: Pick<JourneyListener, 'begin' | 'end'> = {
       begin: () => {},
       end: () => {},
     },
@@ -133,7 +133,7 @@ export class StoryCapsules
   }
 
   begin(key: string, leg: CapsuleLeg): void {
-    this.numbers.begin(key, leg);
+    this.audience.begin(key, leg);
     const { kind, tube, startMs, durationMs, from, to, look, endpointId } = leg;
     if (kind === 'accept')
       this.buildings.hatch(endpointId, 'gulp', startMs / 1_000);
@@ -162,7 +162,7 @@ export class StoryCapsules
   }
 
   end(key: string): void {
-    this.numbers.end(key);
+    this.audience.end(key);
     const slot = this.slots.release(key);
     // The place is still drawn, as long as there are others after it.
     if (slot !== undefined) this.write(slot, EMPTY);
