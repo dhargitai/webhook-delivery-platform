@@ -7,10 +7,27 @@ import {
   within,
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Provider } from 'react-redux';
 import { App } from './app.js';
 import { openInPageSource } from './testing/in-page-source.js';
+import { ChaosControls } from './ui/chaos-controls.js';
+import { sendBehaviours } from './ui/send-behaviours.js';
+import { createStore } from './ui/store.js';
 
 afterEach(cleanup);
+
+/** The page as it is put together, but for the scene. */
+function renderPage() {
+  const store = createStore();
+  render(
+    <Provider store={store}>
+      <ChaosControls />
+      <App openStory={sendBehaviours(openInPageSource, store)} />
+    </Provider>,
+  );
+}
+const breakAccounts = () =>
+  fireEvent.click(screen.getByRole('button', { name: 'Break something' }));
 
 /** The text of each cell, row by row, without the header. */
 function rows(): string[][] {
@@ -84,14 +101,13 @@ describe('App', () => {
       expect(times).toEqual([...times].sort((a, b) => b - a));
     });
 
-    it('breaks the endpoint whose button is pressed, and can show only trouble', () => {
-      render(<App openStory={openInPageSource} />);
+    it('shows the trouble that a visitor makes, and can show only that', () => {
+      renderPage();
       fireEvent.click(screen.getByRole('checkbox', { name: /only trouble/i }));
       play(5_000);
       expect(lines()).toEqual([]);
 
-      const row = screen.getByRole('group', { name: 'bakery-accounts' });
-      fireEvent.click(within(row).getByRole('button', { name: 'down' }));
+      breakAccounts();
       play(80_000);
 
       const text = lines().join('\n');
@@ -99,18 +115,6 @@ describe('App', () => {
       expect(text).toContain('delivery.dead_lettered');
       expect(text).not.toContain('event.published');
       expect(lines().every((l) => l.includes('bakery-accounts'))).toBe(true);
-    });
-
-    it('shows a circuit open beside the endpoint it belongs to', () => {
-      render(<App openStory={openInPageSource} />);
-      const row = screen.getByRole('group', { name: 'bakery-accounts' });
-      expect(within(row).getByText('circuit closed')).toBeDefined();
-
-      fireEvent.click(within(row).getByRole('button', { name: 'down' }));
-      play(12_000);
-
-      expect(within(row).getByText('circuit open')).toBeDefined();
-      expect(screen.getAllByText('circuit closed')).toHaveLength(5);
     });
 
     it('stands still while paused, and plays faster when told to', () => {
@@ -144,10 +148,9 @@ describe('App', () => {
     });
 
     it('replays the dead letter whose button is pressed', () => {
-      render(<App openStory={openInPageSource} />);
+      renderPage();
       fireEvent.click(screen.getByRole('checkbox', { name: /only trouble/i }));
-      const row = screen.getByRole('group', { name: 'bakery-accounts' });
-      fireEvent.click(within(row).getByRole('button', { name: 'down' }));
+      breakAccounts();
       play(70_000);
 
       const [button] = screen.getAllByRole('button', { name: /^replay dlv-/i });
@@ -159,37 +162,6 @@ describe('App', () => {
       const replayed = lines().filter((l) => l.includes('delivery.replayed'));
       expect(replayed).toHaveLength(1);
       expect(replayed[0]).toContain(`${deliveryId} (rpl-1) to bakery-accounts`);
-    });
-
-    it('counts what became of the deliveries, beside their endpoint', () => {
-      render(<App openStory={openInPageSource} />);
-      const count = (endpointId: string, name: string) =>
-        Number.parseInt(
-          within(screen.getByRole('group', { name: endpointId })).getByText(
-            new RegExp(`^\\d+ ${name}$`),
-          ).textContent,
-        );
-      expect(count('bakery-accounts', 'delivered')).toBe(0);
-      play(10_000);
-      const delivered = count('bakery-accounts', 'delivered');
-      expect(delivered).toBeGreaterThan(3);
-
-      const row = screen.getByRole('group', { name: 'bakery-accounts' });
-      fireEvent.click(within(row).getByRole('button', { name: 'down' }));
-      play(90_000);
-
-      expect(count('bakery-accounts', 'dead')).toBeGreaterThan(5);
-      expect(count('bakery-accounts', 'retrying')).toBeGreaterThan(5);
-      // At most the one call that was under way got through.
-      expect(count('bakery-accounts', 'delivered')).toBeLessThanOrEqual(
-        delivered + 1,
-      );
-      expect(count('bakery-kitchen', 'dead')).toBe(0);
-
-      fireEvent.change(screen.getByRole('spinbutton', { name: /seed/i }), {
-        target: { value: '2' },
-      });
-      expect(count('bakery-accounts', 'dead')).toBe(0);
     });
 
     it('starts over with another story when the seed changes', () => {

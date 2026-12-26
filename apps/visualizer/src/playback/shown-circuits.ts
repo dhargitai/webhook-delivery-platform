@@ -10,8 +10,17 @@ import type { CircuitState } from '../contract/viz-event.js';
 export class ShownCircuits {
   private readonly circuits = new Map<string, CircuitState>();
 
+  constructor(
+    /** Hears of each change, for what is shown outside the scene. */
+    private readonly onShow: (
+      endpointId: string,
+      state: CircuitState,
+    ) => void = () => {},
+  ) {}
+
   show(endpointId: string, state: CircuitState): void {
     this.circuits.set(endpointId, state);
+    this.onShow(endpointId, state);
   }
 
   at(endpointId: string): CircuitState {

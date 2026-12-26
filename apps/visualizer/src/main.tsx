@@ -18,8 +18,12 @@ import { CALM } from './tuning/calm.js';
 import { CAPSULES } from './tuning/capsules.js';
 import { NUMBERS } from './tuning/numbers.js';
 import { TUBES } from './tuning/tubes.js';
+import { ChaosControls } from './ui/chaos-controls.js';
+import { circuitShown } from './ui/circuits-slice.js';
 import { feedNumbers } from './ui/numbers-feed.js';
+import { sendBehaviours } from './ui/send-behaviours.js';
 import { createStore } from './ui/store.js';
+import { storyStarted } from './ui/story-started.js';
 import { TopBar } from './ui/top-bar.js';
 
 const container = document.getElementById('root');
@@ -29,7 +33,11 @@ if (container === null) {
 
 // Outside React, so both sides below hold the same one for good: the page
 // chooses the story, and the scene follows it.
-const circuits = new ShownCircuits();
+const store = createStore();
+// The page hears of a circuit from its lamp, so the two cannot disagree.
+const circuits = new ShownCircuits((endpointId, state) =>
+  store.dispatch(circuitShown({ endpointId, state })),
+);
 const playback = new PlaybackClock();
 const hatches = new Hatches();
 const pile = newPile();
@@ -55,8 +63,7 @@ const story = new StoryCapsules(
   },
   numbers,
 );
-const store = createStore();
-const feed = feedNumbers({
+feedNumbers({
   store,
   numbers,
   playback,
@@ -69,8 +76,8 @@ const openStory = [
   hatches,
   pile,
   numbers,
-  feed,
-].reduce(followStory, openSimulatedSource);
+  { reset: () => store.dispatch(storyStarted()) },
+].reduce(followStory, sendBehaviours(openSimulatedSource, store));
 
 createRoot(container).render(
   <StrictMode>
@@ -83,6 +90,7 @@ createRoot(container).render(
         hatches={hatches}
         pile={pile}
       />
+      <ChaosControls />
       <App
         openStory={openStory}
         startSpeed={prefersReducedMotion() ? CALM.speed : 1}

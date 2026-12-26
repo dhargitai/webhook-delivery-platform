@@ -1,5 +1,7 @@
 import { configureStore } from '@reduxjs/toolkit';
 import { useSelector } from 'react-redux';
+import { behavioursSlice } from './behaviours-slice.js';
+import { circuitsSlice } from './circuits-slice.js';
 import { numbersSlice } from './numbers-slice.js';
 
 /**
@@ -9,7 +11,11 @@ import { numbersSlice } from './numbers-slice.js';
  */
 export function createStore() {
   return configureStore({
-    reducer: { numbers: numbersSlice.reducer },
+    reducer: {
+      numbers: numbersSlice.reducer,
+      behaviours: behavioursSlice.reducer,
+      circuits: circuitsSlice.reducer,
+    },
   });
 }
 

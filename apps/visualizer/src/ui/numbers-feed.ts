@@ -1,6 +1,5 @@
 import type { PlaybackClock } from '../playback/playback-clock.js';
-import { NO_NUMBERS, type StoryNumbers } from '../playback/story-numbers.js';
-import type { StoryFollower } from '../sources/follow-story.js';
+import type { StoryNumbers } from '../playback/story-numbers.js';
 import { numbersRead } from './numbers-slice.js';
 import type { UiStore } from './store.js';
 
@@ -19,16 +18,10 @@ export function feedNumbers({
   numbers: StoryNumbers;
   playback: PlaybackClock;
   everyMs: number;
-}): StoryFollower & { stop(): void } {
+}): { stop(): void } {
   const timer = setInterval(
     () => store.dispatch(numbersRead(numbers.read(playback.now))),
     everyMs,
   );
-  return {
-    // Without waiting for the timer: the old story's numbers are not its own.
-    reset: () => {
-      store.dispatch(numbersRead(NO_NUMBERS));
-    },
-    stop: () => clearInterval(timer),
-  };
+  return { stop: () => clearInterval(timer) };
 }

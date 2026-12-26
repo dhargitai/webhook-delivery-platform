@@ -249,6 +249,37 @@ describe('StoryCapsules', () => {
     expect(numbers.read(20_000).deliveredPerSecond).toBeCloseTo(0.1);
   });
 
+  it('agrees with a recount of the events, once every capsule is home', () => {
+    const numbers = new StoryNumbers(Infinity);
+    const capsules = new StoryCapsules(10, ROUTES, undefined, numbers);
+    const sim = new Simulator({ seed: 1 });
+    const events: VizEvent[] = [];
+    const playUntil = (from: number, to: number) => {
+      for (let now = from; now <= to; now += 100) {
+        const batch = sim.advance(now);
+        events.push(...batch);
+        capsules.add(batch);
+        capsules.update(now / 1_000);
+      }
+    };
+    playUntil(100, 5_000);
+    sim.setEndpointBehaviour('bakery-accounts', 'down');
+    playUntil(5_100, 90_000);
+
+    const ended = (type: VizEvent['type']) =>
+      events.filter((event) => event.type === type).length;
+    const dead = ended('delivery.dead_lettered');
+    const delivered = ended('attempt.succeeded');
+    // No more events: the last capsules only have to finish their way.
+    capsules.update(120);
+
+    expect(dead).toBeGreaterThan(5);
+    expect(numbers.read(120_000).dead).toBe(dead);
+    expect(numbers.read(120_000).successRate).toBeCloseTo(
+      delivered / (delivered + dead),
+    );
+  });
+
   it('empties the place of one that is gone, and uses it again', () => {
     const capsules = new StoryCapsules(10, ROUTES);
     capsules.add(inOrder([...delivery('a', 0), ...delivery('b', 20_000)]));

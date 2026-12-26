@@ -1,22 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import type { CircuitState, VizEvent } from './contract/viz-event.js';
-import {
-  type Counts,
-  EndpointCounts,
-  NO_COUNTS,
-} from './playback/endpoint-counts.js';
-import {
-  ENDPOINT_BEHAVIOURS,
-  type EndpointBehaviour,
-} from './simulator/behaviour.js';
-import { WORLD } from './simulator/world.js';
+import type { VizEvent } from './contract/viz-event.js';
 import type { OpenStory, StorySource } from './sources/event-source.js';
 
 const KEPT = 2_000;
 const SHOWN = 40;
-/** How often the counts on the page change, in ms: slow enough to read. */
-const COUNTS_MS = 500;
-const COUNT_NAMES = ['delivered', 'retrying', 'parked', 'dead'] as const;
 
 const SPEEDS = [
   { speed: 0, name: 'pause' },
@@ -25,87 +12,47 @@ const SPEEDS = [
   { speed: 4, name: '4x' },
 ] as const;
 
-const ENDPOINT_IDS = WORLD.tenants.flatMap((tenant) =>
-  tenant.endpoints.map((endpoint) => endpoint.id),
-);
-
-type Behaviours = Record<string, EndpointBehaviour>;
-/** By endpoint id; one that never changed is missing, and closed. */
-type Circuits = Record<string, CircuitState>;
-
 /**
- * Plays a story, and returns its latest events, oldest first, the state of its
- * circuits, the counts of its deliveries, and a way to replay a dead letter. A new seed or time scale starts
- * it over; a changed behaviour or speed does not.
+ * Plays a story, and returns its latest events, oldest first, and a way to
+ * replay a dead letter. A new seed or time scale starts it over; another speed
+ * does not.
  */
 function useStory({
   openStory,
   seed,
   timeScale,
-  behaviours,
   speed,
 }: {
   openStory: OpenStory;
   seed: number;
   timeScale: number;
-  behaviours: Behaviours;
   speed: number;
 }) {
   const [events, setEvents] = useState<VizEvent[]>([]);
-  const [circuits, setCircuits] = useState<Circuits>({});
-  const [counts, setCounts] = useState<Record<string, Counts>>({});
   const source = useRef<StorySource | null>(null);
 
   useEffect(() => {
     const current = openStory({ seed, timeScale });
     source.current = current;
     setEvents([]);
-    setCircuits({});
-    setCounts({});
-    const tally = new EndpointCounts();
-    const timer = setInterval(() => setCounts(tally.snapshot()), COUNTS_MS);
-    const unsubscribe = current.subscribe((batch) => {
-      tally.add(batch);
-      setEvents((before) => [...before, ...batch].slice(-KEPT));
-      const changed = batch.flatMap((event) =>
-        event.type === 'circuit.changed'
-          ? [[event.endpointId, event.state] as const]
-          : [],
-      );
-      if (changed.length > 0) {
-        setCircuits((before) => ({
-          ...before,
-          ...Object.fromEntries(changed),
-        }));
-      }
-    });
+    const unsubscribe = current.subscribe((batch) =>
+      setEvents((before) => [...before, ...batch].slice(-KEPT)),
+    );
     return () => {
-      clearInterval(timer);
       unsubscribe();
       current.close();
     };
   }, [openStory, seed, timeScale]);
 
-  // These two come after the effect above, so a story that starts over keeps
-  // its speed and what is broken.
+  // After the effect above, so a story that starts over keeps its speed.
   useEffect(() => {
     source.current?.send({ type: 'setSpeed', speed });
   }, [openStory, seed, timeScale, speed]);
 
-  useEffect(() => {
-    for (const [endpointId, behaviour] of Object.entries(behaviours)) {
-      source.current?.send({
-        type: 'setEndpointBehaviour',
-        endpointId,
-        behaviour,
-      });
-    }
-  }, [openStory, seed, timeScale, behaviours]);
-
   const replay = (deliveryId: string) =>
     source.current?.send({ type: 'replay', deliveryId });
 
-  return { events, circuits, counts, replay };
+  return { events, replay };
 }
 
 /** Failures and what follows from them, up to the success that ends it. */
@@ -155,7 +102,7 @@ function describeEvent(event: VizEvent): string {
   }
 }
 
-/** A simulated story as text, with buttons that break its endpoints. */
+/** A simulated story as text. */
 export function LiveLog({
   timeScale,
   openStory,
@@ -167,13 +114,11 @@ export function LiveLog({
 }) {
   const [seed, setSeed] = useState(1);
   const [onlyTrouble, setOnlyTrouble] = useState(false);
-  const [behaviours, setBehaviours] = useState<Behaviours>({});
   const [speed, setSpeed] = useState(startSpeed);
-  const { events, circuits, counts, replay } = useStory({
+  const { events, replay } = useStory({
     openStory,
     seed,
     timeScale,
-    behaviours,
     speed,
   });
   const shown = events
@@ -197,37 +142,6 @@ export function LiveLog({
           </button>
         ))}
       </div>
-      {ENDPOINT_IDS.map((endpointId) => (
-        <div key={endpointId} role="group" aria-label={endpointId}>
-          {ENDPOINT_BEHAVIOURS.map((behaviour) => (
-            <button
-              key={behaviour}
-              type="button"
-              aria-pressed={(behaviours[endpointId] ?? 'healthy') === behaviour}
-              style={{
-                fontWeight:
-                  (behaviours[endpointId] ?? 'healthy') === behaviour
-                    ? 'bold'
-                    : 'normal',
-              }}
-              onClick={() =>
-                setBehaviours((all) => ({ ...all, [endpointId]: behaviour }))
-              }
-            >
-              {behaviour}
-            </button>
-          ))}{' '}
-          {endpointId}{' '}
-          <em>
-            circuit {(circuits[endpointId] ?? 'closed').replace('_', '-')}
-          </em>
-          {COUNT_NAMES.map((name) => (
-            <span key={name} style={{ marginLeft: '1em' }}>
-              {`${(counts[endpointId] ?? NO_COUNTS)[name]} ${name}`}
-            </span>
-          ))}
-        </div>
-      ))}
       <p>
         <label>
           Seed{' '}

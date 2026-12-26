@@ -4,6 +4,7 @@ import { PlaybackClock } from '../playback/playback-clock.js';
 import { NO_NUMBERS, StoryNumbers } from '../playback/story-numbers.js';
 import { feedNumbers } from './numbers-feed.js';
 import { createStore } from './store.js';
+import { storyStarted } from './story-started.js';
 
 const DROP: CapsuleLeg = {
   kind: 'drop',
@@ -52,7 +53,7 @@ describe('feedNumbers', () => {
     numbers.begin('a', DROP);
     vi.advanceTimersByTime(500);
 
-    feed.reset();
+    store.dispatch(storyStarted());
 
     expect(store.getState().numbers).toEqual(NO_NUMBERS);
     feed.stop();
