@@ -6,7 +6,9 @@ const RETRY_POLICY_SOURCE = fileURLToPath(
   new URL('../../libs/core/src/retry-policy.ts', import.meta.url),
 );
 
-export default defineConfig(({ command }) => ({
+export default defineConfig(({ command, isPreview }) => ({
+  // Where the dashboard's nginx serves it. The dev server has a port of its own.
+  base: command === 'build' || isPreview ? '/visualizer/' : '/',
   plugins: [react()],
   resolve: {
     // The dev server and the tests read the platform's retry policy from its

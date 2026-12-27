@@ -73,6 +73,8 @@ COPY apps/dashboard/nginx.conf /etc/nginx/conf.d/default.conf
 # CLARITY_PROJECT_ID is set.
 COPY --chmod=755 apps/dashboard/clarity.sh /docker-entrypoint.d/40-clarity.sh
 COPY --from=dashboard-build /app/apps/dashboard/dist /usr/share/nginx/html
+# The visualizer, a page of its own at /visualizer/. The build stage made it.
+COPY --from=dashboard-build /app/apps/visualizer/dist /usr/share/nginx/html/visualizer
 # The diagram pages the About page links to, as committed.
 COPY docs/architecture /usr/share/nginx/html/architecture
 

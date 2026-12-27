@@ -10,7 +10,10 @@ const run = promisify(execFile);
 /** The image the Dockerfile's dashboard stage builds on. */
 const IMAGE = 'nginx:1.27-alpine';
 
-/** The stand-in build: an app shell with a head, an asset and a diagram page. */
+/**
+ * The stand-in build: an app shell with a head, an asset, a diagram page, and the
+ * visualizer with an asset of its own.
+ */
 function standInSite(): string {
   const html = mkdtempSync(join(tmpdir(), 'dashboard-nginx-'));
   // mkdtemp makes the folder for its owner alone (0700). nginx's workers run
@@ -25,11 +28,21 @@ function standInSite(): string {
     join(html, 'architecture', 'index.html'),
     '<html><head></head><body><h1>pages</h1></body></html>',
   );
+  mkdirSync(join(html, 'visualizer', 'assets'), { recursive: true });
+  writeFileSync(join(html, 'visualizer', 'index.html'), VISUALIZER);
+  writeFileSync(join(html, 'visualizer', 'preview.jpg'), 'a picture');
+  writeFileSync(
+    join(html, 'visualizer', 'assets', 'stage-abc123.js'),
+    'export {};',
+  );
   return html;
 }
 
 const SHELL =
   '<html><head><title>WDP</title></head><body><div id="root"></div></body></html>';
+
+const VISUALIZER =
+  '<html><head><title>Webhook Visualizer</title></head><body></body></html>';
 
 /**
  * `docker run` arguments for the dashboard's real nginx.conf and Clarity
@@ -114,6 +127,40 @@ describe("the dashboard's nginx (integration)", () => {
     expect(res.headers.get('x-robots-tag')).toBe('noindex, nofollow');
   });
 
+  it.each([
+    ['/visualizer/', 'no-cache'],
+    ['/visualizer/preview.jpg', 'no-cache'],
+    [
+      '/visualizer/assets/stage-abc123.js',
+      'public, max-age=31536000, immutable',
+    ],
+  ])('lets crawlers have %s, which is public', async (path, caching) => {
+    const res = await fetch(`${base}${path}`);
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get('x-robots-tag')).toBeNull();
+    expect(res.headers.get('cache-control')).toBe(caching);
+  });
+
+  it('serves the visualizer, also without the slash at the end', async () => {
+    const res = await fetch(`${base}/visualizer?intro=0`, {
+      redirect: 'manual',
+    });
+    // Without a host: nginx knows neither the public name nor that it is https.
+    expect(res.status).toBe(301);
+    expect(res.headers.get('location')).toBe('/visualizer/?intro=0');
+
+    const page = await fetch(`${base}/visualizer/`);
+    expect(await page.text()).toBe(VISUALIZER);
+  });
+
+  it.each(['/visualizer/nothing', '/visualizer/assets/old-build.js'])(
+    'says that %s does not exist, rather than showing the dashboard',
+    async (path) => {
+      expect((await fetch(`${base}${path}`)).status).toBe(404);
+    },
+  );
+
   it('serves the architecture pages as pages, not as the app', async () => {
     const res = await fetch(`${base}/architecture/index.html`);
 
@@ -151,11 +198,14 @@ describe("the dashboard's nginx with a Clarity project (integration)", () => {
     },
   );
 
-  it('leaves the architecture pages without the tag', async () => {
-    const body = await (await fetch(`${base}/architecture/index.html`)).text();
+  it.each(['/architecture/index.html', '/visualizer/'])(
+    'leaves %s without the tag',
+    async (path) => {
+      const body = await (await fetch(`${base}${path}`)).text();
 
-    expect(body).not.toContain('clarity');
-  });
+      expect(body).not.toContain('clarity');
+    },
+  );
 });
 
 describe("the dashboard's nginx with an invalid Clarity project (integration)", () => {
