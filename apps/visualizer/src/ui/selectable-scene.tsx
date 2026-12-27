@@ -1,19 +1,18 @@
 import type { ComponentProps } from 'react';
 import { useDispatch } from 'react-redux';
 import { Scene } from '../scene/scene.js';
-import { EndpointPanel } from './endpoint-panel.js';
-import { CARDS, IntroCard } from './intro-card.js';
+import { CARDS } from './intro-card.js';
 import { endpointSelected, selectionCleared } from './selection-slice.js';
-import { SpeedSign } from './speed-sign.js';
 import { useUiSelector } from './store.js';
+import { sceneFailed, sceneReady } from './view-slice.js';
 
 const NOTHING: readonly string[] = [];
 
-/** The scene, with the chosen building from the store and its details on top. */
+/** The scene, with what the store knows of it, and the other way round. */
 export function SelectableScene(
   scene: Omit<
     ComponentProps<typeof Scene>,
-    'selected' | 'onSelect' | 'canSelect' | 'highlighted' | 'children'
+    'selected' | 'onSelect' | 'canSelect' | 'highlighted' | 'onReady' | 'onLost'
   >,
 ) {
   const dispatch = useDispatch();
@@ -31,10 +30,8 @@ export function SelectableScene(
       onSelect={(id) =>
         dispatch(id === null ? selectionCleared() : endpointSelected(id))
       }
-    >
-      <SpeedSign />
-      <EndpointPanel />
-      <IntroCard />
-    </Scene>
+      onReady={() => dispatch(sceneReady())}
+      onLost={() => dispatch(sceneFailed())}
+    />
   );
 }

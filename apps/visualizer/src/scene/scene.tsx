@@ -2,7 +2,7 @@ import { Html, Line, OrthographicCamera } from '@react-three/drei';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Leva, useControls } from 'leva';
 import {
-  type ReactNode,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -331,6 +331,29 @@ function Labels({
   ));
 }
 
+/** Tells when there is something to see, and when there is not any more. */
+function Watch({
+  onReady,
+  onLost,
+}: {
+  onReady: () => void;
+  onLost: () => void;
+}) {
+  const canvas = useThree(({ gl }) => gl.domElement);
+  const frames = useRef(0);
+  useFrame(() => {
+    // This runs before a frame is drawn, so in the second the first is there.
+    frames.current++;
+    if (frames.current === 2) onReady();
+  });
+  useEffect(() => {
+    // Phones do this when they run out of memory.
+    canvas.addEventListener('webglcontextlost', onLost);
+    return () => canvas.removeEventListener('webglcontextlost', onLost);
+  }, [canvas, onLost]);
+  return null;
+}
+
 /** The post office, drawn from the layout, with lights that follow `circuits`. */
 export function Scene({
   circuits,
@@ -342,7 +365,8 @@ export function Scene({
   canSelect,
   onSelect,
   highlighted,
-  children,
+  onReady,
+  onLost,
 }: {
   circuits: ShownCircuits;
   playback: PlaybackClock;
@@ -356,8 +380,10 @@ export function Scene({
   onSelect: (id: string | null) => void;
   /** The ids of what stands out, while the rest goes dark. Usually none. */
   highlighted: readonly string[];
-  /** What goes over it. */
-  children?: ReactNode;
+  /** It has been drawn for the first time. */
+  onReady: () => void;
+  /** The browser took WebGL away. */
+  onLost: () => void;
 }) {
   const [visitor] = useState(() => new VisitorView(CAMERA.maxZoom));
   const [meter] = useState(() => new FrameMeter(1_000));
@@ -370,7 +396,7 @@ export function Scene({
     <div
       style={{
         position: 'relative',
-        height: '70vh',
+        height: '100%',
         background: PALETTE.night,
       }}
     >
@@ -387,6 +413,7 @@ export function Scene({
         }}
       >
         <Canvas onPointerMissed={() => onSelect(null)}>
+          <Watch onReady={onReady} onLost={onLost} />
           <SceneCamera visitor={visitor} />
           <Lights dim={isPointing ? INTRO.dim : 1} />
           <Helpers />
@@ -418,7 +445,6 @@ export function Scene({
       </div>
       <FrameReadout meter={meter} story={story} />
       <ZoomButtons view={visitor} />
-      {children}
     </div>
   );
 }
