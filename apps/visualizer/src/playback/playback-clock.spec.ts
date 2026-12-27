@@ -111,4 +111,21 @@ describe('PlaybackClock', () => {
     session.clock.advance(FRAME_MS);
     expect(session.clock.now).toBe(0);
   });
+
+  it('stands still at once while held, and then catches up', () => {
+    const clock = new PlaybackClock();
+    clock.setTime({ now: 1_000, speed: 1 });
+    clock.advance(16);
+    const { now } = clock;
+
+    clock.isHeld = true;
+    // The source hears of the pause a little later, and goes on until then.
+    clock.setTime({ now: 1_100, speed: 1 });
+    clock.advance(500);
+    expect(clock.now).toBe(now);
+
+    clock.isHeld = false;
+    clock.advance(16);
+    expect(clock.now).toBeGreaterThan(now);
+  });
 });

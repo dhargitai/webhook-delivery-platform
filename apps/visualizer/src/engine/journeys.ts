@@ -174,6 +174,9 @@ export class Journeys {
   private agenda = new Agenda<Traveller>();
   private lastSeq = -1;
 
+  /** Which attempts are not shown. Can be replaced at any time, too. */
+  isHidden: (event: CapsuleEvent) => boolean = () => false;
+
   /** Can be replaced at any time. A leg that has begun stays as it is. */
   constructor(public routes: Routes) {}
 
@@ -271,7 +274,11 @@ export class Journeys {
   private take(event: CapsuleEvent): void {
     const key = capsuleKey(event);
     const known = this.travellers.get(key);
-    const { state, moves } = nextMoves(known?.state, event);
+    const { state, moves } = nextMoves(
+      known?.state,
+      event,
+      this.isHidden(event),
+    );
     if (state === undefined) return;
     if (known === undefined && !this.hasWay('inbound', event)) return;
 

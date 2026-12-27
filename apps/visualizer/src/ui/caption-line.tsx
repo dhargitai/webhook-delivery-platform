@@ -27,7 +27,10 @@ function captionText({ kind, endpointId }: Caption): string {
 
 /** One line under the scene that explains what just happened in it. */
 export function CaptionLine() {
-  const text = useUiSelector(({ caption }) => captionText(caption));
+  const text = useUiSelector(({ caption, intro }) =>
+    // Its cards do the talking.
+    intro.step === null ? captionText(caption) : '',
+  );
   return (
     <p
       role="status"

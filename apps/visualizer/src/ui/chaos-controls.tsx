@@ -8,6 +8,7 @@ import {
   somethingBroken,
 } from './behaviours-slice.js';
 import { ENDPOINTS } from './endpoints.js';
+import { introConfirmed } from './intro-slice.js';
 import { endpointSelected } from './selection-slice.js';
 import { useUiSelector } from './store.js';
 
@@ -59,25 +60,52 @@ export function ChaosControls() {
     Object.values(behaviours).some((behaviour) => behaviour !== 'healthy'),
   );
 
+  const introStep = useUiSelector(({ intro }) => intro.step);
+  // The last card says to break something, so there it can be done.
+  const canBreak = introStep === null || introStep === 'traffic';
+
+  const onMain = () => {
+    if (introStep !== null) dispatch(introConfirmed());
+    dispatch(isBroken ? allRepaired() : somethingBroken());
+  };
+
   return (
     <section aria-label="Endpoints" style={SECTION}>
       <button
         type="button"
-        style={MAIN_BUTTON}
-        onClick={() => dispatch(isBroken ? allRepaired() : somethingBroken())}
+        style={
+          canBreak
+            ? MAIN_BUTTON
+            : { ...MAIN_BUTTON, opacity: 0.3, cursor: 'default' }
+        }
+        disabled={!canBreak}
+        onClick={onMain}
       >
-        {isBroken ? 'Repair' : 'Break something'}
+        {canBreak && isBroken ? 'Repair' : 'Break something'}
       </button>
       <div style={ROWS}>
         {ENDPOINTS.map((endpoint) => (
-          <EndpointRow key={endpoint.id} {...endpoint} />
+          <EndpointRow
+            key={endpoint.id}
+            {...endpoint}
+            disabled={introStep !== null}
+          />
         ))}
       </div>
     </section>
   );
 }
 
-function EndpointRow({ id, name }: { id: string; name: string }) {
+function EndpointRow({
+  id,
+  name,
+  disabled,
+}: {
+  id: string;
+  name: string;
+  /** During the introduction, which is not to be disturbed. */
+  disabled: boolean;
+}) {
   const dispatch = useDispatch();
   const chosen = useUiSelector(({ behaviours }) => behaviours[id]);
   const circuit = useUiSelector(({ circuits }) => circuits[id] ?? 'closed');
@@ -99,6 +127,7 @@ function EndpointRow({ id, name }: { id: string; name: string }) {
         <button
           type="button"
           style={NAME}
+          disabled={disabled}
           onClick={() => dispatch(endpointSelected(id))}
         >
           {name}
@@ -113,6 +142,7 @@ function EndpointRow({ id, name }: { id: string; name: string }) {
             key={behaviour}
             type="button"
             aria-pressed={behaviour === chosen}
+            disabled={disabled}
             style={{
               height: 32,
               padding: '0 10px',
@@ -121,7 +151,8 @@ function EndpointRow({ id, name }: { id: string; name: string }) {
               color:
                 behaviour === chosen ? PALETTE.capsuleTest : PALETTE.labelMuted,
               font: 'inherit',
-              cursor: 'pointer',
+              cursor: disabled ? 'default' : 'pointer',
+              opacity: disabled ? 0.6 : 1,
             }}
             onClick={() =>
               dispatch(behaviourChosen({ endpointId: id, behaviour }))

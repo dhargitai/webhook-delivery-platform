@@ -12,16 +12,19 @@ import { selectOnClick } from './select-on-click.js';
 export function Selectable({
   id,
   chosen,
+  isEnabled,
   onSelect,
   children,
 }: {
   id: string;
   chosen: boolean;
+  isEnabled: boolean;
   onSelect: (id: string) => void;
   /** Gets how much it has to glow. */
   children: (glow: number) => ReactNode;
 }) {
-  const [hovered, setHovered] = useState(false);
+  const [isUnder, setIsUnder] = useState(false);
+  const hovered = isUnder && isEnabled;
   const canvas = useThree(({ gl }) => gl.domElement);
   useEffect(() => {
     if (!hovered) return;
@@ -33,12 +36,12 @@ export function Selectable({
 
   return (
     <group
-      onClick={selectOnClick(id, onSelect)}
+      onClick={isEnabled ? selectOnClick(id, onSelect) : undefined}
       onPointerOver={(event) => {
         event.stopPropagation();
-        setHovered(true);
+        setIsUnder(true);
       }}
-      onPointerOut={() => setHovered(false)}
+      onPointerOut={() => setIsUnder(false)}
     >
       {children(chosen ? SELECTION.chosen : hovered ? SELECTION.hovered : 0)}
     </group>

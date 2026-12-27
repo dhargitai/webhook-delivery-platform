@@ -30,6 +30,11 @@ export class PlaybackClock {
   private story = 0;
   /** What the source told last. Null until there is a story. */
   private heard: StoryTime | null = null;
+  /**
+   * Stands still while this is set. A source that is told to pause hears of it a
+   * little later; this stops the scene in the very frame.
+   */
+  isHeld = false;
   /** The viewer's time since then, in ms. */
   private sinceHeard = 0;
 
@@ -56,7 +61,7 @@ export class PlaybackClock {
 
   /** Call once for every frame, with the viewer's time since the last, in ms. */
   advance(elapsedMs: number): void {
-    if (this.heard === null) return;
+    if (this.heard === null || this.isHeld) return;
     const { now, speed } = this.heard;
     this.sinceHeard += elapsedMs;
     if (speed === 0) return;

@@ -12,6 +12,10 @@ export type StoryCommand =
     }
   /** Sends a dead letter on its way again. */
   | { type: 'replay'; deliveryId: string }
+  /** One event of a tenant, besides any traffic there is. */
+  | { type: 'send'; tenantId: string; eventType: string }
+  /** Ends the quiet: from now on everyone sends as usual. */
+  | { type: 'startTraffic' }
   /** Story time per unit of the viewer's time: 1 is real time, 0 a pause. */
   | { type: 'setSpeed'; speed: number };
 
@@ -36,14 +40,16 @@ export class StoryRunner {
   constructor({
     seed,
     timeScale,
+    isQuiet,
     startedAt,
   }: {
     seed: number;
     timeScale?: number;
+    isQuiet?: boolean;
     /** The viewer's clock at the start, in ms; its zero can be anywhere. */
     startedAt: number;
   }) {
-    this.simulator = new Simulator({ seed, timeScale });
+    this.simulator = new Simulator({ seed, timeScale, isQuiet });
     this.lastTick = startedAt;
   }
 
@@ -71,6 +77,12 @@ export class StoryRunner {
         return;
       case 'replay':
         this.simulator.replay(command.deliveryId);
+        return;
+      case 'send':
+        this.simulator.send(command.tenantId, command.eventType);
+        return;
+      case 'startTraffic':
+        this.simulator.startTraffic();
         return;
       case 'setSpeed':
         if (!Number.isFinite(command.speed) || command.speed < 0) {

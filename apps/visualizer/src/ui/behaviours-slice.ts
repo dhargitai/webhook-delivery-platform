@@ -2,6 +2,7 @@ import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
 import type { EndpointBehaviour } from '../simulator/behaviour.js';
 import { WORLD } from '../simulator/world.js';
 import { CHAOS } from '../tuning/chaos.js';
+import { introRestarted, introSkipped } from './intro-slice.js';
 
 /** By endpoint id, all of them. */
 export type Behaviours = Record<string, EndpointBehaviour>;
@@ -33,6 +34,12 @@ export const behavioursSlice = createSlice({
       behaviours[CHAOS.breaks] = 'down';
     },
     allRepaired: () => ALL_HEALTHY,
+  },
+  extraReducers: (builder) => {
+    // Whatever the introduction broke.
+    builder
+      .addCase(introRestarted, () => ALL_HEALTHY)
+      .addCase(introSkipped, () => ALL_HEALTHY);
   },
 });
 

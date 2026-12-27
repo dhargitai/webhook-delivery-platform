@@ -11,13 +11,14 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { ShownCircuits } from '../playback/shown-circuits.js';
 import { ChaosControls } from './chaos-controls.js';
 import { circuitShown } from './circuits-slice.js';
+import { introConfirmed, introPlayed, introSkipped } from './intro-slice.js';
 import { createStore } from './store.js';
 import { storyStarted } from './story-started.js';
 
 afterEach(cleanup);
 
-function setUp() {
-  const store = createStore();
+function setUp({ intro = false } = {}) {
+  const store = createStore({ intro });
   render(
     <Provider store={store}>
       <ChaosControls />
@@ -92,5 +93,43 @@ describe('ChaosControls', () => {
       store.dispatch(storyStarted());
     });
     expect(screen.getAllByText('circuit closed')).toHaveLength(6);
+  });
+
+  it('waits until the introduction is over', () => {
+    const store = setUp({ intro: true });
+    const buttons = () => [
+      screen.getByRole('button', { name: 'Break something' }),
+      row('Clinic Calendar').getByRole('button', { name: 'slow' }),
+      row('Clinic Calendar').getByRole('button', { name: 'Clinic Calendar' }),
+    ];
+    const disabled = () =>
+      buttons().map((button) => button.hasAttribute('disabled'));
+    expect(disabled()).toEqual([true, true, true]);
+
+    act(() => {
+      store.dispatch(introSkipped());
+    });
+
+    expect(disabled()).toEqual([false, false, false]);
+  });
+
+  it('takes the last card at its word, and starts with something broken', () => {
+    const store = setUp({ intro: true });
+    act(() => {
+      store.dispatch(introConfirmed());
+      for (let card = 0; card < 4; card++) {
+        store.dispatch(introConfirmed());
+        store.dispatch(introPlayed());
+      }
+    });
+    expect(store.getState().intro.step).toBe('traffic');
+
+    press(screen.getByRole('button', { name: 'Break something' }));
+
+    expect(store.getState().intro).toMatchObject({
+      step: null,
+      isSkipped: false,
+    });
+    expect(chosen().filter((name) => name !== 'healthy')).toEqual(['down']);
   });
 });

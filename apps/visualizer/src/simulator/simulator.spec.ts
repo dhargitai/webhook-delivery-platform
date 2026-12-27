@@ -125,4 +125,53 @@ describe('Simulator', () => {
 
     expect(() => simulator.advance(999)).toThrow(RangeError);
   });
+
+  describe('when it is quiet', () => {
+    const quiet = () => new Simulator({ seed: 1, isQuiet: true });
+
+    it('sends only what it is told to, to everyone who subscribed', () => {
+      const simulator = quiet();
+      expect(simulator.advance(10_000.4)).toEqual([]);
+
+      simulator.send('bakery', 'order.placed');
+      const events = simulator.advance(MINUTE);
+
+      expect(ofType(events, 'event.published')).toHaveLength(1);
+      expect(
+        ofType(events, 'attempt.succeeded')
+          .map(({ endpointId }) => endpointId)
+          .sort(),
+      ).toEqual(['bakery-accounts', 'bakery-kitchen']);
+      // The clock stood between two whole ms, where nothing happens.
+      expect(events.filter(({ at }) => !Number.isInteger(at))).toEqual([]);
+    });
+
+    it('goes on with the usual traffic of everyone when told to', () => {
+      const simulator = quiet();
+      simulator.advance(10_000.4);
+
+      simulator.startTraffic();
+      const events = simulator.advance(MINUTE);
+
+      const published = ofType(events, 'event.published');
+      expect(published.length).toBeGreaterThan(50);
+      expect(new Set(published.map(({ tenantId }) => tenantId)).size).toBe(3);
+      expect(events.filter(({ at }) => !Number.isInteger(at))).toEqual([]);
+    });
+
+    it('does not double the traffic when told twice, or without a reason', () => {
+      const busy = new Simulator({ seed: 1 });
+      busy.startTraffic();
+      expect(busy.advance(MINUTE)).toEqual(run(1));
+
+      const twice = quiet();
+      twice.startTraffic();
+      twice.startTraffic();
+      expect(twice.advance(MINUTE)).toEqual(run(1));
+    });
+
+    it('sends nothing for someone who does not exist', () => {
+      expect(() => quiet().send('nobody', 'order.paid')).toThrow(/nobody/);
+    });
+  });
 });

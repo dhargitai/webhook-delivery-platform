@@ -12,6 +12,7 @@ import {
 import type { OrthographicCamera as Camera } from 'three';
 import { CAMERA } from '../tuning/camera.js';
 import { WORLD } from '../simulator/world.js';
+import { INTRO } from '../tuning/intro.js';
 import { LABELS } from '../tuning/labels.js';
 import { LAYOUT, type LayoutItem } from '../tuning/layout.js';
 import { MOON, SKY } from '../tuning/lights.js';
@@ -91,7 +92,7 @@ function SceneCamera({ visitor }: { visitor: VisitorView }) {
 }
 
 /** One soft light from everywhere, and one that comes from a direction. */
-function Lights() {
+function Lights({ dim }: { dim: number }) {
   const { sky, moon, moonAzimuth, moonElevation } = useControls('Lights', {
     sky: { value: SKY.intensity, min: 0, max: 6, step: 0.1 },
     moon: { value: MOON.intensity, min: 0, max: 8, step: 0.1 },
@@ -103,11 +104,11 @@ function Lights() {
       <hemisphereLight
         color={PALETTE.sky}
         groundColor={PALETTE.ground}
-        intensity={sky}
+        intensity={sky * dim}
       />
       <directionalLight
         color={PALETTE.moon}
-        intensity={moon}
+        intensity={moon * dim}
         // It shines from here towards the origin, with parallel rays. So only
         // the direction counts, and any distance gives the same picture.
         position={cameraPosition({
@@ -127,17 +128,30 @@ function Item({
   position,
   size,
   chosen,
+  highlighted,
+  canSelect,
   onSelect,
-}: LayoutItem & { chosen: boolean; onSelect: (id: string) => void }) {
+}: LayoutItem & {
+  chosen: boolean;
+  highlighted: boolean;
+  canSelect: boolean;
+  onSelect: (id: string) => void;
+}) {
   const Shape = SHAPES[role];
+  const light = highlighted ? INTRO.glow : 0;
   return (
     <group position={position}>
       {role === 'building' ? (
-        <Selectable id={id} chosen={chosen} onSelect={onSelect}>
-          {(glow) => <Shape id={id} size={size} glow={glow} />}
+        <Selectable
+          id={id}
+          chosen={chosen}
+          isEnabled={canSelect}
+          onSelect={onSelect}
+        >
+          {(glow) => <Shape id={id} size={size} glow={Math.max(glow, light)} />}
         </Selectable>
       ) : (
-        <Shape id={id} size={size} />
+        <Shape id={id} size={size} glow={light} />
       )}
     </group>
   );
@@ -272,7 +286,12 @@ const LABEL_LIST = labelsOf(LAYOUT, WORLD);
  * text that a screen reader can find. `Html` works out where its point is on
  * the screen before every frame, and moves the text there.
  */
-function Labels() {
+function Labels({
+  highlighted,
+}: {
+  /** The ids that stand out, if any do. */
+  highlighted: readonly string[] | undefined;
+}) {
   const { labels, labelSize } = useControls('Labels', {
     labels: true,
     // Times the size in `tuning/labels.ts`.
@@ -297,6 +316,7 @@ function Labels() {
               bottom: LABELS.gap,
             }),
         color: PALETTE.label,
+        opacity: highlighted?.includes(id) === false ? INTRO.dim : 1,
         font: `500 ${(narrow ? LABELS.narrowSize : LABELS.size) * labelSize}px/1.2 system-ui, sans-serif`,
         whiteSpace: 'nowrap',
         // A click goes through to the scene.
@@ -319,7 +339,9 @@ export function Scene({
   hatches,
   pile,
   selected,
+  canSelect,
   onSelect,
+  highlighted,
   children,
 }: {
   circuits: ShownCircuits;
@@ -329,8 +351,11 @@ export function Scene({
   pile: Pile;
   /** The id of the building that was chosen, if any. */
   selected: string | null;
+  canSelect: boolean;
   /** With null for a click on none of them. */
   onSelect: (id: string | null) => void;
+  /** The ids of what stands out, while the rest goes dark. Usually none. */
+  highlighted: readonly string[];
   /** What goes over it. */
   children?: ReactNode;
 }) {
@@ -339,6 +364,7 @@ export function Scene({
   const zoomedIn = useSyncExternalStore(visitor.subscribe, visitor.isZoomedIn);
   const area = useRef<HTMLDivElement>(null);
   useVisitorGestures(area, visitor);
+  const isPointing = highlighted.length > 0;
 
   return (
     <div
@@ -362,7 +388,7 @@ export function Scene({
       >
         <Canvas onPointerMissed={() => onSelect(null)}>
           <SceneCamera visitor={visitor} />
-          <Lights />
+          <Lights dim={isPointing ? INTRO.dim : 1} />
           <Helpers />
           <Tubes />
           <PlaybackContext value={playback}>
@@ -377,6 +403,8 @@ export function Scene({
                     key={item.id}
                     {...item}
                     chosen={item.id === selected}
+                    highlighted={highlighted.includes(item.id)}
+                    canSelect={canSelect}
                     onSelect={onSelect}
                   />
                 ))}
@@ -384,7 +412,7 @@ export function Scene({
             </CircuitsContext>
           </PlaybackContext>
           <Sockets />
-          <Labels />
+          <Labels highlighted={isPointing ? highlighted : undefined} />
           <FrameTimer meter={meter} />
         </Canvas>
       </div>

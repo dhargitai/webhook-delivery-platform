@@ -54,10 +54,14 @@ export interface NextMoves {
  * Each event needs the capsule to be at a certain stop and does one thing
  * there. A capsule that is somewhere else goes there first. So an event that
  * was lost needs no case of its own: the way to the next one makes up for it.
+ *
+ * With `isHidden` an attempt is not shown: the capsule stays in the loop, and only
+ * counts it.
  */
 export function nextMoves(
   state: CapsuleState | undefined,
   event: CapsuleEvent,
+  isHidden = false,
 ): NextMoves {
   if (state === undefined) {
     if (event.type !== 'delivery.created') return { state, moves: [] };
@@ -98,6 +102,11 @@ export function nextMoves(
     case 'retry.scheduled': {
       const progress = progressOf(event);
       if (progress <= state.progress) return { state, moves: [] };
+      if (isHidden && place === 'loop' && event.type !== 'retry.scheduled') {
+        const failures =
+          event.type === 'attempt.failed' ? event.attempt : state.failures;
+        return { state: { ...state, progress, failures }, moves: [] };
+      }
       return reached({ ...state, progress }, place, event);
     }
   }

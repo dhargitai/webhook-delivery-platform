@@ -725,6 +725,41 @@ describe('Journeys, and how a capsule looks', () => {
   });
 });
 
+describe('Journeys, with attempts that are not shown', () => {
+  it('keeps the capsule in the loop, and counts them on it', () => {
+    const { journeys, hear, until, legs } = tell();
+    journeys.isHidden = (event) =>
+      'attempt' in event && event.attempt > 1 && event.attempt < 4;
+    hear(created);
+    hear(started);
+    hear(failed);
+    hear(retry);
+    for (const attempt of [2, 3]) {
+      const at = 200 + (attempt - 1) * 3_500;
+      hear({ ...started, at, attempt });
+      hear({ ...failed, at: at + 5, attempt });
+      hear({ ...retry, at: at + 5, nextAttempt: attempt + 1 });
+    }
+    hear({ ...started, at: 10_710, attempt: 4 });
+
+    until(30_000);
+
+    // Only the first attempt and the fourth go to the building.
+    const told = legs.map(({ kind, look }) => `${kind} ${look.failures}`);
+    expect(told).toEqual([
+      'inbound 0',
+      'deliver 0',
+      'bounce 1',
+      'toLoop 1',
+      'circle 1',
+      'circle 2',
+      'circle 3',
+      'fromLoop 3',
+      'deliver 3',
+    ]);
+  });
+});
+
 describe('Journeys, and how long a call took', () => {
   const latencies = (legs: CapsuleLeg[]) =>
     legs.map(({ kind, latencyMs }) => [kind, latencyMs]);

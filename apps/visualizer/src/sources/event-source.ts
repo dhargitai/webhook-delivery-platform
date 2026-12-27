@@ -36,6 +36,8 @@ export interface StoryOptions {
   seed: number;
   /** Divides every retry wait. */
   timeScale: number;
+  /** Nothing happens in it until it is told to. */
+  isQuiet?: boolean;
 }
 
 export type OpenStory = (options: StoryOptions) => StorySource;

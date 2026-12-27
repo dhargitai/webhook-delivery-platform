@@ -55,6 +55,8 @@ export interface SimulatorOptions {
   world?: World;
   /** Divides every retry wait; calls take as long as they do in reality. */
   timeScale?: number;
+  /** No traffic until `startTraffic`, only what `send` is told. */
+  isQuiet?: boolean;
 }
 
 /**
@@ -68,6 +70,7 @@ export interface SimulatorOptions {
  */
 export class Simulator {
   private readonly random: Random;
+  private readonly world: World;
   private readonly agenda = new Agenda<() => void>();
   private readonly retryPolicy: ReturnType<typeof compressedPolicy>;
   private readonly endpoints = new Map<string, EndpointState>();
@@ -78,6 +81,8 @@ export class Simulator {
   private replayCount = 0;
   /** The dead-letter queue, by delivery id. A replay takes nothing out of it. */
   private readonly dead = new Map<string, Delivery>();
+  /** Whether the tenants send events of their own accord. */
+  private hasTraffic = false;
   /** What the current `advance` has produced so far. */
   private emitted: VizEvent[] = [];
 
@@ -85,13 +90,15 @@ export class Simulator {
     seed,
     world = WORLD,
     timeScale = DEFAULT_TIME_SCALE,
+    isQuiet = false,
   }: SimulatorOptions) {
+    this.world = world;
     this.random = createRandom(seed);
     this.retryPolicy = compressedPolicy(timeScale);
     for (const tenant of world.tenants) {
       for (const { id } of tenant.endpoints) this.addEndpoint(id);
-      this.scheduleNextEvent(tenant);
     }
+    if (!isQuiet) this.startTraffic();
   }
 
   /** Every event since the last call, up to and including the moment `toMs`. */
@@ -144,6 +151,25 @@ export class Simulator {
     });
   }
 
+  /** From now on every tenant sends its usual events. Does so only once. */
+  startTraffic(): void {
+    if (this.hasTraffic) return;
+    this.hasTraffic = true;
+    // As for a replay: the clock may stand between two whole ms.
+    this.agenda.add(Math.ceil(this.clock), () => {
+      for (const tenant of this.world.tenants) this.scheduleNextEvent(tenant);
+    });
+  }
+
+  /** One event of a tenant, now, besides any traffic there is. */
+  send(tenantId: string, eventType: string): void {
+    const tenant = this.world.tenants.find(({ id }) => id === tenantId);
+    if (tenant === undefined) throw new RangeError(`no tenant ${tenantId}`);
+    this.agenda.add(Math.ceil(this.clock), () =>
+      this.publish(tenant, eventType),
+    );
+  }
+
   private addEndpoint(endpointId: string): void {
     const breaker = new CircuitBreaker(
       SIMULATED_BREAKER,
@@ -159,14 +185,13 @@ export class Simulator {
 
   private scheduleNextEvent(tenant: SimTenant): void {
     this.after(exponential(this.random, tenant.meanGapMs), () => {
-      this.publish(tenant);
+      this.publish(tenant, pick(this.random, tenant.eventTypes));
       this.scheduleNextEvent(tenant);
     });
   }
 
-  private publish(tenant: SimTenant): void {
+  private publish(tenant: SimTenant, eventType: string): void {
     const eventId = `evt-${++this.eventCount}`;
-    const eventType = pick(this.random, tenant.eventTypes);
     this.emit({
       type: 'event.published',
       eventId,

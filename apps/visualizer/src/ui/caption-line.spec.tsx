@@ -33,4 +33,14 @@ describe('CaptionLine', () => {
       'After 8 failed attempts, a delivery goes to the dead letters.',
     );
   });
+
+  it('leaves the word to the cards of the introduction', () => {
+    render(
+      <Provider store={createStore({ intro: true })}>
+        <CaptionLine />
+      </Provider>,
+    );
+
+    expect(screen.getByRole('status').textContent).toBe('');
+  });
 });

@@ -27,15 +27,15 @@ import type { Vector } from './vector.js';
  */
 
 type ShapeProps = Pick<LayoutItem, 'id' | 'size'> & {
-  /** How much light it gives off while someone points at it or chose it. */
+  /** How much light it gives off: chosen, or pointed at by someone. */
   glow?: number;
 };
 
 interface SurfaceProps {
   color: string;
-  /** Light of its own, which it shows whatever falls on it. None by default. */
+  /** The colour of its own light, which is its usual one by default. */
   emissive?: string;
-  /** How strong that light is. 0 by default. */
+  /** How strong that light is, whatever falls on it. 0 by default. */
   glow?: number;
   /** For a surface whose light changes: the material to change, each frame. */
   material?: Ref<MeshStandardMaterial>;
@@ -44,7 +44,7 @@ interface SurfaceProps {
 /** Matte: Three.js's standard material is fully rough and not a metal. */
 function Surface({
   color,
-  emissive = '#000000',
+  emissive = color,
   glow = 0,
   material,
 }: SurfaceProps) {
@@ -102,16 +102,22 @@ function Base({ size }: ShapeProps) {
 }
 
 /** A counter, with the tube that takes the capsules in. */
-function Station({ size: [w, h, d] }: ShapeProps) {
+function Station({ size: [w, h, d], glow }: ShapeProps) {
   const counter = h * STATION.counterHeight;
   return (
     <>
-      <Block at={[0, 0, 0]} size={[w, counter, d]} color={PALETTE.station} />
+      <Block
+        at={[0, 0, 0]}
+        size={[w, counter, d]}
+        color={PALETTE.station}
+        glow={glow}
+      />
       <Drum
         at={[0, counter, 0]}
         radius={w * STATION.tubeRadius}
         height={h - counter}
         color={PALETTE.metal}
+        glow={glow}
       />
     </>
   );
@@ -143,7 +149,7 @@ function Sorter({ size: [w, h, d] }: ShapeProps) {
 }
 
 /** A ring of glass tube, lying flat. */
-function Loop({ size: [w, h] }: ShapeProps) {
+function Loop({ size: [w, h], glow }: ShapeProps) {
   const tube = h / 2;
   return (
     // A torus is made standing up, facing z: a quarter turn lays it down.
@@ -151,13 +157,13 @@ function Loop({ size: [w, h] }: ShapeProps) {
       {/* Radius to the middle of the tube, the tube's own radius, then the
           number of sides around the tube and around the ring. */}
       <torusGeometry args={[w / 2 - tube, tube, 16, 64]} />
-      <Glass />
+      <Glass glow={glow} />
     </mesh>
   );
 }
 
 /** Four walls and a floor, open at the top. */
-function Bin({ size: [w, h, d] }: ShapeProps) {
+function Bin({ size: [w, h, d], glow }: ShapeProps) {
   const { wall } = BIN;
   const x = (w - wall) / 2;
   const z = (d - wall) / 2;
@@ -167,18 +173,31 @@ function Bin({ size: [w, h, d] }: ShapeProps) {
         at={[0, 0, 0]}
         size={[w - 2 * wall, wall, d - 2 * wall]}
         color={PALETTE.bin}
+        glow={glow}
       />
-      <Block at={[-x, 0, 0]} size={[wall, h, d]} color={PALETTE.bin} />
-      <Block at={[x, 0, 0]} size={[wall, h, d]} color={PALETTE.bin} />
+      <Block
+        at={[-x, 0, 0]}
+        size={[wall, h, d]}
+        color={PALETTE.bin}
+        glow={glow}
+      />
+      <Block
+        at={[x, 0, 0]}
+        size={[wall, h, d]}
+        color={PALETTE.bin}
+        glow={glow}
+      />
       <Block
         at={[0, 0, -z]}
         size={[w - 2 * wall, h, wall]}
         color={PALETTE.bin}
+        glow={glow}
       />
       <Block
         at={[0, 0, z]}
         size={[w - 2 * wall, h, wall]}
         color={PALETTE.bin}
+        glow={glow}
       />
     </>
   );
@@ -276,18 +295,11 @@ function Building({ id, size: [w, h, d], glow }: ShapeProps) {
   const front = body[2] / 2 + thin / 2;
   return (
     <>
-      <Block
-        at={[0, 0, 0]}
-        size={body}
-        color={PALETTE.building}
-        emissive={PALETTE.building}
-        glow={glow}
-      />
+      <Block at={[0, 0, 0]} size={body} color={PALETTE.building} glow={glow} />
       <Block
         at={[0, h * 0.72, 0]}
         size={[w, h * 0.08, d]}
         color={PALETTE.roof}
-        emissive={PALETTE.roof}
         glow={glow}
       />
       <Shutter

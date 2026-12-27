@@ -5,14 +5,14 @@ import type { OpenStory } from './event-source.js';
  * Plays a simulated story in a worker, off the thread that draws. Each story
  * has a worker of its own, so nothing of an old one can reach a new one.
  */
-export const openSimulatedSource: OpenStory = ({ seed, timeScale }) => {
+export const openSimulatedSource: OpenStory = (options) => {
   // Vite bundles the worker only if it finds the URL written out right here.
   const worker = new Worker(
     new URL('../simulator/worker.ts', import.meta.url),
     { type: 'module' },
   );
   const post = (message: WorkerMessage) => worker.postMessage(message);
-  post({ type: 'start', seed, timeScale });
+  post({ type: 'start', ...options });
 
   const onEach = (use: (message: StoryMessage) => void) => {
     const listener = ({ data }: MessageEvent<StoryMessage>) => use(data);

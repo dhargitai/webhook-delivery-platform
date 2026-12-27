@@ -7,6 +7,7 @@ import {
   STATUSES,
   STYLE_STRIDE,
 } from '../engine/capsule-source.js';
+import type { CapsuleEvent } from '../engine/capsule-moves.js';
 import type { Hit } from '../engine/hatch.js';
 import {
   type CapsuleLeg,
@@ -94,6 +95,11 @@ export class StoryCapsules
   /** Other ways, or other times for them. Holds for legs not begun yet. */
   setRoutes(routes: Routes): void {
     this.journeys.routes = routes;
+  }
+
+  /** Leaves out the way to the building of the attempts that this is true for. */
+  hide(isHidden: (event: CapsuleEvent) => boolean): void {
+    this.journeys.isHidden = isHidden;
   }
 
   add(events: readonly VizEvent[]): void {

@@ -107,4 +107,33 @@ describe('StoryRunner', () => {
       }),
     );
   });
+
+  it('stays quiet until told what to send, or to start the traffic', () => {
+    const runner = new StoryRunner({
+      seed: 1,
+      isQuiet: true,
+      startedAt: START,
+    });
+    let now = START;
+    const published = (seconds: number) => {
+      let count = 0;
+      for (let i = 0; i < seconds; i++) {
+        now += 1_000;
+        const events = runner.tick(now);
+        count += events.filter(({ type }) => type === 'event.published').length;
+      }
+      return count;
+    };
+    expect(published(20)).toBe(0);
+
+    runner.handle({
+      type: 'send',
+      tenantId: 'clinic',
+      eventType: 'visit.booked',
+    });
+    expect(published(20)).toBe(1);
+
+    runner.handle({ type: 'startTraffic' });
+    expect(published(20)).toBeGreaterThan(10);
+  });
 });
