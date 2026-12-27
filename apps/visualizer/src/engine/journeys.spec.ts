@@ -47,6 +47,8 @@ function tell() {
   /** What the lamps show, and when they were asked. */
   const circuits: string[] = [];
   const legs: (CapsuleLeg & { key: string })[] = [];
+  /** The events that the capsules have come to. */
+  const news: string[] = [];
   type Told = VizEvent extends infer E
     ? E extends VizEvent
       ? Omit<E, 'v' | 'seq'>
@@ -57,6 +59,7 @@ function tell() {
     said,
     legs,
     circuits,
+    news,
     hear: (event: Told) =>
       journeys.add([{ v: 1, seq: seq++, ...event } as VizEvent]),
     until: (now: number) =>
@@ -66,6 +69,7 @@ function tell() {
           said.push(`${leg.startMs} ${leg.kind} ${leg.tube}`);
         },
         end: () => said.push('end'),
+        reached: (_, event) => news.push(event.type),
         circuit: (endpointId, state) =>
           circuits.push(`${now} ${endpointId} ${state}`),
       }),
@@ -971,5 +975,79 @@ describe('Journeys, and when a circuit changes on screen', () => {
     expect(told.length).toBeGreaterThan(6);
     expect(shown).toEqual(told);
     expect(shown.at(-1)).toBe('closed');
+  });
+});
+
+describe('Journeys, and what a capsule has come to', () => {
+  it('tells an event when it is to be seen, not when it happens', () => {
+    const { hear, until, news } = tell();
+    hear(created);
+    hear(started);
+    hear(failed);
+    hear(retry);
+
+    until(1_099);
+    expect(news).toEqual(['delivery.created']);
+    // It sets off for the hatch at 1.1 s, and is there at 1.9 s.
+    until(1_899);
+    expect(news.slice(1)).toEqual(['attempt.started']);
+    until(1_900);
+    expect(news.slice(2)).toEqual(['attempt.failed']);
+    // Back at the sorter at 2.3 s, and in the loop at 2.8 s.
+    until(2_799);
+    expect(news.slice(3)).toEqual([]);
+    until(2_800);
+    expect(news.slice(3)).toEqual(['retry.scheduled']);
+  });
+
+  it('tells of an attempt that moves nothing, because no call was made', () => {
+    const { hear, until, news } = tell();
+    const stopped = { ...failed, reason: 'circuit_open' } as const;
+    hear(created);
+    hear(stopped);
+    hear(retry);
+    until(3_000);
+    expect(news.slice(1)).toEqual(['attempt.failed', 'retry.scheduled']);
+
+    // It is in the loop by now, and stays there.
+    hear({ ...stopped, at: 3_700, attempt: 2 });
+    hear({ ...retry, at: 3_700, nextAttempt: 3 });
+    until(3_699);
+    expect(news).toHaveLength(3);
+    until(6_000);
+    expect(news.slice(3)).toEqual(['attempt.failed', 'retry.scheduled']);
+  });
+
+  it('tells of the bin only when the capsule falls into it', () => {
+    const { hear, until, news } = tell();
+    hear(created);
+    hear({ ...failed, reason: 'circuit_open' });
+    hear({ type: 'delivery.dead_lettered', at: 200, ...REF, attempts: 1 });
+    until(2_199);
+    expect(news.at(-1)).toBe('attempt.failed');
+
+    until(10_000);
+    expect(news.at(-1)).toBe('delivery.dead_lettered');
+    expect(news).toHaveLength(3);
+  });
+
+  it('says nothing twice', () => {
+    const { hear, until, news } = tell();
+    hear(created);
+    hear(started);
+    hear(started);
+    hear(failed);
+    hear(failed);
+    hear(retry);
+    hear(started);
+
+    until(10_000);
+
+    expect(news).toEqual([
+      'delivery.created',
+      'attempt.started',
+      'attempt.failed',
+      'retry.scheduled',
+    ]);
   });
 });

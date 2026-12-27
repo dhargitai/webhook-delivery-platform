@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  capsuleGone,
   capsuleSelected,
   elsewhereClicked,
   endpointSelected,
@@ -45,16 +44,6 @@ describe('the selection', () => {
     dispatch(endpointSelected('bakery-kitchen'));
 
     expect(chosen()).toEqual({ kind: 'endpoint', id: 'bakery-kitchen' });
-  });
-
-  it('ends with its capsule, and not with another one', () => {
-    const { dispatch, chosen } = setUp();
-    dispatch(capsuleSelected('a'));
-
-    dispatch(capsuleGone('b'));
-    expect(chosen()).toEqual({ kind: 'capsule', id: 'a' });
-    dispatch(capsuleGone('a'));
-    expect(chosen()).toBeNull();
   });
 
   it('forgets a capsule of another story, which uses the same ids again', () => {

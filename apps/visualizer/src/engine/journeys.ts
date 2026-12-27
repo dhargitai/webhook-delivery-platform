@@ -85,6 +85,11 @@ export interface JourneyListener {
   begin(key: string, leg: CapsuleLeg): void;
   /** The capsule is gone. */
   end(key: string): void;
+  /**
+   * The capsule has come to where this event is to be seen. Each one is told once,
+   * also one that moves nothing. Just before the leg that shows it begins.
+   */
+  reached?(key: string, event: CapsuleEvent): void;
   /** The circuit of a building changes, together with a capsule. */
   circuit(endpointId: string, state: CircuitState): void;
 }
@@ -108,6 +113,8 @@ interface Todo {
   untilMs?: number;
   /** How long the call took that this is the answer to. */
   latencyMs?: number;
+  /** What is to be seen as it begins. */
+  events?: CapsuleEvent[];
 }
 
 /** Where capsules enter and leave the loop, in laps. */
@@ -126,6 +133,8 @@ interface Traveller {
   look: Look;
   /** What it was told and has not begun. */
   todo: Todo[];
+  /** Events that led to nothing to do. The next thing it does tells them. */
+  untold: CapsuleEvent[];
   /** When its last leg ends, or ended. */
   freeMs: number;
   /** The line it is in, from when it sets off for the hatch. */
@@ -296,12 +305,16 @@ export class Journeys {
       delivery: { tenantId, endpointId },
       state,
       todo: [],
+      untold: [],
       freeMs: atMs,
       place: 0,
       gapMs: atMs,
     };
+    // A late or repeated event leaves the state as it was.
+    const isNews = known === undefined || state !== known.state;
     traveller.state = state;
     this.travellers.set(key, traveller);
+    const planned = traveller.todo.length;
 
     let circuit = test;
     for (const move of moves) {
@@ -329,6 +342,9 @@ export class Journeys {
       traveller.todo.push({ move: 'end', atMs, look });
       // It still has its way to go, but later events find nobody.
       this.travellers.delete(key);
+    }
+    if (isNews) {
+      tellWith(traveller, traveller.todo.slice(planned), event);
     }
     this.schedule(traveller);
   }
@@ -373,13 +389,14 @@ export class Journeys {
         return;
       }
     }
-    const { move, look, circuit, latencyMs }: Omit<Todo, 'atMs'> =
+    const { move, look, circuit, latencyMs, events }: Omit<Todo, 'atMs'> =
       todo.shift() ?? {
         move: 'moveUp',
         look: traveller.look,
       };
     traveller.look = look;
     if (circuit !== undefined) this.show(circuit, listener);
+    tell(key, events, listener);
     if (move === 'end') {
       listener.end(key);
       return;
@@ -441,6 +458,7 @@ export class Journeys {
     } else {
       const wait = todo[0]?.move === 'circle' ? todo.shift() : undefined;
       if (wait !== undefined) traveller.look = wait.look;
+      tell(key, wait?.events, listener);
       const leftMs = Math.max(0, (wait?.untilMs ?? nowMs) - nowMs);
       laps = toWayOut + Math.max(0, Math.round(leftMs / lapMs - toWayOut));
       traveller.freeMs = nowMs + Math.max(leftMs, (laps * lapMs) / HURRY);
@@ -501,5 +519,52 @@ function latencyOf(event: CapsuleEvent): number | undefined {
       return event.reason === 'circuit_open' ? undefined : event.latencyMs;
     default:
       return undefined;
+  }
+}
+
+function tell(
+  key: string,
+  events: readonly CapsuleEvent[] = [],
+  listener: JourneyListener,
+): void {
+  for (const event of events) listener.reached?.(key, event);
+}
+
+/** Says with which of the things that an event led to it is to be seen. */
+function tellWith(
+  traveller: Traveller,
+  led: readonly Todo[],
+  event: CapsuleEvent,
+): void {
+  const [first] = led;
+  if (first === undefined) {
+    // It is in the loop, and an attempt was made without a call.
+    traveller.untold.push(event);
+    return;
+  }
+  first.events = traveller.untold;
+  traveller.untold = [];
+  const shows = led.find(({ move }) => move === moveOf(event)) ?? first;
+  (shows.events ??= []).push(event);
+}
+
+/** The move that shows an event: before it, the capsule is still on its way. */
+function moveOf(event: CapsuleEvent): Todo['move'] {
+  switch (event.type) {
+    case 'delivery.created':
+    case 'delivery.replayed':
+      return 'inbound';
+    case 'attempt.started':
+      return 'deliver';
+    case 'attempt.succeeded':
+      return 'accept';
+    case 'attempt.failed':
+      return event.reason === 'circuit_open' ? 'turnBack' : 'bounce';
+    case 'retry.scheduled':
+    case 'delivery.parked':
+      return 'circle';
+    case 'delivery.dead_lettered':
+      // It is in the bin.
+      return 'end';
   }
 }

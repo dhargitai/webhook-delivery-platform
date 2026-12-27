@@ -80,7 +80,10 @@ export class StoryCapsules
       bin: () => {},
     },
     /** Hears of all capsules too, with everything that `Journeys` tells. */
-    private readonly audience: Pick<JourneyListener, 'begin' | 'end'> = {
+    private readonly audience: Pick<
+      JourneyListener,
+      'begin' | 'end' | 'reached'
+    > = {
       begin: () => {},
       end: () => {},
     },
@@ -181,6 +184,10 @@ export class StoryCapsules
       slot * STYLE_STRIDE,
     );
     this.write(slot, [startMs / 1_000, durationMs / 1_000, row, code]);
+  }
+
+  reached(key: string, event: CapsuleEvent): void {
+    this.audience.reached?.(key, event);
   }
 
   circuit(endpointId: string, state: CircuitState): void {

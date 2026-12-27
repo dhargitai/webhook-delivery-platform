@@ -1,6 +1,7 @@
 import { configureStore } from '@reduxjs/toolkit';
 import { useSelector } from 'react-redux';
 import { behavioursSlice } from './behaviours-slice.js';
+import { capsuleSlice } from './capsule-slice.js';
 import { captionSlice } from './caption-slice.js';
 import { circuitsSlice } from './circuits-slice.js';
 import { FIRST_CARD, introSlice, NO_INTRO } from './intro-slice.js';
@@ -10,9 +11,9 @@ import { selectionSlice } from './selection-slice.js';
 import { type View, viewSlice } from './view-slice.js';
 
 /**
- * What the page around the scene shows and lets a visitor choose. Never a
- * single event or capsule: those change 60 times a second, and stay in the
- * scene.
+ * What the page around the scene shows and lets a visitor choose. Never an event
+ * or a capsule, but for the chosen one: those change 60 times a second, and stay
+ * in the scene.
  */
 export function createStore({
   intro = false,
@@ -31,6 +32,7 @@ export function createStore({
       behaviours: behavioursSlice.reducer,
       circuits: circuitsSlice.reducer,
       selection: selectionSlice.reducer,
+      capsule: capsuleSlice.reducer,
       caption: captionSlice.reducer,
       intro: introSlice.reducer,
       view: viewSlice.reducer,

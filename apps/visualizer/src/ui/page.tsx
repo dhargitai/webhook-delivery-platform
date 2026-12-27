@@ -4,6 +4,7 @@ import '../page.css';
 import { PALETTE } from '../tuning/palette.js';
 import { FADE_IN_MS } from '../tuning/page.js';
 import { Boundary } from './boundary.js';
+import { CapsulePanel } from './capsule-panel.js';
 import { CaptionLine } from './caption-line.js';
 import { ChaosControls } from './chaos-controls.js';
 import { EndpointPanel } from './endpoint-panel.js';
@@ -98,6 +99,7 @@ function WithScene() {
     <>
       <SpeedSign />
       <EndpointPanel />
+      <CapsulePanel />
       <IntroCard />
     </>
   );

@@ -4,7 +4,7 @@ import { storyStarted } from './story-started.js';
 /** An endpoint by its id, or a capsule by its `capsuleKey`. */
 export type Selection = { kind: 'endpoint' | 'capsule'; id: string } | null;
 
-/** What the visitor chose in the scene. */
+/** What the visitor chose in the scene. A capsule stays so when it is gone. */
 export const selectionSlice = createSlice({
   name: 'selection',
   initialState: null as Selection,
@@ -23,9 +23,6 @@ export const selectionSlice = createSlice({
      * go on, so a capsule stays chosen: nobody could follow it otherwise.
      */
     elsewhereClicked: (state) => (state?.kind === 'endpoint' ? null : state),
-    /** It was delivered, or is in the bin. */
-    capsuleGone: (state, { payload: id }: PayloadAction<string>) =>
-      state?.kind === 'capsule' && state.id === id ? null : state,
   },
   extraReducers: (builder) => {
     // Every story uses the same ids again.
@@ -40,7 +37,6 @@ export const {
   capsuleSelected,
   selectionCleared,
   elsewhereClicked,
-  capsuleGone,
 } = selectionSlice.actions;
 
 /** The id of what is chosen, if it is of this kind. */

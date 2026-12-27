@@ -34,4 +34,6 @@ export const SELECTION = {
    * other. From about 1.36 on it sticks out of the thin tubes.
    */
   capsuleSize: 1.35,
+  /** How often the details of the chosen capsule are brought up to date, in ms. */
+  refreshMs: 100,
 } as const;
