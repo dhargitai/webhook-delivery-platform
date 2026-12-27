@@ -38,6 +38,13 @@
   left: 12px;
 }
 
+/* Opposite of what stands at the side, which would cover it. */
+.scene-sign {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+}
+
 .only-narrow {
   display: none;
 }
@@ -76,6 +83,12 @@
   .zoom-buttons {
     top: 0;
     bottom: auto;
+  }
+
+  /* What stands at the side is below the scene here. */
+  .scene-sign {
+    right: 12px;
+    left: auto;
   }
 
   .endpoint-rows.is-folded {

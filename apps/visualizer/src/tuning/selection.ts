@@ -1,9 +1,9 @@
-/** Choosing a building in the scene. */
+/** Clicking in the scene. */
 export const SELECTION = {
   /**
    * How far the pointer may move between down and up, in px, and it is still a
    * click. With 0 an unsteady hand never hits, and with a lot, moving the view a
-   * little chooses the building under the pointer.
+   * little chooses the building under the pointer, or pauses the story.
    */
   slack: 6,
   /**

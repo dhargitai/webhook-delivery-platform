@@ -2,6 +2,7 @@ import type { ComponentProps } from 'react';
 import { useDispatch } from 'react-redux';
 import { Scene } from '../scene/scene.js';
 import { CARDS } from './intro-card.js';
+import { pauseToggled } from './pause-slice.js';
 import { endpointSelected, selectionCleared } from './selection-slice.js';
 import { useUiSelector } from './store.js';
 import { sceneFailed, sceneReady } from './view-slice.js';
@@ -12,7 +13,13 @@ const NOTHING: readonly string[] = [];
 export function SelectableScene(
   scene: Omit<
     ComponentProps<typeof Scene>,
-    'selected' | 'onSelect' | 'canSelect' | 'highlighted' | 'onReady' | 'onLost'
+    | 'selected'
+    | 'onSelect'
+    | 'onElsewhere'
+    | 'canSelect'
+    | 'highlighted'
+    | 'onReady'
+    | 'onLost'
   >,
 ) {
   const dispatch = useDispatch();
@@ -27,9 +34,12 @@ export function SelectableScene(
       selected={selected}
       canSelect={canSelect}
       highlighted={highlighted}
-      onSelect={(id) =>
-        dispatch(id === null ? selectionCleared() : endpointSelected(id))
-      }
+      onSelect={(id) => dispatch(endpointSelected(id))}
+      onElsewhere={() => {
+        dispatch(selectionCleared());
+        // Capsules are too quick to be hit, so they have to stand still first.
+        dispatch(pauseToggled());
+      }}
       onReady={() => dispatch(sceneReady())}
       onLost={() => dispatch(sceneFailed())}
     />

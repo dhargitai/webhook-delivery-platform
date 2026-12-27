@@ -2,6 +2,7 @@ import { act, cleanup, render, screen } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { afterEach, describe, expect, it } from 'vitest';
 import { introConfirmed, introPlayed, introSlowed } from './intro-slice.js';
+import { pauseToggled } from './pause-slice.js';
 import { SpeedSign } from './speed-sign.js';
 import { createStore } from './store.js';
 
@@ -33,6 +34,27 @@ describe('SpeedSign', () => {
 
     act(() => {
       store.dispatch(introSlowed());
+    });
+    expect(sign()).toBeNull();
+  });
+
+  it('says that the story is paused, for as long as it is', () => {
+    const store = createStore();
+    render(
+      <Provider store={store}>
+        <SpeedSign />
+      </Provider>,
+    );
+    const sign = () => screen.queryByText('Paused');
+    expect(sign()).toBeNull();
+
+    act(() => {
+      store.dispatch(pauseToggled());
+    });
+    expect(sign()).not.toBeNull();
+
+    act(() => {
+      store.dispatch(pauseToggled());
     });
     expect(sign()).toBeNull();
   });

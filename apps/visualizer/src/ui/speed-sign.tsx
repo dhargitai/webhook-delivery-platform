@@ -1,17 +1,17 @@
 import { PALETTE } from '../tuning/palette.js';
 import { useUiSelector } from './store.js';
 
-/** Over the scene, for as long as the introduction hurries. */
+/** Over the scene, for as long as time does not run as usual in it. */
 export function SpeedSign() {
-  const isFast = useUiSelector(({ intro }) => intro.mode === 'fast');
-  if (!isFast) return null;
+  const text = useUiSelector(({ intro, isPaused }) => {
+    if (intro.mode === 'fast') return 'Fast forward';
+    return isPaused ? 'Paused' : null;
+  });
+  if (text === null) return null;
   return (
     <div
+      className="scene-sign"
       style={{
-        position: 'absolute',
-        top: 12,
-        // The only corner without buttons or names.
-        right: 12,
         // Over the names, which are over the canvas.
         zIndex: 2,
         padding: '6px 14px',
@@ -23,7 +23,7 @@ export function SpeedSign() {
         pointerEvents: 'none',
       }}
     >
-      Fast forward
+      {text}
     </div>
   );
 }

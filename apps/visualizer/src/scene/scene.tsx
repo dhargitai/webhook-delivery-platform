@@ -27,6 +27,7 @@ import { cameraAxes, cameraPosition } from './camera-position.js';
 import { Barriers } from './barriers.js';
 import { Capsules } from './capsules.js';
 import { CircuitsContext } from './circuits-context.js';
+import { useClicksElsewhere } from './clicks-elsewhere.js';
 import { CurveCheck } from './curve-check.js';
 import { fitView } from './fit-view.js';
 import { FrameReadout, FrameTimer } from './frame-stats.js';
@@ -366,6 +367,7 @@ export function Scene({
   selected,
   canSelect,
   onSelect,
+  onElsewhere,
   highlighted,
   onReady,
   onLost,
@@ -377,9 +379,11 @@ export function Scene({
   pile: Pile;
   /** The id of the building that was chosen, if any. */
   selected: string | null;
+  /** Whether the scene listens for clicks at all. */
   canSelect: boolean;
-  /** With null for a click on none of them. */
-  onSelect: (id: string | null) => void;
+  onSelect: (id: string) => void;
+  /** A click that chose nothing. */
+  onElsewhere: () => void;
   /** The ids of what stands out, while the rest goes dark. Usually none. */
   highlighted: readonly string[];
   /** It has been drawn for the first time. */
@@ -392,6 +396,7 @@ export function Scene({
   const zoomedIn = useSyncExternalStore(visitor.subscribe, visitor.isZoomedIn);
   const area = useRef<HTMLDivElement>(null);
   useVisitorGestures(area, visitor);
+  const clicks = useClicksElsewhere(canSelect, onElsewhere);
   const isPointing = highlighted.length > 0;
 
   return (
@@ -407,6 +412,7 @@ export function Scene({
       <Leva collapsed hidden={!IS_DEV} />
       <div
         ref={area}
+        {...clicks}
         style={{
           // The names are in here too, and end where the canvas does.
           position: 'relative',
@@ -418,7 +424,7 @@ export function Scene({
           touchAction: zoomedIn ? 'none' : 'pan-x pan-y',
         }}
       >
-        <Canvas onPointerMissed={() => onSelect(null)}>
+        <Canvas>
           <Watch onReady={onReady} onLost={onLost} />
           <SceneCamera visitor={visitor} />
           <Lights dim={isPointing ? INTRO.dim : 1} />
