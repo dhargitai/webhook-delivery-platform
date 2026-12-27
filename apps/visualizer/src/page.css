@@ -3,7 +3,7 @@
  * tuning/palette.ts, and sizes that depend on nothing in the components.
  *
  * 700px is where the names in the scene get shorter, too: `narrowBelow` in
- * tuning/labels.ts.
+ * tuning/labels.ts. A phone held sideways has rules of its own, at the end.
  */
 
 /*
@@ -79,6 +79,28 @@
     display: revert;
   }
 
+  /*
+   * A square, or less in a short window, so that a card of the introduction fits
+   * below it: 290px is the top bar and a card, less what they overlap.
+   */
+  .scene-box {
+    height: clamp(66vw, 100svh - 290px, 100vw);
+  }
+
+  /* Up into the free corner of the scene, at the bottom left. */
+  .beside-scene {
+    position: relative;
+    top: auto;
+    right: auto;
+    margin-top: -40px;
+  }
+
+  /* Its button has to be in sight, and what it talks about too. */
+  .intro-card {
+    position: sticky;
+    bottom: 12px;
+  }
+
   /* The one corner of a small scene that is free. */
   .zoom-buttons {
     top: 0;
@@ -93,5 +115,34 @@
 
   .endpoint-rows.is-folded {
     display: none;
+  }
+}
+
+/*
+ * A phone held sideways: the scene takes all the height that the top bar leaves,
+ * and there is no room below it. So it moves over for what stands at its side.
+ */
+@media (max-height: 500px) and (min-aspect-ratio: 3/2) {
+  .only-wide {
+    display: none;
+  }
+
+  .scene-box {
+    height: min(82svh, 66vw);
+  }
+
+  .scene-box:has(~ .beside-scene) {
+    width: calc(100% - 292px);
+  }
+
+  .beside-scene {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    bottom: auto;
+    width: 280px;
+    max-height: calc(100% - 24px);
+    margin: 0;
+    overflow: auto;
   }
 }

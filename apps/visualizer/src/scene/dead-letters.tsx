@@ -17,6 +17,7 @@ import { CAPSULES } from '../tuning/capsules.js';
 import { LABELS } from '../tuning/labels.js';
 import { LAYOUT } from '../tuning/layout.js';
 import { PALETTE } from '../tuning/palette.js';
+import { hasSmallNames } from './labels.js';
 import { PlaybackContext } from './playback.js';
 import { SceneText } from './scene-text.js';
 import { useCalm } from './use-calm.js';
@@ -90,7 +91,7 @@ const FULL_SIZE = new Vector3(1, 1, 1);
  */
 export function DeadLetters({ pile }: { pile: Pile }) {
   const clock = useContext(PlaybackContext);
-  const narrow = useThree(({ size }) => size.width < LABELS.narrowBelow);
+  const narrow = useThree(({ size }) => hasSmallNames(size));
   const calm = useCalm();
   useEffect(() => {
     pile.fall = calm ? { ...FALL, ...CALM.pile } : FALL;

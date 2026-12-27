@@ -32,7 +32,7 @@ import { CurveCheck } from './curve-check.js';
 import { fitView } from './fit-view.js';
 import { FrameReadout, FrameTimer } from './frame-stats.js';
 import { Glass } from './glass.js';
-import { labelsOf } from './labels.js';
+import { hasSmallNames, labelsOf } from './labels.js';
 import { PlaybackContext, PlaybackDriver } from './playback.js';
 import { SceneText, TextLayerContext } from './scene-text.js';
 import { Selectable } from './selectable.js';
@@ -300,7 +300,7 @@ function Labels({
     // Times the size in `tuning/labels.ts`.
     labelSize: { value: 1, min: 0.5, max: 2, step: 0.05 },
   });
-  const narrow = useThree(({ size }) => size.width < LABELS.narrowBelow);
+  const narrow = useThree(({ size }) => hasSmallNames(size));
   if (!labels) return null;
 
   return LABEL_LIST.map(({ id, side, tenant, name, at }) => (

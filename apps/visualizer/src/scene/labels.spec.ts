@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { World } from '../simulator/world.js';
 import type { LayoutItem } from '../tuning/layout.js';
-import { labelsOf } from './labels.js';
+import { hasSmallNames, labelsOf } from './labels.js';
 
 const WORLD: World = {
   tenants: [
@@ -46,5 +46,14 @@ describe('labelsOf', () => {
         at: [3, 2, -5],
       },
     ]);
+  });
+});
+
+describe('hasSmallNames', () => {
+  it('is for a phone, however it is held', () => {
+    expect(hasSmallNames({ width: 390, height: 390 })).toBe(true);
+    expect(hasSmallNames({ width: 740, height: 285 })).toBe(true);
+    expect(hasSmallNames({ width: 768, height: 507 })).toBe(false);
+    expect(hasSmallNames({ width: 1424, height: 569 })).toBe(false);
   });
 });

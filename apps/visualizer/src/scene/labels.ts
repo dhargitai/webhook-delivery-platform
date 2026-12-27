@@ -1,4 +1,5 @@
 import type { World } from '../simulator/world.js';
+import { LABELS } from '../tuning/labels.js';
 import type { LayoutItem } from '../tuning/layout.js';
 import { add, type Vector } from './vector.js';
 
@@ -48,6 +49,17 @@ export function labelsOf(layout: readonly LayoutItem[], world: World): Label[] {
     }
     return labels;
   });
+}
+
+/** Whether the names have to be small and short on a canvas of this size. */
+export function hasSmallNames({
+  width,
+  height,
+}: {
+  width: number;
+  height: number;
+}): boolean {
+  return width < LABELS.narrowBelow || height < LABELS.lowBelow;
 }
 
 /** `back-office` as "Back office". */
