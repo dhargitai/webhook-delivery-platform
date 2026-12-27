@@ -4,6 +4,7 @@ import Link from '@mui/material/Link';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import type { ReactNode } from 'react';
+import { useRuntime } from '../runtime-context.js';
 
 /*
  * The About page's text. Every number comes from the README's measured
@@ -13,13 +14,13 @@ import type { ReactNode } from 'react';
 export const REPOSITORY_URL =
   'https://github.com/dhargitai/webhook-delivery-platform';
 
-/** The diagram pages the dashboard's image serves next to the app. */
+/** The diagram pages the dashboard's image serves next to the app, in its folder. */
 const ARCHITECTURE_PAGES = [
-  ['Project overview', '/architecture/index.html'],
-  ['System architecture', '/architecture/target-architecture.html'],
-  ['One event, from POST to receiver', '/architecture/event-path.html'],
-  ['Lifecycle of one delivery job', '/architecture/delivery-lifecycle.html'],
-  ['Circuit breaker of one endpoint', '/architecture/circuit-breaker.html'],
+  ['Project overview', 'architecture/index.html'],
+  ['System architecture', 'architecture/target-architecture.html'],
+  ['One event, from POST to receiver', 'architecture/event-path.html'],
+  ['Lifecycle of one delivery job', 'architecture/delivery-lifecycle.html'],
+  ['Circuit breaker of one endpoint', 'architecture/circuit-breaker.html'],
 ] as const;
 
 const STACK = [
@@ -241,12 +242,13 @@ export function TechStack() {
 }
 
 export function ReadMore() {
+  const { basePath } = useRuntime();
   return (
     <Section title="Read more">
       <Typography>Architecture diagrams, each an interactive page:</Typography>
       <Points
-        items={ARCHITECTURE_PAGES.map(([name, href]) => (
-          <OutLink key={href} href={href}>
+        items={ARCHITECTURE_PAGES.map(([name, page]) => (
+          <OutLink key={page} href={`${basePath}${page}`}>
             {name}
           </OutLink>
         ))}

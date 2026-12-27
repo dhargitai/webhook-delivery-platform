@@ -20,6 +20,7 @@ import {
   TechStack,
   TryIt,
 } from './about-content.js';
+import { useRuntime } from '../runtime-context.js';
 import { useContact } from './about-queries.js';
 
 interface AboutPageProps {
@@ -113,10 +114,11 @@ export function AboutPage({ signedIn, guest }: AboutPageProps) {
 
 /** The visualizer, a page of its own that the dashboard's image serves too. */
 function Visualization() {
+  const { basePath } = useRuntime();
   return (
     <Section title="3D Visualization">
       <LinkedPicture
-        href="/visualizer/"
+        href={`${basePath}visualizer/`}
         src={visualizerPreview}
         alt="A miniature post office at night: tubes lead from three senders through a sorting machine to six receivers, and one of them has a red lamp."
         caption="Click on the image to see in animated 3D how the platform works."
@@ -127,11 +129,12 @@ function Visualization() {
 
 /** The system at a glance; the full interactive diagram is a click away. */
 function Architecture() {
+  const { basePath } = useRuntime();
   return (
     <Section title="Architecture">
       <LinkedPicture
-        href="/architecture/target-architecture.html"
-        src="/system-overview.svg"
+        href={`${basePath}architecture/target-architecture.html`}
+        src={`${basePath}system-overview.svg`}
         alt="Diagram of the Webhook Delivery Platform: a SaaS product posts events to the public API, which stores each in a PostgreSQL outbox; a relay moves them to RabbitMQ, and delivery workers send signed requests to the customer endpoints, consulting Redis for the circuit breaker and limits, logging every attempt to MongoDB, and retrying failures. The dashboard reads the log live."
         caption="Click on the image to see the full architectural diagram."
       />

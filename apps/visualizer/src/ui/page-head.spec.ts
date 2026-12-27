@@ -25,7 +25,9 @@ describe('the head of the page', () => {
   it('gives the picture for links with its full address, and describes it', () => {
     // A relative one is ignored by those who fetch it.
     const address = page.querySelector('link[rel="canonical"]');
-    expect(address?.getAttribute('href')).toMatch(/^https:\/\/.*\/$/);
+    expect(address?.getAttribute('href')).toBe(
+      'https://dahar.dev/webhook-platform/visualizer/',
+    );
     expect(meta('og:url')).toBe(address?.getAttribute('href'));
     expect(meta('og:image')).toBe(`${meta('og:url')}preview.jpg`);
     expect(meta('og:image:alt')).toBeTruthy();

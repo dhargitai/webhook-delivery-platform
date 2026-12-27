@@ -20,6 +20,8 @@ import { createStore } from './store.js';
 
 interface RootProps {
   config: DashboardConfig;
+  /** Defaults to the one Vite built the dashboard for. */
+  basePath?: string;
   /** Defaults to the browser's; tests pass a fake. */
   fetch?: typeof globalThis.fetch;
   /** Defaults to Socket.IO's client; tests pass a fake. */
@@ -44,6 +46,7 @@ const theme = createTheme();
  */
 export function Root({
   config,
+  basePath = import.meta.env.BASE_URL,
   fetch = browserFetch,
   connectLive = socketIo,
   history,
@@ -53,6 +56,7 @@ export function Root({
 }: RootProps) {
   const [runtime] = useState(() => ({
     config,
+    basePath,
     fetch,
     connectLive,
     virtualizeGrids,
@@ -75,7 +79,7 @@ export function Root({
     );
   });
   const [router] = useState(() =>
-    createAppRouter(history ?? createBrowserHistory()),
+    createAppRouter(history ?? createBrowserHistory(), basePath),
   );
   return (
     <RuntimeContext value={runtime}>

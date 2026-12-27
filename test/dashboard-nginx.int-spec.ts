@@ -153,9 +153,18 @@ describe("the dashboard's nginx (integration)", () => {
     async (path) => {
       const res = await fetch(`${base}${path}?intro=0`, { redirect: 'manual' });
 
-      // Without a host: nginx knows neither the public name nor that it is https.
       expect(res.status).toBe(301);
-      expect(res.headers.get('location')).toBe('/visualizer/?intro=0');
+      const location = res.headers.get('location') ?? '';
+      // As a browser reads it: from the public address, which nginx never sees.
+      // The proxy takes the folder off before it passes a request on.
+      for (const site of [
+        'https://example.com',
+        'https://example.com/webhook-platform',
+      ]) {
+        expect(new URL(location, `${site}${path}`).href).toBe(
+          `${site}/visualizer/?intro=0`,
+        );
+      }
     },
   );
 

@@ -14,7 +14,10 @@ const VISUALIZER_DIR = fileURLToPath(
   new URL('../visualizer/dist', import.meta.url),
 );
 
-export default defineConfig({
+export default defineConfig(({ command, isPreview }) => ({
+  // The folder of its domain it is served from. The dev server has a port of its
+  // own, and is always at the root.
+  base: command === 'build' || isPreview ? process.env.BASE_PATH || '/' : '/',
   plugins: [
     react(),
     architecturePages(ARCHITECTURE_DIR),
@@ -35,4 +38,4 @@ export default defineConfig({
     // take several seconds on a loaded machine; a passing test waits no longer.
     testTimeout: 15_000,
   },
-});
+}));

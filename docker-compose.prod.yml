@@ -7,7 +7,7 @@
 #   IMAGE_TAG, POSTGRES_PASSWORD, RABBITMQ_PASSWORD (both URL-safe, e.g.
 #   `openssl rand -hex 24`), SECRETS_KEK_V1 (`openssl rand -base64 32`),
 #   DASHBOARD_JWT_SECRET and CHAOS_TOKEN (32+ characters each),
-#   DEMO_INVITE_CODES, DASHBOARD_ORIGIN (https://webhook-platform.<domain>).
+#   DEMO_INVITE_CODES, DASHBOARD_ORIGIN (https://<domain>, without the folder).
 name: wdp
 
 x-app: &app
