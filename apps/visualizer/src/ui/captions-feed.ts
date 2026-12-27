@@ -27,6 +27,8 @@ export function feedCaptions({
     }
   });
   const timer = setInterval(() => {
+    // Else it would tell of something that is not to be seen yet.
+    if (store.getState().isPaused) return;
     const caption = captions.read(performance.now());
     if (caption !== store.getState().caption) {
       store.dispatch(captionChanged(caption));

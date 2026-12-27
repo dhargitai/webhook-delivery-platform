@@ -7,7 +7,7 @@ const BUTTON: CSSProperties = {
   minWidth: 40,
   height: 40,
   padding: '0 10px',
-  border: `1px solid ${PALETTE.roof}`,
+  border: `1px solid ${PALETTE.controlEdge}`,
   borderRadius: 8,
   background: PALETTE.lamp,
   color: PALETTE.label,

@@ -152,4 +152,36 @@ describe('ChaosControls', () => {
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
     expect(rows?.className).toBe('endpoint-rows');
   });
+
+  it('pauses and plays with one button, but not during the introduction', () => {
+    const store = setUp();
+    press(screen.getByRole('button', { name: 'Pause' }));
+    expect(store.getState().isPaused).toBe(true);
+    press(screen.getByRole('button', { name: 'Play' }));
+    expect(store.getState().isPaused).toBe(false);
+    cleanup();
+
+    setUp({ intro: true });
+    const pause = screen.getByRole('button', { name: 'Pause' });
+    expect(pause.hasAttribute('disabled')).toBe(true);
+  });
+
+  it('gets the focus when the introduction is over, which had it', () => {
+    const store = setUp({ intro: true });
+    expect(document.activeElement).toBe(document.body);
+
+    act(() => {
+      store.dispatch(introSkipped());
+    });
+
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: 'Break something' }),
+    );
+  });
+
+  it('leaves the focus alone on a page without an introduction', () => {
+    setUp();
+
+    expect(document.activeElement).toBe(document.body);
+  });
 });

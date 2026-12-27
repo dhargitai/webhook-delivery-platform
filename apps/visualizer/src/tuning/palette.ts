@@ -41,6 +41,9 @@ export const PALETTE = {
   ground: '#3a3346',
   moon: '#eceffa',
 
+  /** Around a button of the page, light enough to see where it ends. */
+  controlEdge: '#66718a',
+
   label: '#d3d9e6',
   /** For the less important part of a label. */
   labelMuted: '#8f98ab',

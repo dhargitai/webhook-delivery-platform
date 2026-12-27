@@ -5,6 +5,7 @@ import { captionSlice } from './caption-slice.js';
 import { circuitsSlice } from './circuits-slice.js';
 import { FIRST_CARD, introSlice, NO_INTRO } from './intro-slice.js';
 import { numbersSlice } from './numbers-slice.js';
+import { pauseSlice } from './pause-slice.js';
 import { selectionSlice } from './selection-slice.js';
 import { type View, viewSlice } from './view-slice.js';
 
@@ -33,6 +34,7 @@ export function createStore({
       caption: captionSlice.reducer,
       intro: introSlice.reducer,
       view: viewSlice.reducer,
+      isPaused: pauseSlice.reducer,
     },
   });
 }

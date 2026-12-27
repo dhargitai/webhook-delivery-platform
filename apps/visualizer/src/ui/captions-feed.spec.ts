@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Captions } from '../playback/captions.js';
 import { allRepaired, somethingBroken } from './behaviours-slice.js';
 import { feedCaptions } from './captions-feed.js';
+import { pauseToggled } from './pause-slice.js';
 import { createStore } from './store.js';
 import { storyStarted } from './story-started.js';
 
@@ -52,6 +53,21 @@ describe('feedCaptions', () => {
     store.dispatch(storyStarted());
 
     expect(shown()).toBe('start');
+    feed.stop();
+  });
+
+  it('keeps the caption while the story is paused', () => {
+    const { store, captions, feed, shown } = setUp();
+    vi.advanceTimersByTime(1_200);
+    captions.circuit('bakery-accounts', 'open');
+    store.dispatch(pauseToggled());
+    vi.advanceTimersByTime(10_000);
+    expect(shown()).toBe('start');
+
+    store.dispatch(pauseToggled());
+    vi.advanceTimersByTime(200);
+
+    expect(shown()).toBe('opened');
     feed.stop();
   });
 });

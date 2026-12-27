@@ -7,6 +7,15 @@
  */
 
 /*
+ * Where the keyboard is. `:focus-visible` leaves it out after a click. The gap
+ * is there for the light buttons, which a light ring would else melt into.
+ */
+:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 3px;
+}
+
+/*
  * On a narrow screen the width is the limit: any higher would only leave empty
  * space above and below the scene.
  */

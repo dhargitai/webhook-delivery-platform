@@ -22,6 +22,7 @@ import { circuitShown } from './ui/circuits-slice.js';
 import { directIntro } from './ui/direct-intro.js';
 import { feedNumbers } from './ui/numbers-feed.js';
 import type { Stage } from './ui/page.js';
+import { pauseStory } from './ui/pause-story.js';
 import { SelectableScene } from './ui/selectable-scene.js';
 import { sendBehaviours } from './ui/send-behaviours.js';
 import type { UiStore } from './ui/store.js';
@@ -100,7 +101,13 @@ export function createStage(store: UiStore): Stage {
     numbers,
     captions,
     { reset: () => store.dispatch(storyStarted()) },
-  ].reduce(followStory, sendBehaviours(intro.open(openSimulatedSource), store));
+  ].reduce(
+    followStory,
+    sendBehaviours(
+      pauseStory(intro.open(openSimulatedSource), { store, playback }),
+      store,
+    ),
+  );
 
   const startSpeed = prefersReducedMotion() ? CALM.speed : 1;
   return {

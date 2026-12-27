@@ -14,7 +14,7 @@ const PANEL: CSSProperties = {
   boxSizing: 'border-box',
   minWidth: 280,
   padding: 16,
-  border: `1px solid ${PALETTE.roof}`,
+  border: `1px solid ${PALETTE.controlEdge}`,
   borderRadius: 8,
   background: PALETTE.night,
   color: PALETTE.label,
@@ -24,7 +24,7 @@ const PANEL: CSSProperties = {
 const CLOSE: CSSProperties = {
   height: 32,
   padding: '0 10px',
-  border: `1px solid ${PALETTE.roof}`,
+  border: `1px solid ${PALETTE.controlEdge}`,
   borderRadius: 6,
   background: 'transparent',
   color: PALETTE.label,

@@ -11,11 +11,11 @@ export interface CircuitLight {
   color?: string;
 }
 
-/** How a building shows its circuit, `now` ms into the viewer's clock. */
+/** How a building shows its circuit, `now` ms into the story. */
 export function circuitLight(
   state: CircuitState,
   now: number,
-  reducedMotion: boolean,
+  isSteady: boolean,
 ): CircuitLight {
   switch (state) {
     case 'closed':
@@ -25,7 +25,7 @@ export function circuitLight(
     case 'half_open': {
       // A cosine swings from 1 to -1 and back in one turn: here 1 to 0.
       const turn = (now / LAMP.blinkMs) * 2 * Math.PI;
-      const wave = reducedMotion ? 1 : (Math.cos(turn) + 1) / 2;
+      const wave = isSteady ? 1 : (Math.cos(turn) + 1) / 2;
       const share = LAMP.blinkLow + (1 - LAMP.blinkLow) * wave;
       return {
         windows: 0,

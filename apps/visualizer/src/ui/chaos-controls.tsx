@@ -1,4 +1,4 @@
-import { type CSSProperties, useState } from 'react';
+import { type CSSProperties, useEffect, useRef, useState } from 'react';
 import { useDispatch } from 'react-redux';
 import { CHAOS } from '../tuning/chaos.js';
 import { PALETTE } from '../tuning/palette.js';
@@ -9,6 +9,7 @@ import {
 } from './behaviours-slice.js';
 import { ENDPOINTS } from './endpoints.js';
 import { introConfirmed } from './intro-slice.js';
+import { pauseToggled } from './pause-slice.js';
 import { endpointSelected } from './selection-slice.js';
 import { useUiSelector } from './store.js';
 
@@ -31,9 +32,16 @@ const MAIN_BUTTON: CSSProperties = {
   cursor: 'pointer',
 };
 
+const PAUSE: CSSProperties = {
+  ...MAIN_BUTTON,
+  minWidth: 88,
+  border: `1px solid ${PALETTE.controlEdge}`,
+  background: 'transparent',
+  color: PALETTE.label,
+};
+
 const TOGGLE: CSSProperties = {
   height: 44,
-  marginLeft: 12,
   padding: 0,
   border: 0,
   background: 'none',
@@ -73,7 +81,20 @@ export function ChaosControls() {
     Object.values(behaviours).some((behaviour) => behaviour !== 'healthy'),
   );
 
+  const isPaused = useUiSelector((state) => state.isPaused);
   const introStep = useUiSelector(({ intro }) => intro.step);
+
+  // The cards of the introduction had the focus. When the last one goes, Tab
+  // would start again at the top of the page.
+  const main = useRef<HTMLButtonElement>(null);
+  const hadIntro = useRef(introStep !== null);
+  useEffect(() => {
+    if (hadIntro.current && introStep === null) {
+      main.current?.focus({ preventScroll: true });
+    }
+    hadIntro.current = introStep !== null;
+  }, [introStep]);
+
   // The last card says to break something, so there it can be done.
   const canBreak = introStep === null || introStep === 'traffic';
 
@@ -84,28 +105,39 @@ export function ChaosControls() {
 
   return (
     <section aria-label="Endpoints" style={SECTION}>
-      <button
-        type="button"
-        style={
-          canBreak
-            ? MAIN_BUTTON
-            : { ...MAIN_BUTTON, opacity: 0.3, cursor: 'default' }
-        }
-        disabled={!canBreak}
-        onClick={onMain}
-      >
-        {canBreak && isBroken ? 'Repair' : 'Break something'}
-      </button>
-      <button
-        type="button"
-        className="only-narrow"
-        aria-expanded={isOpen}
-        aria-controls="endpoint-rows"
-        style={TOGGLE}
-        onClick={() => setIsOpen(!isOpen)}
-      >
-        Choose what breaks
-      </button>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 12px' }}>
+        <button
+          ref={main}
+          type="button"
+          style={
+            canBreak
+              ? MAIN_BUTTON
+              : { ...MAIN_BUTTON, opacity: 0.3, cursor: 'default' }
+          }
+          disabled={!canBreak}
+          onClick={onMain}
+        >
+          {canBreak && isBroken ? 'Repair' : 'Break something'}
+        </button>
+        <button
+          type="button"
+          disabled={introStep !== null}
+          style={{ ...PAUSE, opacity: introStep === null ? 1 : 0.3 }}
+          onClick={() => dispatch(pauseToggled())}
+        >
+          {isPaused ? 'Play' : 'Pause'}
+        </button>
+        <button
+          type="button"
+          className="only-narrow"
+          aria-expanded={isOpen}
+          aria-controls="endpoint-rows"
+          style={TOGGLE}
+          onClick={() => setIsOpen(!isOpen)}
+        >
+          Choose what breaks
+        </button>
+      </div>
       <div
         id="endpoint-rows"
         className={isOpen ? 'endpoint-rows' : 'endpoint-rows is-folded'}
@@ -179,7 +211,7 @@ function EndpointRow({
             style={{
               height: 32,
               padding: '0 10px',
-              border: `1px solid ${PALETTE.roof}`,
+              border: `1px solid ${PALETTE.controlEdge}`,
               background: behaviour === chosen ? PALETTE.roof : 'transparent',
               color:
                 behaviour === chosen ? PALETTE.capsuleTest : PALETTE.labelMuted,

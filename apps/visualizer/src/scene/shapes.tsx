@@ -265,15 +265,18 @@ function Building({ id, size: [w, h, d], glow }: ShapeProps) {
   });
   const calm = useCalm();
   const circuits = useContext(CircuitsContext);
+  const playback = useContext(PlaybackContext);
   const leftWindow = useRef<MeshStandardMaterial>(null);
   const rightWindow = useRef<MeshStandardMaterial>(null);
   const lamp = useRef<MeshStandardMaterial>(null);
 
   // Runs before every frame, about 60 times a second. It changes the materials
   // themselves, so React has nothing to render.
-  useFrame(({ clock }, seconds) => {
-    const now = clock.elapsedTime * 1_000;
-    const light = circuitLight(circuits.at(id), now, calm);
+  useFrame((_, seconds) => {
+    // By the story's clock, so that a pause stops the blinking as well. It stops
+    // lit: caught at its darkest, the lamp would seem to be off.
+    const isSteady = calm || playback.isHeld;
+    const light = circuitLight(circuits.at(id), playback.now, isSteady);
     const fade = (material: MeshStandardMaterial | null, glow: number) => {
       if (material === null) return;
       material.emissiveIntensity = MathUtils.damp(
