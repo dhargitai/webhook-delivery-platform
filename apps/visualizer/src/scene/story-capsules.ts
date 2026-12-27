@@ -61,6 +61,13 @@ export class StoryCapsules
   private readonly slots: Slots;
   private readonly journeys: Journeys;
   private changed = false;
+  /** Of each capsule that has a place, by key: which one, and what it does. */
+  private readonly drawnByKey = new Map<
+    string,
+    { slot: number; leg: CapsuleLeg }
+  >();
+  /** The key of the one that stands out, if there is one. */
+  chosen: string | null = null;
 
   /** `capacity` is the most capsules that are drawn at once. */
   constructor(
@@ -109,6 +116,7 @@ export class StoryCapsules
   reset(): void {
     this.journeys.reset();
     this.slots.reset();
+    this.drawnByKey.clear();
     this.changed = true;
   }
 
@@ -122,6 +130,17 @@ export class StoryCapsules
   /** Who is on the way to the barrier of a building, `now` in s. */
   traffic(endpointId: string, now: number): Traffic {
     return this.journeys.traffic(endpointId, now * 1_000);
+  }
+
+  /** The place of the chosen one. It is given on as soon as a capsule is gone. */
+  get chosenSlot(): number | undefined {
+    return this.chosen === null ? undefined : this.slots.slotOf(this.chosen);
+  }
+
+  /** What each capsule that has a place does now. */
+  *drawnLegs(): Iterable<{ key: string; slot: number; leg: CapsuleLeg }> {
+    for (const [key, { slot, leg }] of this.drawnByKey)
+      yield { key, slot, leg };
   }
 
   get count(): number {
@@ -149,6 +168,7 @@ export class StoryCapsules
     const slot = this.slots.take(key);
     const row = ROWS.get(tube);
     if (slot === undefined || row === undefined) return;
+    this.drawnByKey.set(key, { slot, leg });
     const code = legCode({ rest: MANNERS[kind], lanes: LANES.get(tube) ?? 1 });
     this.spans.set([from, to], slot * SPAN_STRIDE);
     this.styles.set(
@@ -170,6 +190,7 @@ export class StoryCapsules
   end(key: string): void {
     this.audience.end(key);
     const slot = this.slots.release(key);
+    this.drawnByKey.delete(key);
     // The place is still drawn, as long as there are others after it.
     if (slot !== undefined) this.write(slot, EMPTY);
   }

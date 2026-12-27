@@ -22,6 +22,7 @@ import { LEG_STRIDE, POSE_ON_LEG } from '../engine/leg-shader.js';
 import { BARRIER } from '../tuning/barrier.js';
 import { CAPSULES } from '../tuning/capsules.js';
 import { PALETTE } from '../tuning/palette.js';
+import { SELECTION } from '../tuning/selection.js';
 import { PlaybackContext } from './playback.js';
 import type { CurveTexture } from './use-curve-texture.js';
 
@@ -42,6 +43,12 @@ const DECLARATIONS = /* glsl */ `
   // How far a capsule tilts, as a slope, and how fast.
   uniform float uWobble;
   uniform float uWobbleSpeed;
+  // The place of the chosen capsule, or -1, and the light of it and of the others.
+  uniform int uChosen;
+  uniform float uChosenGlow;
+  uniform float uChosenSize;
+  uniform float uOthersDim;
+  varying float vAttention;
   uniform vec3 uColors[${STATUSES.length}];
   varying vec3 vColorOfStatus;
   varying float vBrightness;
@@ -84,6 +91,9 @@ const TURN_NORMAL = /* glsl */ `
   vec3 objectNormal = turned(normal, direction);
   vColorOfStatus = uColors[int(aStyle.x)];
   vBrightness = aStyle.y;
+  // Which copy of the shape this is, counted by the GPU: its place in the lists.
+  vAttention = uChosen < 0 ? 1.0
+    : gl_InstanceID == uChosen ? uChosenGlow : uOthersDim;
 `;
 
 /**
@@ -93,7 +103,7 @@ const TURN_NORMAL = /* glsl */ `
  */
 const MOVE = /* glsl */ `
   vec3 transformed =
-    turned(position * pose.scale, direction)
+    turned(position * pose.scale * (gl_InstanceID == uChosen ? uChosenSize : 1.0), direction)
     + pose.position + aOffset * uSpread;
 `;
 
@@ -104,6 +114,9 @@ const DRAW_BANDS = /* glsl */ `
   bool marked = band > 0.0 && band < floor(vFailures + 0.5) && fract(band) < ${BANDS.width};
   float ink = marked ? ${BANDS.ink} : 1.0;
 `;
+
+/** For the same reason, a line through the origin would hit one that is not there. */
+const NOTHING_HIT = () => null;
 
 const newUniforms = () => ({
   uLength: { value: 1 },
@@ -119,6 +132,10 @@ const newUniforms = () => ({
   uMerge: { value: 0 },
   uTurn: { value: BARRIER.turn },
   uSpread: { value: 0 },
+  uChosen: { value: -1 },
+  uChosenGlow: { value: SELECTION.capsuleGlow },
+  uChosenSize: { value: SELECTION.capsuleSize },
+  uOthersDim: { value: SELECTION.othersDim },
   uWobble: { value: 0 },
   uWobbleSpeed: { value: 0 },
 });
@@ -214,18 +231,18 @@ export function ShaderCapsules({
       shader.fragmentShader = shader.fragmentShader
         .replace(
           'void main() {',
-          `varying vec3 vColorOfStatus; varying float vBrightness;
+          `varying vec3 vColorOfStatus; varying float vBrightness; varying float vAttention;
            varying float vAlong; varying float vFailures; void main() {${DRAW_BANDS}`,
         )
         .replace(
           '#include <color_fragment>',
-          'diffuseColor.rgb *= vColorOfStatus * vBrightness * ink;',
+          'diffuseColor.rgb *= vColorOfStatus * vBrightness * ink * min(1.0, vAttention);',
         )
         .replace(
           '#include <emissivemap_fragment>',
           // Only what is brighter than usual glows more. A dark one of the crowd
           // keeps its glow, or it would be lost.
-          'totalEmissiveRadiance *= vColorOfStatus * ink * max(1.0, vBrightness);',
+          'totalEmissiveRadiance *= vColorOfStatus * ink * max(1.0, vBrightness) * vAttention;',
         );
     },
   );
@@ -240,6 +257,7 @@ export function ShaderCapsules({
     }
     geometry.instanceCount = source.count;
     uniforms.uTime.value = now;
+    uniforms.uChosen.value = source.chosenSlot ?? -1;
     uniforms.uLength.value = size * CAPSULES.length;
     uniforms.uCurves.value = curves.points;
     uniforms.uDirections.value = curves.directions;
@@ -256,7 +274,7 @@ export function ShaderCapsules({
   return (
     // Three.js believes that they are all at the origin, and would skip them
     // whenever that is out of view.
-    <mesh geometry={geometry} frustumCulled={false}>
+    <mesh geometry={geometry} frustumCulled={false} raycast={NOTHING_HIT}>
       {/* White, so that the colour of a capsule is only its own. */}
       <meshStandardMaterial
         color="white"

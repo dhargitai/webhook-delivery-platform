@@ -24,6 +24,7 @@ import { feedNumbers } from './ui/numbers-feed.js';
 import type { Stage } from './ui/page.js';
 import { pauseStory } from './ui/pause-story.js';
 import { SelectableScene } from './ui/selectable-scene.js';
+import { capsuleGone, chosenId } from './ui/selection-slice.js';
 import { sendBehaviours } from './ui/send-behaviours.js';
 import type { UiStore } from './ui/store.js';
 import { StoryApp } from './ui/story-app.js';
@@ -81,10 +82,17 @@ export function createStage(store: UiStore): Stage {
         captions.begin(key, leg);
         intro.begin(key, leg);
       },
-      end: (key) => numbers.end(key),
+      end: (key) => {
+        numbers.end(key);
+        // Only of this one does the store hear.
+        if (key === story.chosen) store.dispatch(capsuleGone(key));
+      },
     },
   );
   story.hide(intro.hides);
+  store.subscribe(() => {
+    story.chosen = chosenId(store.getState().selection, 'capsule');
+  });
   feedCaptions({ store, captions, everyMs: CAPTIONS.everyMs });
   feedNumbers({
     store,

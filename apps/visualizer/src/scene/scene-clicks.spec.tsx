@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { useClicksElsewhere } from './clicks-elsewhere.js';
+import { type Click, useSceneClicks } from './scene-clicks.js';
 import { selectOnClick } from './select-on-click.js';
 
 afterEach(cleanup);
@@ -9,15 +9,20 @@ afterEach(cleanup);
 function Area({
   isEnabled = true,
   onSelect = () => {},
+  onFirst = () => false,
   onElsewhere,
 }: {
   isEnabled?: boolean;
   onSelect?: (id: string) => void;
+  onFirst?: (click: Click) => boolean;
   onElsewhere: () => void;
 }) {
   const select = selectOnClick('kitchen', onSelect);
   return (
-    <div data-testid="area" {...useClicksElsewhere(isEnabled, onElsewhere)}>
+    <div
+      data-testid="area"
+      {...useSceneClicks({ isEnabled, onFirst, onElsewhere })}
+    >
       <div
         data-testid="building"
         onClick={({ nativeEvent }) =>
@@ -36,7 +41,7 @@ function click(id: string, moved = 0) {
   fireEvent.click(element, { clientX: 100 + moved, clientY: 50 });
 }
 
-describe('useClicksElsewhere', () => {
+describe('useSceneClicks', () => {
   it('hears a click that hit no building, and not one that did', () => {
     const onElsewhere = vi.fn();
     const onSelect = vi.fn();
@@ -79,5 +84,33 @@ describe('useClicksElsewhere', () => {
     click('area');
 
     expect(onElsewhere).not.toHaveBeenCalled();
+  });
+
+  it('lets a capsule in front of a building take the click', () => {
+    const heard = { onSelect: vi.fn(), onElsewhere: vi.fn() };
+    const onFirst = vi.fn(() => true);
+    render(<Area {...heard} onFirst={onFirst} />);
+
+    click('building');
+    click('area');
+
+    expect(onFirst).toHaveBeenCalledTimes(2);
+    expect(onFirst).toHaveBeenCalledWith({ x: 100, y: 50, isTouch: false });
+    expect(heard.onSelect).not.toHaveBeenCalled();
+    expect(heard.onElsewhere).not.toHaveBeenCalled();
+  });
+
+  it('asks for no capsule after a drag, or while it is off', () => {
+    const onFirst = vi.fn(() => true);
+    const { rerender } = render(
+      <Area onFirst={onFirst} onElsewhere={() => {}} />,
+    );
+    click('area', 40);
+    rerender(
+      <Area isEnabled={false} onFirst={onFirst} onElsewhere={() => {}} />,
+    );
+    click('area');
+
+    expect(onFirst).not.toHaveBeenCalled();
   });
 });

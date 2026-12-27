@@ -2,6 +2,7 @@ import { Line, OrthographicCamera } from '@react-three/drei';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Leva, useControls } from 'leva';
 import {
+  type RefObject,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -27,13 +28,13 @@ import { cameraAxes, cameraPosition } from './camera-position.js';
 import { Barriers } from './barriers.js';
 import { Capsules } from './capsules.js';
 import { CircuitsContext } from './circuits-context.js';
-import { useClicksElsewhere } from './clicks-elsewhere.js';
 import { CurveCheck } from './curve-check.js';
 import { fitView } from './fit-view.js';
 import { FrameReadout, FrameTimer } from './frame-stats.js';
 import { Glass } from './glass.js';
 import { hasSmallNames, labelsOf } from './labels.js';
 import { PlaybackContext, PlaybackDriver } from './playback.js';
+import { useSceneClicks } from './scene-clicks.js';
 import { SceneText, TextLayerContext } from './scene-text.js';
 import { Selectable } from './selectable.js';
 import { SHAPES } from './shapes.js';
@@ -45,6 +46,7 @@ import type { StoryCapsules } from './story-capsules.js';
 import { HANDLE_CONTROL, TUBE_LIST } from './tube-list.js';
 import type { Tube } from './tubes.js';
 import { add, scale } from './vector.js';
+import type { PickAt } from './use-capsule-picker.js';
 import { useCurveTexture } from './use-curve-texture.js';
 import { useVisitorGestures } from './visitor-gestures.js';
 import { VisitorView } from './visitor-view.js';
@@ -272,11 +274,17 @@ function GlassTube({
 }
 
 /** All that goes through the tubes, by way of one texture with their paths. */
-function Traffic({ story }: { story: StoryCapsules }) {
+function Traffic({
+  story,
+  pickAt,
+}: {
+  story: StoryCapsules;
+  pickAt: RefObject<PickAt>;
+}) {
   const curves = useCurveTexture();
   return (
     <>
-      <Capsules story={story} curves={curves} />
+      <Capsules story={story} curves={curves} pickAt={pickAt} />
       {IS_DEV && <CurveCheck curves={curves} />}
     </>
   );
@@ -366,7 +374,9 @@ export function Scene({
   pile,
   selected,
   canSelect,
+  isPaused,
   onSelect,
+  onSelectCapsule,
   onElsewhere,
   highlighted,
   onReady,
@@ -381,7 +391,11 @@ export function Scene({
   selected: string | null;
   /** Whether the scene listens for clicks at all. */
   canSelect: boolean;
+  /** Only then can a capsule be hit. */
+  isPaused: boolean;
   onSelect: (id: string) => void;
+  /** With its `capsuleKey`. */
+  onSelectCapsule: (key: string) => void;
   /** A click that chose nothing. */
   onElsewhere: () => void;
   /** The ids of what stands out, while the rest goes dark. Usually none. */
@@ -396,7 +410,16 @@ export function Scene({
   const zoomedIn = useSyncExternalStore(visitor.subscribe, visitor.isZoomedIn);
   const area = useRef<HTMLDivElement>(null);
   useVisitorGestures(area, visitor);
-  const clicks = useClicksElsewhere(canSelect, onElsewhere);
+  const pickAt = useRef<PickAt>(() => null);
+  const clicks = useSceneClicks({
+    isEnabled: canSelect,
+    onFirst: (click) => {
+      const key = isPaused ? pickAt.current(click) : null;
+      if (key !== null) onSelectCapsule(key);
+      return key !== null;
+    },
+    onElsewhere,
+  });
   const isPointing = highlighted.length > 0;
 
   return (
@@ -434,7 +457,7 @@ export function Scene({
             <Labels highlighted={isPointing ? highlighted : undefined} />
             <PlaybackContext value={playback}>
               <PlaybackDriver />
-              <Traffic story={story} />
+              <Traffic story={story} pickAt={pickAt} />
               <CircuitsContext value={circuits}>
                 <Barriers story={story} />
                 <DeadLetters pile={pile} />

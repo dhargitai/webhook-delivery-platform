@@ -4,7 +4,7 @@ import { NO_NUMBERS, type Numbers } from '../playback/story-numbers.js';
 import { PALETTE } from '../tuning/palette.js';
 import { ENDPOINTS } from './endpoints.js';
 import { latencyText, rateText, shareText } from './number-text.js';
-import { selectionCleared } from './selection-slice.js';
+import { chosenId, selectionCleared } from './selection-slice.js';
 import { Stat } from './stat.js';
 import { type UiState, useUiSelector } from './store.js';
 
@@ -34,7 +34,9 @@ const CLOSE: CSSProperties = {
 
 /** The details of the chosen endpoint, over the scene. */
 export function EndpointPanel() {
-  const selected = useUiSelector(({ selection }) => selection);
+  const selected = useUiSelector(({ selection }) =>
+    chosenId(selection, 'endpoint'),
+  );
   const endpoint = ENDPOINTS.find(({ id }) => id === selected);
   return endpoint === undefined ? null : <Details {...endpoint} />;
 }

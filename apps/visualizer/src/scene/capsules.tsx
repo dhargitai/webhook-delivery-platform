@@ -1,6 +1,7 @@
 import { useFrame } from '@react-three/fiber';
 import { useControls } from 'leva';
 import {
+  type RefObject,
   useContext,
   useEffect,
   useLayoutEffect,
@@ -31,6 +32,7 @@ import type { StoryCapsules } from './story-capsules.js';
 import { storyRoutes } from './story-routes.js';
 import { HANDLE_CONTROL } from './tube-list.js';
 import { useCalm } from './use-calm.js';
+import { type PickAt, useCapsulePicker } from './use-capsule-picker.js';
 import type { CurveTexture } from './use-curve-texture.js';
 import { CROWD_WAYS, legsOf, type Way } from './ways.js';
 
@@ -88,9 +90,12 @@ function forShader(
 export function Capsules({
   story,
   curves,
+  pickAt,
 }: {
   story: StoryCapsules;
   curves: CurveTexture;
+  /** Gets the function that finds the capsule at a click. */
+  pickAt: RefObject<PickAt>;
 }) {
   const controls = useControls('Capsule', {
     // Not 0, at which a trip would never end.
@@ -123,6 +128,15 @@ export function Capsules({
   } = calm ? { ...controls, ...CALM.capsule } : controls;
   // The tubes' own control, so that the capsules keep to their path.
   const { handle } = useControls('Tubes', HANDLE_CONTROL);
+  useCapsulePicker(pickAt, story, {
+    size,
+    handle,
+    pull,
+    kick,
+    lane,
+    spot,
+    merge,
+  });
   const { crowd, method, spread } = useControls('Stress', {
     crowd: { value: CROWD_START.crowd, min: 0, max: CROWD_MAX, step: 100 },
     method: { value: CROWD_START.method, options: [...METHODS] },
