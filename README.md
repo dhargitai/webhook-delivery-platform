@@ -117,6 +117,7 @@ apps/
   worker/           @wdp/worker: the delivery worker: consumes the lanes, limits calls per endpoint, signs and POSTs each job, logs each attempt; also GET /status
   gateway/          @wdp/gateway: the dashboard gateway: GET /status, and Socket.IO behind the dashboard token
   dashboard/        @wdp/dashboard: the React dashboard (Vite): sign-in, the live connection, endpoint and subscription management with each endpoint's circuit, and the delivery log with its live updates and replays
+  visualizer/       @wdp/visualizer: a public 3D view of simulated deliveries (Vite), served at /visualizer/ from the dashboard's image
   mock-receiver/    @wdp/mock-receiver: a customer endpoint stand-in with configurable failures, latency and hangs
   ops/              @wdp/ops: the db:migrate and db:seed commands
 libs/
@@ -142,7 +143,7 @@ tsconfig.json       root typecheck over apps/ and libs/
 
 `@wdp/messaging` holds the RabbitMQ layer (topology including the retry tier and delay queues, confirmed publisher, consumer, message contracts); `@wdp/observability` holds the correlation fields every log line about an event or a delivery carries, and the delivery metrics. `@wdp/common` holds the Nest modules that open, log and close the connections the services share, and is the only library that imports Nest.
 
-`migrations/` holds the SQL schema. `apps/dashboard` is a browser app: it has a tsconfig of its own (bundler resolution, DOM libraries), imports no `@wdp/*` library, and its specs run in a jsdom Vitest project of their own.
+`migrations/` holds the SQL schema. `apps/dashboard` and `apps/visualizer` are browser apps: each has a tsconfig of its own (bundler resolution, DOM libraries), and has its specs run in a jsdom Vitest project of their own. The dashboard imports no `@wdp/*` library. The visualizer imports only `@wdp/core/retry-policy`, an entry point of its own because the rest of `@wdp/core` needs Node.
 
 ### How workspace libraries resolve
 

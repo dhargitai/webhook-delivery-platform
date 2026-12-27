@@ -10,6 +10,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./retry-policy": {
+      "types": "./dist/retry-policy.d.ts",
+      "default": "./dist/retry-policy.js"
     }
   },
   "scripts": {

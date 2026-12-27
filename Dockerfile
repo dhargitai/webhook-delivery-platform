@@ -29,6 +29,7 @@ COPY apps/ops/package.json apps/ops/
 COPY apps/worker/package.json apps/worker/
 COPY apps/gateway/package.json apps/gateway/
 COPY apps/dashboard/package.json apps/dashboard/
+COPY apps/visualizer/package.json apps/visualizer/
 RUN bun install --frozen-lockfile
 
 COPY tsconfig.base.json tsconfig.json ./
@@ -72,6 +73,8 @@ COPY apps/dashboard/nginx.conf /etc/nginx/conf.d/default.conf
 # CLARITY_PROJECT_ID is set.
 COPY --chmod=755 apps/dashboard/clarity.sh /docker-entrypoint.d/40-clarity.sh
 COPY --from=dashboard-build /app/apps/dashboard/dist /usr/share/nginx/html
+# The visualizer, a page of its own at /visualizer/. The build stage made it.
+COPY --from=dashboard-build /app/apps/visualizer/dist /usr/share/nginx/html/visualizer
 # The diagram pages the About page links to, as committed.
 COPY docs/architecture /usr/share/nginx/html/architecture
 

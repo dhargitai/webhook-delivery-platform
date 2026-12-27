@@ -25,6 +25,7 @@
       "@wdp/demo": ["./libs/demo/src/index.ts"],
       "@wdp/common": ["./libs/common/src/index.ts"],
       "@wdp/core/testing": ["./libs/core/src/testing/index.ts"],
+      "@wdp/core/retry-policy": ["./libs/core/src/retry-policy.ts"],
       "@wdp/core": ["./libs/core/src/index.ts"],
       "@wdp/messaging/testing": ["./libs/messaging/src/testing/index.ts"],
       "@wdp/messaging": ["./libs/messaging/src/index.ts"],

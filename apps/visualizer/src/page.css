@@ -1,0 +1,84 @@
+/*
+ * What inline styles cannot do: rules for a narrow screen. Colours stay in
+ * tuning/palette.ts, and sizes that depend on nothing in the components.
+ *
+ * 700px is where the names in the scene get shorter, too: `narrowBelow` in
+ * tuning/labels.ts.
+ */
+
+/*
+ * Where the keyboard is. `:focus-visible` leaves it out after a click. The gap
+ * is there for the light buttons, which a light ring would else melt into.
+ */
+:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 3px;
+}
+
+/*
+ * On a narrow screen the width is the limit: any higher would only leave empty
+ * space above and below the scene.
+ */
+.scene-box {
+  position: relative;
+  height: min(70vh, 66vw);
+}
+
+/* What stands at the side of the scene, over it. */
+.beside-scene {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  max-width: 320px;
+}
+
+.zoom-buttons {
+  position: absolute;
+  bottom: 12px;
+  left: 12px;
+}
+
+.only-narrow {
+  display: none;
+}
+
+.endpoint-rows {
+  display: grid;
+}
+
+/*
+ * Too little room at the side, on a tablet or in a high window: there a card
+ * would cover what it talks about. So it goes below the scene, which leaves room
+ * for it on the screen.
+ */
+@media (max-width: 1000px), (max-aspect-ratio: 3/2) {
+  .scene-box {
+    height: min(50vh, 66vw);
+  }
+
+  .beside-scene {
+    position: static;
+    max-width: 640px;
+    margin: 0 12px;
+  }
+}
+
+@media (max-width: 700px) {
+  .only-wide {
+    display: none;
+  }
+
+  .only-narrow {
+    display: revert;
+  }
+
+  /* The one corner of a small scene that is free. */
+  .zoom-buttons {
+    top: 0;
+    bottom: auto;
+  }
+
+  .endpoint-rows.is-folded {
+    display: none;
+  }
+}
