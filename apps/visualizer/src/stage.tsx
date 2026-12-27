@@ -1,3 +1,4 @@
+import { CapsuleHistories } from './playback/capsule-histories.js';
 import { Captions } from './playback/captions.js';
 import { PlaybackClock } from './playback/playback-clock.js';
 import { ShownCircuits } from './playback/shown-circuits.js';
@@ -16,7 +17,9 @@ import { CAPTIONS } from './tuning/captions.js';
 import { IS_DEV } from './tuning/dev.js';
 import { INTRO } from './tuning/intro.js';
 import { NUMBERS } from './tuning/numbers.js';
+import { SELECTION } from './tuning/selection.js';
 import { TUBES } from './tuning/tubes.js';
+import { feedCapsule } from './ui/capsule-feed.js';
 import { feedCaptions } from './ui/captions-feed.js';
 import { circuitShown } from './ui/circuits-slice.js';
 import { directIntro } from './ui/direct-intro.js';
@@ -24,6 +27,7 @@ import { feedNumbers } from './ui/numbers-feed.js';
 import type { Stage } from './ui/page.js';
 import { pauseStory } from './ui/pause-story.js';
 import { SelectableScene } from './ui/selectable-scene.js';
+import { chosenId } from './ui/selection-slice.js';
 import { sendBehaviours } from './ui/send-behaviours.js';
 import type { UiStore } from './ui/store.js';
 import { StoryApp } from './ui/story-app.js';
@@ -47,6 +51,7 @@ export function createStage(store: UiStore): Stage {
   const hatches = new Hatches();
   const pile = newPile();
   const numbers = new StoryNumbers(NUMBERS.windowMs);
+  const histories = new CapsuleHistories();
   const intro = directIntro({
     store,
     captions,
@@ -81,10 +86,17 @@ export function createStage(store: UiStore): Stage {
         captions.begin(key, leg);
         intro.begin(key, leg);
       },
-      end: (key) => numbers.end(key),
+      reached: (key, event) => histories.reached(key, event),
+      end: (key) => {
+        numbers.end(key);
+        histories.end(key);
+      },
     },
   );
   story.hide(intro.hides);
+  store.subscribe(() => {
+    story.chosen = chosenId(store.getState().selection, 'capsule');
+  });
   feedCaptions({ store, captions, everyMs: CAPTIONS.everyMs });
   feedNumbers({
     store,
@@ -92,6 +104,7 @@ export function createStage(store: UiStore): Stage {
     playback,
     everyMs: NUMBERS.refreshMs,
   });
+  feedCapsule({ store, histories, playback, everyMs: SELECTION.refreshMs });
   const openStory = [
     circuits,
     playback,
@@ -100,6 +113,7 @@ export function createStage(store: UiStore): Stage {
     pile,
     numbers,
     captions,
+    histories,
     { reset: () => store.dispatch(storyStarted()) },
   ].reduce(
     followStory,

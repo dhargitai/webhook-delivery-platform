@@ -2,6 +2,7 @@ import { Line, OrthographicCamera } from '@react-three/drei';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Leva, useControls } from 'leva';
 import {
+  type RefObject,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -31,8 +32,9 @@ import { CurveCheck } from './curve-check.js';
 import { fitView } from './fit-view.js';
 import { FrameReadout, FrameTimer } from './frame-stats.js';
 import { Glass } from './glass.js';
-import { labelsOf } from './labels.js';
+import { hasSmallNames, labelsOf } from './labels.js';
 import { PlaybackContext, PlaybackDriver } from './playback.js';
+import { useSceneClicks } from './scene-clicks.js';
 import { SceneText, TextLayerContext } from './scene-text.js';
 import { Selectable } from './selectable.js';
 import { SHAPES } from './shapes.js';
@@ -44,6 +46,7 @@ import type { StoryCapsules } from './story-capsules.js';
 import { HANDLE_CONTROL, TUBE_LIST } from './tube-list.js';
 import type { Tube } from './tubes.js';
 import { add, scale } from './vector.js';
+import type { PickAt } from './use-capsule-picker.js';
 import { useCurveTexture } from './use-curve-texture.js';
 import { useVisitorGestures } from './visitor-gestures.js';
 import { VisitorView } from './visitor-view.js';
@@ -271,11 +274,17 @@ function GlassTube({
 }
 
 /** All that goes through the tubes, by way of one texture with their paths. */
-function Traffic({ story }: { story: StoryCapsules }) {
+function Traffic({
+  story,
+  pickAt,
+}: {
+  story: StoryCapsules;
+  pickAt: RefObject<PickAt>;
+}) {
   const curves = useCurveTexture();
   return (
     <>
-      <Capsules story={story} curves={curves} />
+      <Capsules story={story} curves={curves} pickAt={pickAt} />
       {IS_DEV && <CurveCheck curves={curves} />}
     </>
   );
@@ -299,7 +308,7 @@ function Labels({
     // Times the size in `tuning/labels.ts`.
     labelSize: { value: 1, min: 0.5, max: 2, step: 0.05 },
   });
-  const narrow = useThree(({ size }) => size.width < LABELS.narrowBelow);
+  const narrow = useThree(({ size }) => hasSmallNames(size));
   if (!labels) return null;
 
   return LABEL_LIST.map(({ id, side, tenant, name, at }) => (
@@ -365,7 +374,10 @@ export function Scene({
   pile,
   selected,
   canSelect,
+  isPaused,
   onSelect,
+  onSelectCapsule,
+  onElsewhere,
   highlighted,
   onReady,
   onLost,
@@ -377,9 +389,15 @@ export function Scene({
   pile: Pile;
   /** The id of the building that was chosen, if any. */
   selected: string | null;
+  /** Whether the scene listens for clicks at all. */
   canSelect: boolean;
-  /** With null for a click on none of them. */
-  onSelect: (id: string | null) => void;
+  /** Only then can a capsule be hit. */
+  isPaused: boolean;
+  onSelect: (id: string) => void;
+  /** With its `capsuleKey`. */
+  onSelectCapsule: (key: string) => void;
+  /** A click that chose nothing. */
+  onElsewhere: () => void;
   /** The ids of what stands out, while the rest goes dark. Usually none. */
   highlighted: readonly string[];
   /** It has been drawn for the first time. */
@@ -392,6 +410,16 @@ export function Scene({
   const zoomedIn = useSyncExternalStore(visitor.subscribe, visitor.isZoomedIn);
   const area = useRef<HTMLDivElement>(null);
   useVisitorGestures(area, visitor);
+  const pickAt = useRef<PickAt>(() => null);
+  const clicks = useSceneClicks({
+    isEnabled: canSelect,
+    onFirst: (click) => {
+      const key = isPaused ? pickAt.current(click) : null;
+      if (key !== null) onSelectCapsule(key);
+      return key !== null;
+    },
+    onElsewhere,
+  });
   const isPointing = highlighted.length > 0;
 
   return (
@@ -407,6 +435,7 @@ export function Scene({
       <Leva collapsed hidden={!IS_DEV} />
       <div
         ref={area}
+        {...clicks}
         style={{
           // The names are in here too, and end where the canvas does.
           position: 'relative',
@@ -418,7 +447,7 @@ export function Scene({
           touchAction: zoomedIn ? 'none' : 'pan-x pan-y',
         }}
       >
-        <Canvas onPointerMissed={() => onSelect(null)}>
+        <Canvas>
           <Watch onReady={onReady} onLost={onLost} />
           <SceneCamera visitor={visitor} />
           <Lights dim={isPointing ? INTRO.dim : 1} />
@@ -428,7 +457,7 @@ export function Scene({
             <Labels highlighted={isPointing ? highlighted : undefined} />
             <PlaybackContext value={playback}>
               <PlaybackDriver />
-              <Traffic story={story} />
+              <Traffic story={story} pickAt={pickAt} />
               <CircuitsContext value={circuits}>
                 <Barriers story={story} />
                 <DeadLetters pile={pile} />

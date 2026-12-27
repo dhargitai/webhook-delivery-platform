@@ -2,7 +2,12 @@ import type { ComponentProps } from 'react';
 import { useDispatch } from 'react-redux';
 import { Scene } from '../scene/scene.js';
 import { CARDS } from './intro-card.js';
-import { endpointSelected, selectionCleared } from './selection-slice.js';
+import {
+  capsuleSelected,
+  chosenId,
+  elsewhereClicked,
+  endpointSelected,
+} from './selection-slice.js';
 import { useUiSelector } from './store.js';
 import { sceneFailed, sceneReady } from './view-slice.js';
 
@@ -12,11 +17,22 @@ const NOTHING: readonly string[] = [];
 export function SelectableScene(
   scene: Omit<
     ComponentProps<typeof Scene>,
-    'selected' | 'onSelect' | 'canSelect' | 'highlighted' | 'onReady' | 'onLost'
+    | 'selected'
+    | 'onSelect'
+    | 'onSelectCapsule'
+    | 'isPaused'
+    | 'onElsewhere'
+    | 'canSelect'
+    | 'highlighted'
+    | 'onReady'
+    | 'onLost'
   >,
 ) {
   const dispatch = useDispatch();
-  const selected = useUiSelector(({ selection }) => selection);
+  const selected = useUiSelector(({ selection }) =>
+    chosenId(selection, 'endpoint'),
+  );
+  const isPaused = useUiSelector((state) => state.isPaused);
   const canSelect = useUiSelector(({ intro }) => intro.step === null);
   const highlighted = useUiSelector(({ intro: { step, mode } }) =>
     step === null || mode !== 'card' ? NOTHING : CARDS[step].about,
@@ -26,10 +42,11 @@ export function SelectableScene(
       {...scene}
       selected={selected}
       canSelect={canSelect}
+      isPaused={isPaused}
       highlighted={highlighted}
-      onSelect={(id) =>
-        dispatch(id === null ? selectionCleared() : endpointSelected(id))
-      }
+      onSelect={(id) => dispatch(endpointSelected(id))}
+      onSelectCapsule={(key) => dispatch(capsuleSelected(key))}
+      onElsewhere={() => dispatch(elsewhereClicked())}
       onReady={() => dispatch(sceneReady())}
       onLost={() => dispatch(sceneFailed())}
     />

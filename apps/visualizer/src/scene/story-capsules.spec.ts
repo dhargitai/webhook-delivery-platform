@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { VizEvent } from '../contract/viz-event.js';
+import { capsuleKey, type VizEvent } from '../contract/viz-event.js';
 import {
   SPAN_STRIDE,
   STATUSES,
@@ -396,5 +396,23 @@ describe('StoryCapsules', () => {
     // Places are used again, or this would be over a thousand.
     expect(capsules.count).toBe(most);
     expect(most).toBeLessThan(60);
+  });
+
+  it('finds the chosen capsule by its key, not by its place', () => {
+    const capsules = new StoryCapsules(10, ROUTES);
+    capsules.add(inOrder([...delivery('a', 0), ...delivery('b', 3_000)]));
+    capsules.update(0.1);
+    const [first] = capsules.drawnLegs();
+    expect(first?.key).toBe(capsuleKey({ deliveryId: 'a' }));
+    capsules.chosen = first?.key ?? null;
+    expect(capsules.chosenSlot).toBe(0);
+
+    // The first one is gone, and the second has its place.
+    capsules.update(3.1);
+    const after = [...capsules.drawnLegs()];
+    expect(after.map(({ key, slot }) => ({ key, slot }))).toEqual([
+      { key: capsuleKey({ deliveryId: 'b' }), slot: 0 },
+    ]);
+    expect(capsules.chosenSlot).toBeUndefined();
   });
 });

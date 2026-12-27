@@ -44,6 +44,8 @@ export interface CapsuleSource {
   readonly offsets: Float32Array<ArrayBuffer>;
   /** Only the places below this one are drawn. */
   readonly count: number;
+  /** The place of the one that stands out, while the others go dim. */
+  readonly chosenSlot?: number;
   /** Brings the first three lists up to `now`, in s. Tells whether any changed. */
   update(now: number): boolean;
 }

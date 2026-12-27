@@ -97,8 +97,12 @@ export function IntroCard() {
     return () => window.removeEventListener('keydown', onKey);
   }, [dispatch, isOn]);
 
+  if (!isOn) return null;
+  // Nothing to see, but on a phone held sideways the scene moves over for what
+  // is at its side, and it would jump with every card.
+  if (step === null) return <div hidden className="beside-scene" />;
   // Each card is a new one, which takes the focus again.
-  return step === null ? null : <CardOf key={step} step={step} />;
+  return <CardOf key={step} step={step} />;
 }
 
 function CardOf({ step }: { step: IntroStep }) {
@@ -116,7 +120,7 @@ function CardOf({ step }: { step: IntroStep }) {
         aria-label="Introduction"
         aria-describedby="intro-text"
         tabIndex={-1}
-        className="beside-scene"
+        className="beside-scene intro-card"
         style={{
           // Over the names and the buttons of the scene.
           zIndex: 3,

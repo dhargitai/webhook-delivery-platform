@@ -58,6 +58,19 @@ describe('IntroCard', () => {
     expect(card()).toBeNull();
   });
 
+  it('keeps its place at the side until the end, or the scene would jump', () => {
+    // What the rule for a phone held sideways in page.css looks for.
+    const place = () => document.querySelector('.beside-scene');
+    const { press } = setUp();
+    press('Next');
+    press('Send it');
+    expect(card()).toBeNull();
+    expect(place()).not.toBeNull();
+
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(place()).toBeNull();
+  });
+
   it('can be skipped, with its button or with Escape', () => {
     const first = setUp();
     first.press('Skip intro');

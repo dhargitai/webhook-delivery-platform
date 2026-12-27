@@ -2,7 +2,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { selectOnClick } from './select-on-click.js';
 
 /** A click whose pointer moved this many pixels between down and up. */
-const clickAfter = (delta: number) => ({ delta, stopPropagation: vi.fn() });
+const clickAfter = (delta: number) => ({
+  delta,
+  stopPropagation: vi.fn(),
+  nativeEvent: new MouseEvent('click', { cancelable: true }),
+});
 
 describe('selectOnClick', () => {
   it('selects, and keeps the click from a building behind this one', () => {
