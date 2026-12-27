@@ -8,13 +8,16 @@ import { type UiState, useUiSelector } from './store.js';
 export function Stat({
   name,
   text,
+  isOnlyWide = false,
 }: {
   name: string;
   text: (state: UiState) => string;
+  /** Left out on a phone, where there is no room for it. */
+  isOnlyWide?: boolean;
 }) {
   const value = useUiSelector(text);
   return (
-    <div>
+    <div className={isOnlyWide ? 'only-wide' : undefined}>
       <dt style={{ color: PALETTE.labelMuted, fontSize: 13 }}>{name}</dt>
       <dd
         style={{

@@ -80,16 +80,6 @@ const SKIP: CSSProperties = {
   fontWeight: 400,
 };
 
-/**
- * At the side of the scene, where it covers nothing that it talks about. On a
- * phone that is below it.
- */
-const PLACE = `
-.intro-card { top: 12px; right: 12px; width: 320px; }
-@media (max-width: 700px) {
-  .intro-card { top: auto; bottom: 12px; left: 12px; width: auto; }
-}`;
-
 /** The card of the introduction, for as long as one waits for the visitor. */
 export function IntroCard() {
   const step = useUiSelector(({ intro }) =>
@@ -120,16 +110,14 @@ function CardOf({ step }: { step: IntroStep }) {
   useLayoutEffect(() => card.current?.focus({ preventScroll: true }), []);
   return (
     <>
-      <style>{PLACE}</style>
       <div
         ref={card}
         role="dialog"
         aria-label="Introduction"
         aria-describedby="intro-text"
         tabIndex={-1}
-        className="intro-card"
+        className="beside-scene"
         style={{
-          position: 'absolute',
           // Over the names and the buttons of the scene.
           zIndex: 3,
           boxSizing: 'border-box',

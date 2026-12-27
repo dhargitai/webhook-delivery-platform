@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react';
+import { type CSSProperties, useSyncExternalStore } from 'react';
 import { CAMERA } from '../tuning/camera.js';
 import { PALETTE } from '../tuning/palette.js';
 import type { VisitorView } from './visitor-view.js';
@@ -19,15 +19,13 @@ const BUTTON: CSSProperties = {
 
 /** For whoever has no wheel, no trackpad and no touch, or does not think of it. */
 export function ZoomButtons({ view }: { view: VisitorView }) {
+  const isZoomedIn = useSyncExternalStore(view.subscribe, view.isZoomedIn);
   return (
     <div
       role="group"
       aria-label="Zoom"
+      className="zoom-buttons"
       style={{
-        position: 'absolute',
-        // On the right, the tweak panel would cover them.
-        left: 12,
-        bottom: 12,
         // Over the names, which are over the canvas.
         zIndex: 2,
         display: 'flex',
@@ -50,9 +48,11 @@ export function ZoomButtons({ view }: { view: VisitorView }) {
       >
         +
       </button>
-      <button type="button" style={BUTTON} onClick={() => view.reset()}>
-        Reset
-      </button>
+      {isZoomedIn && (
+        <button type="button" style={BUTTON} onClick={() => view.reset()}>
+          Reset
+        </button>
+      )}
     </div>
   );
 }

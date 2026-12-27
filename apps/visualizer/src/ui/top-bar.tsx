@@ -53,10 +53,12 @@ export function TopBar() {
           text={({ numbers }) => rateText(numbers.all.deliveredPerSecond)}
         />
         <Stat
+          isOnlyWide
           name="Finished deliveries that got through"
           text={({ numbers }) => shareText(numbers.all.successRate)}
         />
         <Stat
+          isOnlyWide
           name="Response time, all endpoints (p95)"
           text={({ numbers }) => latencyText(numbers.all.latencyMs)}
         />

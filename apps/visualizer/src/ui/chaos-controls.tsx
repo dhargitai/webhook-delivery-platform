@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react';
+import { type CSSProperties, useState } from 'react';
 import { useDispatch } from 'react-redux';
 import { CHAOS } from '../tuning/chaos.js';
 import { PALETTE } from '../tuning/palette.js';
@@ -31,8 +31,20 @@ const MAIN_BUTTON: CSSProperties = {
   cursor: 'pointer',
 };
 
+const TOGGLE: CSSProperties = {
+  height: 44,
+  marginLeft: 12,
+  padding: 0,
+  border: 0,
+  background: 'none',
+  color: PALETTE.label,
+  font: '400 15px/1 system-ui, sans-serif',
+  textDecoration: `underline ${PALETTE.labelMuted}`,
+  textUnderlineOffset: 4,
+  cursor: 'pointer',
+};
+
 const ROWS: CSSProperties = {
-  display: 'grid',
   // As many columns as fit, and never one wider than a phone.
   gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 394px), 1fr))',
   // Much wider than the gap inside a row, so that a name is seen to belong to
@@ -56,6 +68,7 @@ const NAME: CSSProperties = {
 /** Where a visitor breaks the endpoints, and repairs them. */
 export function ChaosControls() {
   const dispatch = useDispatch();
+  const [isOpen, setIsOpen] = useState(false);
   const isBroken = useUiSelector(({ behaviours }) =>
     Object.values(behaviours).some((behaviour) => behaviour !== 'healthy'),
   );
@@ -83,7 +96,21 @@ export function ChaosControls() {
       >
         {canBreak && isBroken ? 'Repair' : 'Break something'}
       </button>
-      <div style={ROWS}>
+      <button
+        type="button"
+        className="only-narrow"
+        aria-expanded={isOpen}
+        aria-controls="endpoint-rows"
+        style={TOGGLE}
+        onClick={() => setIsOpen(!isOpen)}
+      >
+        Choose what breaks
+      </button>
+      <div
+        id="endpoint-rows"
+        className={isOpen ? 'endpoint-rows' : 'endpoint-rows is-folded'}
+        style={ROWS}
+      >
         {ENDPOINTS.map((endpoint) => (
           <EndpointRow
             key={endpoint.id}

@@ -1,7 +1,8 @@
 import { type ComponentType, lazy, Suspense, useState } from 'react';
 import { Provider } from 'react-redux';
+import '../page.css';
 import { PALETTE } from '../tuning/palette.js';
-import { FADE_IN_MS, SCENE_HEIGHT } from '../tuning/page.js';
+import { FADE_IN_MS } from '../tuning/page.js';
 import { Boundary } from './boundary.js';
 import { CaptionLine } from './caption-line.js';
 import { ChaosControls } from './chaos-controls.js';
@@ -62,26 +63,23 @@ function Content({
   return (
     <Boundary onError={onError}>
       <TopBar />
-      <div
-        style={{
-          position: 'relative',
-          // Before it is there too, so that nothing moves when it comes.
-          height: SCENE_HEIGHT,
-          background: PALETTE.night,
-        }}
-      >
-        <div
-          style={{
-            height: '100%',
-            opacity: isReady ? 1 : 0,
-            transition: `opacity ${FADE_IN_MS}ms`,
-          }}
-        >
-          <Suspense fallback={null}>
-            <Scene />
-          </Suspense>
+      <div style={{ position: 'relative', background: PALETTE.night }}>
+        {/* Before the scene is there too, so that nothing moves when it comes. */}
+        <div className="scene-box">
+          <div
+            style={{
+              height: '100%',
+              opacity: isReady ? 1 : 0,
+              transition: `opacity ${FADE_IN_MS}ms`,
+            }}
+          >
+            <Suspense fallback={null}>
+              <Scene />
+            </Suspense>
+          </div>
+          {!isReady && <LoadingNote />}
         </div>
-        {isReady ? <OverScene /> : <LoadingNote />}
+        {isReady && <WithScene />}
       </div>
       <CaptionLine />
       <ChaosControls />
@@ -92,8 +90,8 @@ function Content({
   );
 }
 
-/** What lies over the scene, once there is something to see under it. */
-function OverScene() {
+/** What belongs to the scene, once there is something to see in it. */
+function WithScene() {
   return (
     <>
       <SpeedSign />

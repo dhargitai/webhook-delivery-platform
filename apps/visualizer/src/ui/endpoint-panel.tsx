@@ -9,13 +9,10 @@ import { Stat } from './stat.js';
 import { type UiState, useUiSelector } from './store.js';
 
 const PANEL: CSSProperties = {
-  position: 'absolute',
-  top: 12,
-  right: 12,
   // Over the names, which are over the canvas.
   zIndex: 2,
   boxSizing: 'border-box',
-  width: 'min(280px, calc(100% - 24px))',
+  minWidth: 280,
   padding: 16,
   border: `1px solid ${PALETTE.roof}`,
   borderRadius: 8,
@@ -57,10 +54,11 @@ function Details({ id, name }: { id: string; name: string }) {
     const element = panel.current;
     const before = document.activeElement;
     if (!(before instanceof HTMLElement) || before === document.body) return;
-    element?.focus({ preventScroll: true });
+    // On a phone this also brings it into view.
+    element?.focus();
     return () => {
       if (element?.contains(document.activeElement)) {
-        before.focus({ preventScroll: true });
+        before.focus();
       }
     };
   }, []);
@@ -77,7 +75,13 @@ function Details({ id, name }: { id: string; name: string }) {
     text(state.numbers.byEndpoint[id] ?? NO_NUMBERS);
 
   return (
-    <aside ref={panel} tabIndex={-1} aria-label={name} style={PANEL}>
+    <aside
+      ref={panel}
+      tabIndex={-1}
+      aria-label={name}
+      className="beside-scene"
+      style={PANEL}
+    >
       <div
         style={{
           display: 'flex',

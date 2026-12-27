@@ -132,4 +132,24 @@ describe('ChaosControls', () => {
     });
     expect(chosen().filter((name) => name !== 'healthy')).toEqual(['down']);
   });
+
+  it('folds and unfolds the rows with a button, which only a phone shows', () => {
+    setUp();
+    // Hidden here by the stylesheet's own rule, as on any wide screen.
+    const toggle = screen.getByRole('button', {
+      name: 'Choose what breaks',
+      hidden: true,
+    });
+    const rows = document.getElementById(
+      toggle.getAttribute('aria-controls') ?? '',
+    );
+    expect(rows?.contains(screen.getAllByRole('group')[0] ?? null)).toBe(true);
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(rows?.className).toBe('endpoint-rows is-folded');
+
+    press(toggle);
+
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(rows?.className).toBe('endpoint-rows');
+  });
 });
