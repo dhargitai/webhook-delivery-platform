@@ -117,7 +117,7 @@ apps/
   worker/           @wdp/worker: the delivery worker: consumes the lanes, limits calls per endpoint, signs and POSTs each job, logs each attempt; also GET /status
   gateway/          @wdp/gateway: the dashboard gateway: GET /status, and Socket.IO behind the dashboard token
   dashboard/        @wdp/dashboard: the React dashboard (Vite): sign-in, the live connection, endpoint and subscription management with each endpoint's circuit, and the delivery log with its live updates and replays
-  visualizer/       @wdp/visualizer: a 3D view of simulated deliveries (Vite), in progress and not deployed
+  visualizer/       @wdp/visualizer: a public 3D view of simulated deliveries (Vite), served at /visualizer/ from the dashboard's image
   mock-receiver/    @wdp/mock-receiver: a customer endpoint stand-in with configurable failures, latency and hangs
   ops/              @wdp/ops: the db:migrate and db:seed commands
 libs/
