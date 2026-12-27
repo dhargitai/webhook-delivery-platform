@@ -12,6 +12,9 @@ export const BIN = {
   fall: 0.45,
   /** How high it hops when it lands. */
   hop: 0.14,
-  /** Another number gives another pile. */
-  seed: 7,
+  /**
+   * Another number gives another pile. With some of them the first capsule lies
+   * behind the front walls, where nobody sees it.
+   */
+  seed: 1,
 } as const;

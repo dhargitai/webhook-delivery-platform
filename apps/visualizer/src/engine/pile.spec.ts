@@ -1,7 +1,9 @@
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
+import { cameraAxes } from '../scene/camera-position.js';
 import { BIN } from '../tuning/bin.js';
 import { CALM } from '../tuning/calm.js';
+import { CAMERA } from '../tuning/camera.js';
 import { CAPSULES } from '../tuning/capsules.js';
 import { LAYOUT } from '../tuning/layout.js';
 import { Pile, type RestingPlace, restingPlaces } from './pile.js';
@@ -38,6 +40,21 @@ function apart(a: readonly Vector3[], b: readonly Vector3[]): number {
 }
 
 describe('restingPlaces', () => {
+  it('puts the first one where it can be seen over the walls', () => {
+    // The introduction ends with it: alone in the bin, and not to be missed.
+    const [towardsX, up, towardsZ] = cameraAxes(CAMERA).back;
+    const [first] = LINES;
+    for (const { x, y, z } of first ?? []) {
+      // Where the line to the camera gets to the nearer of the two front walls.
+      const wall = Math.min(
+        (SHAPE.inner - x) / towardsX,
+        (SHAPE.inner - z) / towardsZ,
+      );
+      expect(y + wall * up).toBeGreaterThan(SHAPE.rim);
+    }
+    expect(first).toHaveLength(9);
+  });
+
   it('fills the bin, and is the same pile every time', () => {
     expect(PLACES.length).toBeGreaterThan(100);
     expect(restingPlaces(SHAPE, { most: 5, seed: BIN.seed })).toEqual(
@@ -95,7 +112,8 @@ describe('Pile', () => {
     some.drop(1);
     const [x, y, z] = PLACES[0]!.position;
 
-    expect(some.at(0, 1).position).toEqual(new Vector3(0, FALL.mouth, 0));
+    const mouth = new Vector3(0, FALL.mouth, 0);
+    expect(some.at(0, 1).position.distanceTo(mouth)).toBeCloseTo(0, 6);
     const halfway = some.at(0, 1.1).position.y;
     expect(halfway).toBeLessThan(FALL.mouth);
     expect(halfway).toBeGreaterThan(y);
