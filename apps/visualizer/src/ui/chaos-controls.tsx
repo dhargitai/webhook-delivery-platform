@@ -92,6 +92,12 @@ export function ChaosControls() {
           />
         ))}
       </div>
+      <p
+        style={{ margin: '24px 0 0', color: PALETTE.labelMuted, fontSize: 13 }}
+      >
+        The traffic is simulated, and time is compressed: the platform itself
+        waits from seconds to hours between two attempts.
+      </p>
     </section>
   );
 }

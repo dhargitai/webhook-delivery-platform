@@ -54,7 +54,12 @@ describe('Page', () => {
   it('shows the page around the scene while that is still loading', async () => {
     await setUp({ loadStage: () => new Promise<Stage>(() => {}) });
 
+    expect(
+      screen.getByRole('heading', { name: 'Webhook visualizer' }),
+    ).toBeDefined();
     expect(screen.getByText('Simulated')).toBeDefined();
+    // Nobody should take these for the platform's real waits.
+    expect(screen.getByText(/time is compressed/)).toBeDefined();
     expect(
       screen.getByRole('button', { name: 'Break something' }),
     ).toBeDefined();

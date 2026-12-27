@@ -20,6 +20,7 @@ function formatDuration(ms: number): string {
   return `${Math.round((ms / unit.ms) * 10) / 10} ${unit.name}`;
 }
 
+/** What helps to build the page, below it: only with `?dev=1`. */
 export function App({
   openStory,
   startSpeed = 1,
@@ -31,9 +32,9 @@ export function App({
   const [timeScale, setTimeScale] = useState(DEFAULT_TIME_SCALE);
 
   return (
-    <main>
-      <h1>Webhook visualizer</h1>
-      <p>Simulated traffic, with time compressed.</p>
+    // On white, unlike the page above it.
+    <section style={{ padding: 16, background: 'white', color: 'black' }}>
+      <h2>Retry schedule</h2>
       <label>
         Time scale{' '}
         <input
@@ -74,6 +75,6 @@ export function App({
         openStory={openStory}
         startSpeed={startSpeed}
       />
-    </main>
+    </section>
   );
 }

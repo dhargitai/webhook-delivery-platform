@@ -1,4 +1,4 @@
-import { Html, Line, OrthographicCamera } from '@react-three/drei';
+import { Line, OrthographicCamera } from '@react-three/drei';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Leva, useControls } from 'leva';
 import {
@@ -12,6 +12,7 @@ import {
 import type { OrthographicCamera as Camera } from 'three';
 import { CAMERA } from '../tuning/camera.js';
 import { WORLD } from '../simulator/world.js';
+import { IS_DEV } from '../tuning/dev.js';
 import { INTRO } from '../tuning/intro.js';
 import { LABELS } from '../tuning/labels.js';
 import { LAYOUT, type LayoutItem } from '../tuning/layout.js';
@@ -32,6 +33,7 @@ import { FrameReadout, FrameTimer } from './frame-stats.js';
 import { Glass } from './glass.js';
 import { labelsOf } from './labels.js';
 import { PlaybackContext, PlaybackDriver } from './playback.js';
+import { SceneText, TextLayerContext } from './scene-text.js';
 import { Selectable } from './selectable.js';
 import { SHAPES } from './shapes.js';
 import { socketsOf } from './sockets.js';
@@ -274,7 +276,7 @@ function Traffic({ story }: { story: StoryCapsules }) {
   return (
     <>
       <Capsules story={story} curves={curves} />
-      <CurveCheck curves={curves} />
+      {IS_DEV && <CurveCheck curves={curves} />}
     </>
   );
 }
@@ -301,7 +303,7 @@ function Labels({
   if (!labels) return null;
 
   return LABEL_LIST.map(({ id, side, tenant, name, at }) => (
-    <Html
+    <SceneText
       key={id}
       position={at}
       // Under the tweak panel. Drei would put them on top of everything.
@@ -327,7 +329,7 @@ function Labels({
         <span style={{ color: PALETTE.labelMuted }}>{tenant} </span>
       )}
       {name}
-    </Html>
+    </SceneText>
   ));
 }
 
@@ -400,11 +402,15 @@ export function Scene({
         background: PALETTE.night,
       }}
     >
-      {/* Open, the tweak panel would cover the details of an endpoint. */}
-      <Leva collapsed />
+      {/* It has to be there: without one, Leva adds a panel of its own. Open,
+          it would cover the details of an endpoint. */}
+      <Leva collapsed hidden={!IS_DEV} />
       <div
         ref={area}
         style={{
+          // The names are in here too, and end where the canvas does.
+          position: 'relative',
+          overflow: 'hidden',
           height: '100%',
           cursor: zoomedIn ? 'grab' : 'auto',
           // What the browser may still do with a finger that starts here: at
@@ -416,34 +422,37 @@ export function Scene({
           <Watch onReady={onReady} onLost={onLost} />
           <SceneCamera visitor={visitor} />
           <Lights dim={isPointing ? INTRO.dim : 1} />
-          <Helpers />
+          {IS_DEV && <Helpers />}
           <Tubes />
-          <PlaybackContext value={playback}>
-            <PlaybackDriver />
-            <Traffic story={story} />
-            <CircuitsContext value={circuits}>
-              <Barriers story={story} />
-              <DeadLetters pile={pile} />
-              <HatchesContext value={hatches}>
-                {LAYOUT.map((item) => (
-                  <Item
-                    key={item.id}
-                    {...item}
-                    chosen={item.id === selected}
-                    highlighted={highlighted.includes(item.id)}
-                    canSelect={canSelect}
-                    onSelect={onSelect}
-                  />
-                ))}
-              </HatchesContext>
-            </CircuitsContext>
-          </PlaybackContext>
-          <Sockets />
-          <Labels highlighted={isPointing ? highlighted : undefined} />
-          <FrameTimer meter={meter} />
+          <TextLayerContext value={area}>
+            <Labels highlighted={isPointing ? highlighted : undefined} />
+            <PlaybackContext value={playback}>
+              <PlaybackDriver />
+              <Traffic story={story} />
+              <CircuitsContext value={circuits}>
+                <Barriers story={story} />
+                <DeadLetters pile={pile} />
+                <HatchesContext value={hatches}>
+                  {LAYOUT.map((item) => (
+                    <Item
+                      key={item.id}
+                      {...item}
+                      chosen={item.id === selected}
+                      highlighted={highlighted.includes(item.id)}
+                      canSelect={canSelect}
+                      onSelect={onSelect}
+                    />
+                  ))}
+                </HatchesContext>
+              </CircuitsContext>
+            </PlaybackContext>
+            {IS_DEV && <Sockets />}
+          </TextLayerContext>
+
+          {IS_DEV && <FrameTimer meter={meter} />}
         </Canvas>
       </div>
-      <FrameReadout meter={meter} story={story} />
+      {IS_DEV && <FrameReadout meter={meter} story={story} />}
       <ZoomButtons view={visitor} />
     </div>
   );

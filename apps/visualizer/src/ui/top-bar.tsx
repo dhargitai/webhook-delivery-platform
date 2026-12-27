@@ -35,6 +35,9 @@ const NUMBERS: CSSProperties = {
 export function TopBar() {
   return (
     <header style={BAR}>
+      <h1 style={{ margin: 0, fontSize: 16, lineHeight: 1.4 }}>
+        Webhook visualizer
+      </h1>
       <span style={LABEL}>Simulated</span>
       <dl style={NUMBERS}>
         <Stat

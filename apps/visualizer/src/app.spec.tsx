@@ -48,14 +48,6 @@ describe('App', () => {
     expect(pressed.textContent).toBe('0.5x');
   });
 
-  it('names the page and says its traffic is simulated', () => {
-    render(<App openStory={openInPageSource} />);
-
-    const heading = screen.getByRole('heading', { level: 1 });
-    expect(heading.textContent).toBe('Webhook visualizer');
-    expect(screen.getByText(/simulated traffic/i)).toBeDefined();
-  });
-
   it('lists the waits at the chosen time scale, up to the dead-letter queue', () => {
     render(<App openStory={openInPageSource} />);
 

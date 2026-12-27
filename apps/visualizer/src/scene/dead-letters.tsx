@@ -1,4 +1,3 @@
-import { Html } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
 import { MAX_ATTEMPTS } from '@wdp/core/retry-policy';
 import { useContext, useEffect, useMemo, useRef } from 'react';
@@ -19,6 +18,7 @@ import { LABELS } from '../tuning/labels.js';
 import { LAYOUT } from '../tuning/layout.js';
 import { PALETTE } from '../tuning/palette.js';
 import { PlaybackContext } from './playback.js';
+import { SceneText } from './scene-text.js';
 import { useCalm } from './use-calm.js';
 import type { Vector } from './vector.js';
 
@@ -142,7 +142,7 @@ export function DeadLetters({ pile }: { pile: Pile }) {
       >
         <meshStandardMaterial color={PALETTE.capsuleDead} map={bands} />
       </instancedMesh>
-      <Html
+      <SceneText
         position={corner}
         zIndexRange={[1, 0]}
         style={{
@@ -155,7 +155,7 @@ export function DeadLetters({ pile }: { pile: Pile }) {
       >
         <span ref={number}>0</span>{' '}
         <span style={{ color: PALETTE.labelMuted }}>dead letters</span>
-      </Html>
+      </SceneText>
     </group>
   );
 }

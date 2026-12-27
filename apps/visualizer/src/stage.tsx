@@ -13,6 +13,7 @@ import { numberFromAddress } from './tuning/address.js';
 import { CALM } from './tuning/calm.js';
 import { CAPSULES } from './tuning/capsules.js';
 import { CAPTIONS } from './tuning/captions.js';
+import { IS_DEV } from './tuning/dev.js';
 import { INTRO } from './tuning/intro.js';
 import { NUMBERS } from './tuning/numbers.js';
 import { TUBES } from './tuning/tubes.js';
@@ -112,6 +113,8 @@ export function createStage(store: UiStore): Stage {
         pile={pile}
       />
     ),
-    Story: () => <StoryApp openStory={openStory} startSpeed={startSpeed} />,
+    Story: () => (
+      <StoryApp openStory={openStory} startSpeed={startSpeed} isDev={IS_DEV} />
+    ),
   };
 }
