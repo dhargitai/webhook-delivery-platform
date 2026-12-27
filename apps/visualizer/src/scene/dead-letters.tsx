@@ -79,6 +79,9 @@ function deadCapsule(): { shape: CapsuleGeometry; bands: DataTexture } {
   return { shape, bands };
 }
 
+const nameOf = (count: number) =>
+  count === 1 ? 'dead letter' : 'dead letters';
+
 const FULL_SIZE = new Vector3(1, 1, 1);
 
 /**
@@ -94,6 +97,7 @@ export function DeadLetters({ pile }: { pile: Pile }) {
   }, [pile, calm]);
   const mesh = useRef<InstancedMesh>(null);
   const number = useRef<HTMLSpanElement>(null);
+  const word = useRef<HTMLSpanElement>(null);
   const drawn = useRef({ count: -1, moving: false });
   const { shape, bands } = useMemo(deadCapsule, []);
   const matrix = useMemo(() => new Matrix4(), []);
@@ -127,6 +131,7 @@ export function DeadLetters({ pile }: { pile: Pile }) {
     mesh.current.instanceMatrix.needsUpdate = true;
     // Straight into the page: a number needs no render of React.
     if (number.current !== null) number.current.textContent = String(count);
+    if (word.current !== null) word.current.textContent = nameOf(count);
   });
 
   const [width, , depth] = THE_BIN.size;
@@ -154,7 +159,9 @@ export function DeadLetters({ pile }: { pile: Pile }) {
         }}
       >
         <span ref={number}>0</span>{' '}
-        <span style={{ color: PALETTE.labelMuted }}>dead letters</span>
+        <span ref={word} style={{ color: PALETTE.labelMuted }}>
+          {nameOf(0)}
+        </span>
       </SceneText>
     </group>
   );

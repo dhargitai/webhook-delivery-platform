@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react';
+import { NAME } from '../tuning/page.js';
 import { PALETTE } from '../tuning/palette.js';
 import { latencyText, rateText, shareText } from './number-text.js';
 import { Stat } from './stat.js';
@@ -35,9 +36,7 @@ const NUMBERS: CSSProperties = {
 export function TopBar() {
   return (
     <header style={BAR}>
-      <h1 style={{ margin: 0, fontSize: 16, lineHeight: 1.4 }}>
-        Webhook visualizer
-      </h1>
+      <h1 style={{ margin: 0, fontSize: 16, lineHeight: 1.4 }}>{NAME}</h1>
       <span style={LABEL}>Simulated</span>
       <dl style={NUMBERS}>
         <Stat

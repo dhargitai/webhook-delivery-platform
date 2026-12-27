@@ -39,11 +39,21 @@ async function setUp({
 const card = () => screen.queryByRole('dialog');
 const picture = () => screen.queryByRole('img');
 
+/** Who made it, and where the code is, whether or not there is a scene. */
+function expectFooter() {
+  expect(screen.getByText(/Built by David Hargitai/)).toBeDefined();
+  const link = screen.getByRole('link', { name: 'Code on GitHub' });
+  expect(link.getAttribute('href')).toBe(
+    'https://github.com/dhargitai/webhook-delivery-platform',
+  );
+}
+
 /** What stands in for the scene: all there is to know, without a single click. */
 function expectStillPage() {
   expect(picture()).not.toBeNull();
   expect(screen.getByText(/like a post office/)).toBeDefined();
   expect(screen.getByText(/After 8 failed attempts/)).toBeDefined();
+  expectFooter();
   expect(card()).toBeNull();
   // Nothing that has nothing to show or to do.
   expect(screen.queryByText('Waiting')).toBeNull();
@@ -55,7 +65,7 @@ describe('Page', () => {
     await setUp({ loadStage: () => new Promise<Stage>(() => {}) });
 
     expect(
-      screen.getByRole('heading', { name: 'Webhook visualizer' }),
+      screen.getByRole('heading', { name: 'Webhook Visualizer' }),
     ).toBeDefined();
     expect(screen.getByText('Simulated')).toBeDefined();
     // Nobody should take these for the platform's real waits.
@@ -64,6 +74,7 @@ describe('Page', () => {
       screen.getByRole('button', { name: 'Break something' }),
     ).toBeDefined();
     expect(screen.getByText('Loading the scene')).toBeDefined();
+    expectFooter();
     expect(card()).toBeNull();
   });
 

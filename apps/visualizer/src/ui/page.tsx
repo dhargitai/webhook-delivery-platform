@@ -9,6 +9,7 @@ import { ChaosControls } from './chaos-controls.js';
 import { EndpointPanel } from './endpoint-panel.js';
 import { IntroCard } from './intro-card.js';
 import { LoadingNote } from './loading-note.js';
+import { PageFooter } from './page-footer.js';
 import { SpeedSign } from './speed-sign.js';
 import { StillPage } from './still-page.js';
 import { type UiStore, useUiSelector } from './store.js';
@@ -83,6 +84,7 @@ function Content({
       </div>
       <CaptionLine />
       <ChaosControls />
+      <PageFooter />
       <Suspense fallback={null}>
         <Story />
       </Suspense>
