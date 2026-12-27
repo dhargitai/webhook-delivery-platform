@@ -40,15 +40,16 @@ const PERCENTILE = 0.95;
 export class StoryNumbers implements Pick<JourneyListener, 'begin' | 'end'> {
   private all: Tally;
   private readonly byEndpoint = new Map<string, Tally>();
+  private sinceMs = 0;
 
   constructor(private readonly windowMs: number) {
-    this.all = new Tally(windowMs);
+    this.all = new Tally(windowMs, this.sinceMs);
   }
 
   begin(key: string, leg: CapsuleLeg): void {
     let own = this.byEndpoint.get(leg.endpointId);
     if (own === undefined) {
-      own = new Tally(this.windowMs);
+      own = new Tally(this.windowMs, this.sinceMs);
       this.byEndpoint.set(leg.endpointId, own);
     }
     this.all.begin(key, leg);
@@ -62,8 +63,20 @@ export class StoryNumbers implements Pick<JourneyListener, 'begin' | 'end'> {
 
   /** Another story starts, from nothing. */
   reset(): void {
-    this.all = new Tally(this.windowMs);
+    this.sinceMs = 0;
+    this.all = new Tally(this.windowMs, this.sinceMs);
     this.byEndpoint.clear();
+  }
+
+  /**
+   * The rates and the latency are about what happens from this moment of the
+   * story on. What waits and what is dead is still there, and still counts.
+   */
+  measureFrom(nowMs: number): void {
+    this.sinceMs = nowMs;
+    for (const tally of [this.all, ...this.byEndpoint.values()]) {
+      tally.sinceMs = nowMs;
+    }
   }
 
   /** The numbers of all together at a moment of the story, in ms. */
@@ -90,7 +103,11 @@ class Tally {
   /** All that were ever dropped, also those that `dropped` has forgotten. */
   private allDropped = 0;
 
-  constructor(private readonly windowMs: number) {}
+  constructor(
+    private readonly windowMs: number,
+    /** Nothing before this moment is in the rates, in ms of the story. */
+    public sinceMs: number,
+  ) {}
 
   begin(
     key: string,
@@ -114,12 +131,13 @@ class Tally {
 
   read(nowMs: number): Numbers {
     const isRecent = (atMs: number) =>
-      atMs > nowMs - this.windowMs && atMs <= nowMs;
+      atMs > nowMs - this.windowMs && atMs >= this.sinceMs && atMs <= nowMs;
     const delivered = this.delivered.filter(isRecent).length;
     const dead = this.dropped.filter(isRecent).length;
     const finished = delivered + dead;
-    // A young story is measured over its own length, or it would start low.
-    const seconds = Math.min(this.windowMs, nowMs) / 1_000;
+    // While the time since then is shorter than the window, that is what it is
+    // measured over, or it would start low.
+    const seconds = Math.min(this.windowMs, nowMs - this.sinceMs) / 1_000;
     return {
       deliveredPerSecond: seconds > 0 ? delivered / seconds : 0,
       successRate: finished > 0 ? delivered / finished : null,

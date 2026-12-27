@@ -156,6 +156,35 @@ describe('StoryNumbers', () => {
     expect(numbers.readByEndpoint(2_000)['accounts']?.waiting).toBe(0);
   });
 
+  it('can measure anew from a moment on, and still count the dead letters', () => {
+    const { numbers, begin } = tell();
+    begin('accept', 1_000, { latencyMs: 900 });
+    begin('drop', 5_000);
+
+    numbers.measureFrom(6_000);
+
+    for (const read of [
+      numbers.read(6_000),
+      numbers.readByEndpoint(6_000)['kitchen'],
+    ]) {
+      expect(read).toEqual({
+        deliveredPerSecond: 0,
+        successRate: null,
+        latencyMs: null,
+        waiting: 0,
+        dead: 1,
+      });
+    }
+    // Over the 2 s since then, and not over the whole window.
+    begin('accept', 7_000, { latencyMs: 100 });
+    begin('accept', 8_000, { latencyMs: 100 });
+    expect(numbers.read(8_000)).toMatchObject({
+      deliveredPerSecond: 1,
+      successRate: 1,
+      latencyMs: 100,
+    });
+  });
+
   it('starts from nothing with another story', () => {
     const { numbers, begin } = tell();
     begin('accept', 1_000, { latencyMs: 100 });

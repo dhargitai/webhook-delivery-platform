@@ -49,6 +49,7 @@ export function createStage(store: UiStore): Stage {
     store,
     captions,
     playback,
+    numbers,
     fast: INTRO.fast,
     everyMs: INTRO.everyMs,
   });

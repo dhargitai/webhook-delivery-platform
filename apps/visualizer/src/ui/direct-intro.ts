@@ -3,6 +3,7 @@ import type { CapsuleLeg } from '../engine/journeys.js';
 import type { Captions } from '../playback/captions.js';
 import { Intro, type IntroStep } from '../playback/intro.js';
 import type { PlaybackClock } from '../playback/playback-clock.js';
+import type { StoryNumbers } from '../playback/story-numbers.js';
 import type { StoryCommand } from '../simulator/story-runner.js';
 import type { OpenStory } from '../sources/event-source.js';
 import { INTRO } from '../tuning/intro.js';
@@ -19,12 +20,14 @@ export function directIntro({
   store,
   captions,
   playback,
+  numbers,
   fast,
   everyMs,
 }: {
   store: UiStore;
   captions: Captions;
   playback: PlaybackClock;
+  numbers: StoryNumbers;
   /** How much faster than usual time runs while the stripes add up. */
   fast: number;
   /** How often it looks whether a step is done, in ms. */
@@ -53,6 +56,10 @@ export function directIntro({
     done: () => {
       stand();
       store.dispatch(introPlayed());
+      if (store.getState().intro.step === 'traffic') {
+        // What was broken on purpose says nothing about the traffic to come.
+        numbers.measureFrom(playback.now);
+      }
     },
   });
 

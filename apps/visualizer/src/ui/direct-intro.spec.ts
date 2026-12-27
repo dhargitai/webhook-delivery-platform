@@ -25,6 +25,7 @@ function setUp({ intro = true } = {}) {
     store,
     captions: new Captions(0),
     playback,
+    numbers,
     fast: 4,
     everyMs: FRAME_MS,
   });
@@ -134,8 +135,12 @@ describe('directIntro', () => {
     expect(all().dead).toBe(1);
 
     expect(step()).toBe('traffic');
+    // The one that was broken on purpose says nothing about the real traffic.
+    expect(all().successRate).toBeNull();
     store.dispatch(introConfirmed());
-    pass(40_000);
+    pass(5_000);
+    expect(all().successRate).toBe(1);
+    pass(35_000);
     expect(step()).toBeNull();
     expect(all().deliveredPerSecond).toBeGreaterThan(2);
     // The same story, and nothing is broken any more.
