@@ -60,11 +60,17 @@ RUN rm -rf apps/*/src apps/*/test libs/*/src \
 #   docker build --target dashboard \
 #     --build-arg VITE_API_URL=https://api.example.com \
 #     --build-arg VITE_GATEWAY_URL=https://ws.example.com .
+# Served from a folder of a domain rather than its root, both pages have to know
+# it too: --build-arg BASE_PATH=/webhook-platform/, with a slash at both ends. The
+# proxy in front takes it off again, so nginx serves the same files either way.
 FROM build AS dashboard-build
 ARG VITE_API_URL
 ARG VITE_GATEWAY_URL
+ARG BASE_PATH=/
 RUN test -n "$VITE_API_URL" && test -n "$VITE_GATEWAY_URL" \
- && cd apps/dashboard && bun run build
+ && case "$BASE_PATH" in /|/*/) ;; *) echo "BASE_PATH needs a slash at both ends: $BASE_PATH" >&2; exit 1 ;; esac \
+ && (cd apps/dashboard && bun run build) \
+ && (cd apps/visualizer && bun run build)
 
 # Served as static files: no Node in this image.
 FROM nginx:1.27-alpine AS dashboard
@@ -73,7 +79,7 @@ COPY apps/dashboard/nginx.conf /etc/nginx/conf.d/default.conf
 # CLARITY_PROJECT_ID is set.
 COPY --chmod=755 apps/dashboard/clarity.sh /docker-entrypoint.d/40-clarity.sh
 COPY --from=dashboard-build /app/apps/dashboard/dist /usr/share/nginx/html
-# The visualizer, a page of its own at /visualizer/. The build stage made it.
+# The visualizer, a page of its own at /visualizer/. Built for the same folder.
 COPY --from=dashboard-build /app/apps/visualizer/dist /usr/share/nginx/html/visualizer
 # The diagram pages the About page links to, as committed.
 COPY docs/architecture /usr/share/nginx/html/architecture

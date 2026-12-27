@@ -6,9 +6,12 @@ const RETRY_POLICY_SOURCE = fileURLToPath(
   new URL('../../libs/core/src/retry-policy.ts', import.meta.url),
 );
 
+// The folder of its domain that the dashboard is served from.
+const BASE_PATH = (process.env.BASE_PATH ?? '').replace(/\/*$/, '/');
+
 export default defineConfig(({ command, isPreview }) => ({
   // Where the dashboard's nginx serves it. The dev server has a port of its own.
-  base: command === 'build' || isPreview ? '/visualizer/' : '/',
+  base: command === 'build' || isPreview ? `${BASE_PATH}visualizer/` : '/',
   plugins: [react()],
   resolve: {
     // The dev server and the tests read the platform's retry policy from its

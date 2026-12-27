@@ -94,7 +94,8 @@ jobs:
           cache-from: type=gha,scope=app
           cache-to: type=gha,scope=app,mode=max
       # The dashboard's public addresses are written into its bundle at build
-      # time: repository variables, set to the demo's api. and ws. hostnames.
+      # time: repository variables, set to the demo's api. and ws. hostnames, and
+      # to the folder of its domain that it is served from, if any.
       - name: The dashboard's image
         uses: docker/build-push-action@v6
         with:
@@ -104,6 +105,7 @@ jobs:
           build-args: |
             VITE_API_URL=${{ vars.DEMO_API_URL }}
             VITE_GATEWAY_URL=${{ vars.DEMO_GATEWAY_URL }}
+            BASE_PATH=${{ vars.DEMO_BASE_PATH || '/' }}
           tags: |
             ghcr.io/dhargitai/wdp-dashboard:latest
             ghcr.io/dhargitai/wdp-dashboard:${{ github.sha }}

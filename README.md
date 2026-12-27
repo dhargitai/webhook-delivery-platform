@@ -117,7 +117,7 @@ apps/
   worker/           @wdp/worker: the delivery worker: consumes the lanes, limits calls per endpoint, signs and POSTs each job, logs each attempt; also GET /status
   gateway/          @wdp/gateway: the dashboard gateway: GET /status, and Socket.IO behind the dashboard token
   dashboard/        @wdp/dashboard: the React dashboard (Vite): sign-in, the live connection, endpoint and subscription management with each endpoint's circuit, and the delivery log with its live updates and replays
-  visualizer/       @wdp/visualizer: a public 3D view of simulated deliveries (Vite), served at /visualizer/ from the dashboard's image
+  visualizer/       @wdp/visualizer: a public 3D view of simulated deliveries (Vite), served at visualizer/ next to the dashboard, from its image
   mock-receiver/    @wdp/mock-receiver: a customer endpoint stand-in with configurable failures, latency and hangs
   ops/              @wdp/ops: the db:migrate and db:seed commands
 libs/
@@ -495,9 +495,9 @@ CI (`.github/workflows/ci.yml`) runs the checks and the three suites on every pu
 `<domain>` below is the domain the demo lives under.
 
 1. **DNS (Cloudflare).** Three `A` records to the VM's address: `webhook-platform`, `webhook-platform-api` and `webhook-platform-ws`. Keep each name one level below the domain: Cloudflare's free certificate covers `*.<domain>` only, so a proxied `api.webhook-platform.<domain>` fails every TLS handshake (`ERR_SSL_VERSION_OR_CIPHER_MISMATCH`). Start them **DNS only** (grey cloud), so Coolify can get its Let's Encrypt certificates.
-2. **GitHub variables.** In *Settings → Secrets and variables → Actions → Variables*, add the repository variables `DEMO_API_URL` = `https://webhook-platform-api.<domain>` and `DEMO_GATEWAY_URL` = `https://webhook-platform-ws.<domain>` (https, no trailing slash). The dashboard's image is built with them, and its build fails without them.
+2. **GitHub variables.** In *Settings → Secrets and variables → Actions → Variables*, add the repository variables `DEMO_API_URL` = `https://webhook-platform-api.<domain>` and `DEMO_GATEWAY_URL` = `https://webhook-platform-ws.<domain>` (https, no trailing slash). The dashboard's image is built with them, and its build fails without them. To serve the dashboard from a folder of a domain rather than from its root, also set `DEMO_BASE_PATH`, with a slash at both ends (`/webhook-platform/`), before the images are built.
 3. **Images.** Merge to `main`: CI builds and pushes `ghcr.io/dhargitai/wdp-app` and `wdp-dashboard`. Then either make both packages public (*Packages → package settings*), or give Coolify a GitHub token with `read:packages` (*Coolify → Servers → your server → Docker registries*).
-4. **Coolify.** A new resource from the Git repository, build pack *Docker Compose*, compose file `docker-compose.prod.yml`. Assign the domains: `https://webhook-platform.<domain>` to `dashboard`, `https://webhook-platform-api.<domain>:3000` to `api`, `https://webhook-platform-ws.<domain>:3003` to `gateway`. Set the environment, each secret generated afresh:
+4. **Coolify.** A new resource from the Git repository, build pack *Docker Compose*, compose file `docker-compose.prod.yml`. Assign the domains: `https://webhook-platform.<domain>` to `dashboard`, `https://webhook-platform-api.<domain>:3000` to `api`, `https://webhook-platform-ws.<domain>:3003` to `gateway`. For a folder, the dashboard's is `https://<domain>/webhook-platform`, with *Strip prefixes* left on: nginx serves the same files either way. Set the environment, each secret generated afresh:
 
    | Variable | Value |
    | --- | --- |
@@ -506,14 +506,14 @@ CI (`.github/workflows/ci.yml`) runs the checks and the three suites on every pu
    | `SECRETS_KEK_V1` | `openssl rand -base64 32` |
    | `DASHBOARD_JWT_SECRET`, `CHAOS_TOKEN` | `openssl rand -hex 32` |
    | `DEMO_INVITE_CODES` | comma-separated codes, e.g. `openssl rand -hex 8` each |
-   | `DASHBOARD_ORIGIN` | `https://webhook-platform.<domain>` |
+   | `DASHBOARD_ORIGIN` | `https://webhook-platform.<domain>`, or `https://<domain>` for a folder: an origin has no path |
    | `CONTACT_EMAIL` | optional: the About page's contact address, shown to signed-in visitors only |
    | `CLARITY_PROJECT_ID` | optional: a Microsoft Clarity project id; the dashboard's nginx then adds Clarity's tag to the app's pages (not the diagram pages). Empty, nothing is tagged |
 
    Deploy. A missing variable stops the deploy with its name.
 5. **Deploy on merge.** Copy the resource's deploy webhook URL, and create an API token (*Keys & Tokens*). Add them as the repository secrets `COOLIFY_WEBHOOK` and `COOLIFY_TOKEN`. Until they exist, CI's deploy step only says so.
 6. **Cloudflare proxy.** Once the certificates are issued, switch the three records to **Proxied** (orange cloud) and set *SSL/TLS* to **Full (strict)**. The API already trusts two proxies (`TRUSTED_PROXY_HOPS=2`, Cloudflare and Coolify's) for the visitor's address. If a Let's Encrypt renewal fails behind the proxy, switch Coolify's certificates to the DNS challenge with a Cloudflare API token.
-7. **Check.** Open `https://webhook-platform.<domain>/try?invite=<code>`, start the demo, and run the three scenes.
+7. **Check.** Open `https://webhook-platform.<domain>/try?invite=<code>` (or the folder's address and then `/try?invite=<code>`), start the demo, and run the three scenes.
 
 ## Roadmap
 

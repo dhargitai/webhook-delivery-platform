@@ -96,9 +96,12 @@ const routeTree = rootRoute.addChildren([
   attemptsRoute,
 ]);
 
-/** The signed-in dashboard's routes, on the history given (memory in tests). */
-export function createAppRouter(history: RouterHistory) {
-  return createRouter({ routeTree, history });
+/**
+ * The signed-in dashboard's routes, on the history given (memory in tests),
+ * below the folder it is served from.
+ */
+export function createAppRouter(history: RouterHistory, basepath: string) {
+  return createRouter({ routeTree, history, basepath });
 }
 
 export type AppRouter = ReturnType<typeof createAppRouter>;

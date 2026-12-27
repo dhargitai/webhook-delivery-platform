@@ -65,18 +65,50 @@ describe('the About page, signed out', () => {
     ).toBeNull();
   });
 
-  it('opens with a diagram of the system, linked to its interactive page', async () => {
+  it('shows the 3D visualization first, right after the introduction', async () => {
     renderAt('/about', combine(new FakeAboutApi()));
+    await aboutHeading();
 
-    const diagram = await screen.findByRole('img', {
-      name: /diagram of the webhook delivery platform/i,
-    });
-    const link = diagram.closest('a');
-    expect(link?.getAttribute('href')).toBe(
-      '/architecture/target-architecture.html',
-    );
-    expect(link?.getAttribute('target')).toBe('_blank');
+    expect(
+      screen
+        .getAllByRole('heading', { level: 2 })
+        .slice(0, 2)
+        .map((heading) => heading.textContent),
+    ).toEqual(['3D Visualization', 'Architecture']);
   });
+
+  it.each([
+    {
+      title: '3D Visualization',
+      picture: /miniature post office/i,
+      href: '/visualizer/',
+      caption:
+        'Click on the image to see in animated 3D how the platform works.',
+    },
+    {
+      title: 'Architecture',
+      picture: /diagram of the webhook delivery platform/i,
+      href: '/architecture/target-architecture.html',
+      caption: 'Click on the image to see the full architectural diagram.',
+    },
+  ])(
+    'links the picture under "$title" to $href, and its caption says so',
+    async ({ title, picture, href, caption }) => {
+      renderAt('/about', combine(new FakeAboutApi()));
+
+      const heading = await screen.findByRole('heading', {
+        level: 2,
+        name: title,
+      });
+      const section = within(heading.closest('section') as HTMLElement);
+      const link = section
+        .getByRole('img', { name: picture })
+        .closest('a') as HTMLElement;
+      expect(link.getAttribute('href')).toBe(href);
+      expect(link.getAttribute('target')).toBe('_blank');
+      expect(section.getByText(caption)).toBeDefined();
+    },
+  );
 });
 
 describe('the About page, signed in', () => {

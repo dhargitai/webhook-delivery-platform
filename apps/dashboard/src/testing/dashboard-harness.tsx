@@ -737,10 +737,13 @@ export function renderAt(
   {
     connectLive = quietLive,
     viewportWidth,
+    basePath = '/',
   }: {
     connectLive?: ConnectLive;
     /** A width in px for `useMediaQuery`; without one, the wide layout. */
     viewportWidth?: number;
+    /** The folder it is served from; `path` includes it. */
+    basePath?: string;
   } = {},
 ) {
   if (viewportWidth !== undefined) setViewportWidth(viewportWidth);
@@ -748,6 +751,7 @@ export function renderAt(
   const rendered = render(
     <Root
       config={config}
+      basePath={basePath}
       fetch={fetch}
       connectLive={connectLive}
       history={history}

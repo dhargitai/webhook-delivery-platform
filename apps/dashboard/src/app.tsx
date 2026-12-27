@@ -4,7 +4,9 @@ import { AboutPage } from './about/about-page.js';
 import { LoginForm } from './auth/login-form.js';
 import { TryPage } from './auth/try-page.js';
 import { useSessionExpiry } from './auth/session-expiry.js';
+import { pathBelow } from './base-path.js';
 import type { AppRouter } from './router.js';
+import { useRuntime } from './runtime-context.js';
 import { Shell } from './shell.js';
 import { useAppSelector } from './store.js';
 
@@ -16,7 +18,9 @@ interface AppProps {
 export function App({ router }: AppProps) {
   useSessionExpiry();
   const session = useAppSelector((state) => state.auth.session);
-  const { pathname, search } = router.history.location;
+  const { basePath } = useRuntime();
+  const { search, ...location } = router.history.location;
+  const pathname = pathBelow(basePath, location.pathname);
   // An invite link always leads to a guest of its own: one opened in a tab
   // still signed in as a tenant user would otherwise keep that session, which
   // has no scenes to run. Outside the router, like the login form.
@@ -24,7 +28,7 @@ export function App({ router }: AppProps) {
     return (
       <TryPage
         invite={new URLSearchParams(search).get('invite')}
-        onSignedIn={() => router.history.replace('/about')}
+        onSignedIn={() => router.history.replace(`${basePath}about`)}
       />
     );
   }

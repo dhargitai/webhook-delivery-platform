@@ -5,6 +5,8 @@ import Stack from '@mui/material/Stack';
 import { createTheme, type Theme, ThemeProvider } from '@mui/material/styles';
 import Typography from '@mui/material/Typography';
 import { Link as RouterLink } from '@tanstack/react-router';
+// The picture that shared links to the visualizer show, so the two never differ.
+import visualizerPreview from '../../../visualizer/public/preview.jpg';
 import {
   BusinessValue,
   Guarantees,
@@ -18,6 +20,7 @@ import {
   TechStack,
   TryIt,
 } from './about-content.js';
+import { useRuntime } from '../runtime-context.js';
 import { useContact } from './about-queries.js';
 
 interface AboutPageProps {
@@ -57,7 +60,8 @@ export function AboutPage({ signedIn, guest }: AboutPageProps) {
           </Typography>
           <Intro />
         </Stack>
-        <Overview />
+        <Visualization />
+        <Architecture />
         <Stack
           direction={{ xs: 'column', sm: 'row' }}
           spacing={2}
@@ -108,33 +112,79 @@ export function AboutPage({ signedIn, guest }: AboutPageProps) {
   );
 }
 
-/**
- * The system at a glance, as a picture; a click opens the full interactive
- * architecture page beside the dashboard.
- */
-function Overview() {
+/** The visualizer, a page of its own that the dashboard's image serves too. */
+function Visualization() {
+  const { basePath } = useRuntime();
   return (
-    <Link
-      href="/architecture/target-architecture.html"
-      target="_blank"
-      rel="noopener noreferrer"
-      sx={{ display: 'block' }}
-    >
-      <Box
-        component="img"
-        src="/system-overview.svg"
-        title="Simplified diagram of the system. Click to see the full picture."
-        alt="Diagram of the Webhook Delivery Platform: a SaaS product posts events to the public API, which stores each in a PostgreSQL outbox; a relay moves them to RabbitMQ, and delivery workers send signed requests to the customer endpoints, consulting Redis for the circuit breaker and limits, logging every attempt to MongoDB, and retrying failures. The dashboard reads the log live."
-        sx={{
-          display: 'block',
-          width: '100%',
-          height: 'auto',
-          border: 1,
-          borderColor: 'divider',
-          borderRadius: 2,
-        }}
+    <Section title="3D Visualization">
+      <LinkedPicture
+        href={`${basePath}visualizer/`}
+        src={visualizerPreview}
+        alt="A miniature post office at night: tubes lead from three senders through a sorting machine to six receivers, and one of them has a red lamp."
+        caption="Click on the image to see in animated 3D how the platform works."
       />
-    </Link>
+    </Section>
+  );
+}
+
+/** The system at a glance; the full interactive diagram is a click away. */
+function Architecture() {
+  const { basePath } = useRuntime();
+  return (
+    <Section title="Architecture">
+      <LinkedPicture
+        href={`${basePath}architecture/target-architecture.html`}
+        src={`${basePath}system-overview.svg`}
+        alt="Diagram of the Webhook Delivery Platform: a SaaS product posts events to the public API, which stores each in a PostgreSQL outbox; a relay moves them to RabbitMQ, and delivery workers send signed requests to the customer endpoints, consulting Redis for the circuit breaker and limits, logging every attempt to MongoDB, and retrying failures. The dashboard reads the log live."
+        caption="Click on the image to see the full architectural diagram."
+      />
+    </Section>
+  );
+}
+
+/** A picture that opens the page it stands for, beside the dashboard. */
+function LinkedPicture({
+  href,
+  src,
+  alt,
+  caption,
+}: {
+  href: string;
+  src: string;
+  alt: string;
+  caption: string;
+}) {
+  return (
+    <Box component="figure" sx={{ m: 0 }}>
+      <Link
+        href={href}
+        target="_blank"
+        rel="noopener noreferrer"
+        sx={{ display: 'block' }}
+      >
+        <Box
+          component="img"
+          src={src}
+          alt={alt}
+          sx={{
+            display: 'block',
+            width: '100%',
+            height: 'auto',
+            border: 1,
+            borderColor: 'divider',
+            borderRadius: 2,
+          }}
+        />
+      </Link>
+      <Typography
+        component="figcaption"
+        variant="body2"
+        color="text.secondary"
+        sx={{ mt: 1, textAlign: 'center' }}
+      >
+        {caption}
+      </Typography>
+    </Box>
   );
 }
 

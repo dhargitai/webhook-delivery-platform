@@ -5,6 +5,8 @@ import type { ConnectLive } from './live/live-connection.js';
 /** What the dashboard needs from its surroundings; tests pass fakes. */
 export interface Runtime {
   config: DashboardConfig;
+  /** The folder the dashboard is served from, with a slash at both ends. */
+  basePath: string;
   fetch: typeof globalThis.fetch;
   connectLive: ConnectLive;
   /**
