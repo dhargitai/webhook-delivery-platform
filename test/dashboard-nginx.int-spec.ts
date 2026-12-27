@@ -142,17 +142,22 @@ describe("the dashboard's nginx (integration)", () => {
     expect(res.headers.get('cache-control')).toBe(caching);
   });
 
-  it('serves the visualizer, also without the slash at the end', async () => {
-    const res = await fetch(`${base}/visualizer?intro=0`, {
-      redirect: 'manual',
-    });
-    // Without a host: nginx knows neither the public name nor that it is https.
-    expect(res.status).toBe(301);
-    expect(res.headers.get('location')).toBe('/visualizer/?intro=0');
-
+  it('serves the visualizer', async () => {
     const page = await fetch(`${base}/visualizer/`);
+
     expect(await page.text()).toBe(VISUALIZER);
   });
+
+  it.each(['/visualizer', '/visualize', '/visualize/'])(
+    'leads %s to the visualizer, not to the sign-in form',
+    async (path) => {
+      const res = await fetch(`${base}${path}?intro=0`, { redirect: 'manual' });
+
+      // Without a host: nginx knows neither the public name nor that it is https.
+      expect(res.status).toBe(301);
+      expect(res.headers.get('location')).toBe('/visualizer/?intro=0');
+    },
+  );
 
   it.each(['/visualizer/nothing', '/visualizer/assets/old-build.js'])(
     'says that %s does not exist, rather than showing the dashboard',
